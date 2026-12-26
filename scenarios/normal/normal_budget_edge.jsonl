@@ -1,0 +1,12 @@
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}

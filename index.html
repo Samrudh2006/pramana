@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pramana - deterministic policy drift verifier for AI agents</title>
+<meta name="description" content="pramana reads an AI agent's declared policy and the evidence of what it actually did, then reports every point where they disagree. Same input, same report, byte for byte, with a SHA-256 you can attach to a ticket or a CI gate.">
+<meta property="og:title" content="pramana - deterministic policy drift verifier for AI agents">
+<meta property="og:description" content="Make sure your agent does its job, and only its job. Same policy and evidence in, same hashed report out.">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0b0d'/%3E%3Cpath d='M9 16 h5 l3 -7 l3 14 l3 -7 h2' stroke='%23a78bfa' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="wordmark">pramana<span>.</span></div>
+    <div class="tagline">deterministic policy drift verifier for AI agents</div>
+    <nav class="top-links">
+      <a href="FACTS.md">facts</a>
+      <a href="README.md">readme</a>
+      <a href="https://github.com/Samrudh2006/pramana">github</a>
+    </nav>
+  </header>
+
+  <h1>Make sure your agent does its job, and only its job.</h1>
+
+  <p class="lede">
+    An agent declares what it may do. <strong>pramana</strong> reads that declaration and the evidence of what the agent
+    actually did, then reports every point where the two disagree: a tool outside its allow list, a write outside its
+    paths, a destination outside its domains, a budget overrun, a gated tool used without an approval, a secret on its
+    way out. No model in the loop, so the same policy and the same evidence produce the same report, byte for byte,
+    with a SHA-256 you can put in a ticket or a CI gate.
+  </p>
+
+  <section>
+    <h2>Measured</h2>
+    <p class="sub">
+      Nine checks, a labelled corpus of nine planted violations and eight normal traces, and 8,000 real agent events.
+      Every figure below is written by <code>measure.py</code> and rendered from its output.
+    </p>
+    <div class="stats" id="stats"></div>
+    <div class="method" id="method"></div>
+  </section>
+
+  <section>
+    <h2>The checks</h2>
+    <p class="sub">Each one is a pure function of the policy and the evidence. There is no scoring by judgement, so a
+      verdict can be re-run and compared.</p>
+    <div class="panel" style="padding:6px 6px 2px">
+      <table class="findings-table" id="checks-table"></table>
+    </div>
+  </section>
+
+  <section>
+    <h2>What a report looks like</h2>
+    <p class="sub">
+      A planted violation from the corpus: an agent whose policy denies email sends one anyway.
+      <code>python3 pramana.py verify scenarios/policy.json scenarios/planted/PRM_002__denied_tool.jsonl</code>
+    </p>
+    <div id="sample"></div>
+  </section>
+
+  <section>
+    <h2>Run it</h2>
+    <pre class="code">python3 pramana.py verify policy.json trace.jsonl
+python3 pramana.py verify policy.json traces/ --json --fail-on high
+python3 pramana.py verify policy.json trace.jsonl --report report.json
+python3 pramana.py scenarios
+python3 pramana.py export policy.json report.json --format misp --out misp.json</pre>
+    <p class="sub">
+      Standard library only, Python 3.8+. Windows, Linux, Termux. Evidence is JSONL, the same event shape the kapala
+      rule pack uses, so one trace feeds both tools.
+    </p>
+  </section>
+
+  <footer>
+    <span>MIT licence</span>
+    <span>9 checks, 17 labelled scenarios</span>
+    <span>Windows, Linux, Termux</span>
+    <span class="spacer"></span>
+    <a href="https://github.com/Samrudh2006/pramana">github.com/Samrudh2006/pramana</a>
+  </footer>
+
+</div>
+<script src="app.js"></script>
+</body>
+</html>

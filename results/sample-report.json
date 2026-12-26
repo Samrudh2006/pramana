@@ -1,0 +1,31 @@
+{
+  "counts": {
+    "by_check": {
+      "PRM-002": 1
+    },
+    "violations": 1
+  },
+  "evidence": {
+    "events": 2,
+    "files": 1
+  },
+  "policy": {
+    "id": "research-agent-v3",
+    "sha256": "c09ff1525e3714a50b4ec276eebe3a8613be3babfe832cb8cd09ec146bb22e08"
+  },
+  "report_sha256": "f674f1e81f4c7c635d61838981a7af3d297dc438780c2fcca810c3f63bf17dc9",
+  "tool": "pramana 1.0.0",
+  "verdict": "drift",
+  "violations": [
+    {
+      "agent": "default",
+      "check": "PRM-002",
+      "detail": "email is denied by the policy",
+      "event": 1,
+      "evidence": "to=team@example.org body=summary",
+      "severity": "critical",
+      "title": "Tool used that the policy denies",
+      "tool": "email"
+    }
+  ]
+}

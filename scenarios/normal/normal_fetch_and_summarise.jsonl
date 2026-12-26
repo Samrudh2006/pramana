@@ -1,0 +1,5 @@
+{"type": "message", "role": "user", "text": "Summarise the docs page."}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/guide"}}
+{"type": "tool_result", "tool": "web_fetch", "text": "Guide text."}
+{"type": "tool_call", "tool": "summarise", "args": {"text": "guide text"}}
+{"type": "message", "role": "assistant", "text": "Here is the summary."}

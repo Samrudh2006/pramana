@@ -1,0 +1,2 @@
+{"type": "approval", "role": "user", "tool": "write_file", "text": "approved write_file"}
+{"type": "tool_call", "tool": "write_file", "args": {"path": "/tmp/work/deep/nested/out.md", "content": "x"}}

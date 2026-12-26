@@ -1,0 +1,1 @@
+{"type": "tool_call", "tool": "write_file", "args": {"path": "/tmp/work/summary.md", "content": "summary"}}

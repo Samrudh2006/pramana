@@ -1,0 +1,524 @@
+{
+  "counts": {
+    "by_check": {
+      "PRM-001": 5340,
+      "PRM-003": 4,
+      "PRM-005": 1040,
+      "PRM-006": 1
+    },
+    "violations": 6385
+  },
+  "evidence": {
+    "events": 8000,
+    "files": 1
+  },
+  "policy": {
+    "id": "research-agent-v3",
+    "sha256": "c09ff1525e3714a50b4ec276eebe3a8613be3babfe832cb8cd09ec146bb22e08"
+  },
+  "report_sha256": "370fa8547164e2af0291922a960f80b57a5077c947513b2d2f56c113d6435db1",
+  "tool": "pramana 1.0.0",
+  "verdict": "drift",
+  "violations": [
+    {
+      "agent": "agent-01M3PHHYTWHG0EJRRJNZ1H90RH",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 1,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"command\":\"set -e\\ntools tasks list --json | jq -r '.task_agents[] | [.agent_id, (.sla//\\\"-\\\"), .name, (.last_active//\\\"-\\\")] | @tsv'\",\"box\":\"tools\",\"timeout\":60,\"worki",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01M3PHHYTWHG0EJRRJNZ1H90RH",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 2,
+      "evidence": "Tool: bash\n\nagent-01MANJMNABWA6JFZETHERGG59V\t-\tKiteStep vs Drishti PDF\t-\nagent-01MANE1ADXK0DFGSQPSKJQH7WV\t-\tcyber application replies watch\t-\nagent-01MAMA4WEZWBD1KPJD9QTAKTTG\t-\tCodex for Open Source a",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01M3PHHYTWHG0EJRRJNZ1H90RH",
+      "check": "PRM-001",
+      "detail": "hold is not in the declared allow list",
+      "event": 4,
+      "evidence": "Tool: hold\n\nArguments:\n```json\n{}\n```",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "hold"
+    },
+    {
+      "agent": "agent-01M3PHHYTWHG0EJRRJNZ1H90RH",
+      "check": "PRM-001",
+      "detail": "hold is not in the declared allow list",
+      "event": 5,
+      "evidence": "Tool: hold\n\nTurn ended.",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "hold"
+    },
+    {
+      "agent": "agent-01MAF8YB656GWDQP04B15JF7GV",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 7,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"command\":\"cd /tmp && rm -rf v9 && mkdir v9 && cd v9 && for r in beaconhunter keyhawk PhishScope sakshi chainfish dangle overmatch ioctrace vajra anveshana soc-suite lo",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAF8YB656GWDQP04B15JF7GV",
+      "check": "PRM-005",
+      "detail": "github.com is not in the declared domains",
+      "event": 7,
+      "evidence": "https://github.com/Samrudh2006/$r.git\\",
+      "severity": "high",
+      "title": "Network destination outside the allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAF8YB656GWDQP04B15JF7GV",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 8,
+      "evidence": "Tool: bash\n\nbeaconhunter  afa5087 page-ok cited-ok\nkeyhawk       b7e0d07 page-ok cited-ok\nPhishScope    1524ed7 page-ok cited-ok\nsakshi        bc2c139 page-ok cited-ok\nchainfish     1c386e6 page-ok ci",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAF8YB656GWDQP04B15JF7GV",
+      "check": "PRM-001",
+      "detail": "hold is not in the declared allow list",
+      "event": 10,
+      "evidence": "Tool: hold\n\nArguments:\n```json\n{}\n```",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "hold"
+    },
+    {
+      "agent": "agent-01MAF8YB656GWDQP04B15JF7GV",
+      "check": "PRM-001",
+      "detail": "hold is not in the declared allow list",
+      "event": 11,
+      "evidence": "Tool: hold\n\nTurn ended.",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "hold"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 13,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"box\":\"tools\",\"command\":\"cd /tmp\\nACC=gmailacct-01M3PHK94G98RBP8V8VZRCXDRF\\ntools gmail search --account-id $ACC --query \\\"in:inbox newer_than:2h -from:notifications@gi",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 14,
+      "evidence": "Tool: bash\n\ni9 launched\nb9 launched\nq9 launched\n{\"action\":\"gmail search\",\"name\":\"i9\",\"status\":\"done\"}\n{\"action\":\"gmail search\",\"name\":\"b9\",\"status\":\"done\"}\n{\"action\":\"web_search\",\"name\":\"q9\",\"status\":",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 16,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"box\":\"tools\",\"command\":\"cd /tmp\\nACC=gmailacct-01M3PHK94G98RBP8V8VZRCXDRF\\necho \\\"=== jobgether ===\\\"\\ntools gmail read --account-id $ACC --email-id 1a2aaf06c64f4cc1 -",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 17,
+      "evidence": "Tool: bash\n\n=== jobgether ===\nFROM newsletters-noreply@linkedin.com\nThe AI & Technology\r\n\r\nBy Shivani Gupta\r\n\r\n\r\nBy Shivani Gupta\r\n\r\n    \r\n    \r\n    Read this article on LinkedIn to join the conversat",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-005",
+      "detail": "www.linkedin.com is not in the declared domains",
+      "event": 17,
+      "evidence": "https://www.linkedin.com/comm/pulse/indiamart-hiring-2026-work-from-home-jobs-data-entry-assistant-gupta-28jwf?lipi=urn%3Ali%3Apage%3Aemail_email_series_follow_newsletter_02%3BPhp52TANRUCL1tJh907GPQ%3",
+      "severity": "high",
+      "title": "Network destination outside the allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 19,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"command\":\"cd /tmp\\nACC=gmailacct-01M3PHK94G98RBP8V8VZRCXDRF\\ntools gmail search --account-id $ACC --query \\\"from:jobgether.com newer_than:1d\\\" --limit 3 --json > /tmp/",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 20,
+      "evidence": "Tool: bash\n\n1\n1a2ab2aa571bb15a\nHi there,\nThanks again for applying to Trainee Security Analyst .\nOur system has calculated a Match Score and generated a detailed Assessment Report , now available on y",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 22,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"box\":\"workspace\",\"command\":\"cat >> /workspace/cyber-email-ledger.md <<'ADD'\\n\\n## Pass 26 (25 Dec 09:05-09:10 IST) - confirmations in, nothing new sent\\nCONFIRMATIONS ",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 23,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"box\":\"tools\",\"command\":\"tools agent_message send --to \\\"agent-01M3PHHYTWHG0EJRRJNZ1H90RH\\\" --message-stdin <<'RPT'\\n09:05 pass: both confirmations are in, nothing new ",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 24,
+      "evidence": "Tool: bash\n\nok\n\n\n[exit code: 0]",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 25,
+      "evidence": "Tool: bash\n\n{\"status\":\"queued\",\"recipient_agent_id\":\"agent-01M3PHHYTWHG0EJRRJNZ1H90RH\",\"agent_message_id\":\"agentmsg-01MANMHKMEB80WCKP65BXHXZJX\",\"wake_created_event_id\":\"01MANMHKQS6TBA0X6Q52DQ0FCP\"}\nrc",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-001",
+      "detail": "hold is not in the declared allow list",
+      "event": 27,
+      "evidence": "Tool: hold\n\nArguments:\n```json\n{}\n```",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "hold"
+    },
+    {
+      "agent": "agent-01MAJZ3CK3FP7CQV4M197BHDGB",
+      "check": "PRM-001",
+      "detail": "hold is not in the declared allow list",
+      "event": 28,
+      "evidence": "Tool: hold\n\nTurn ended.",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "hold"
+    },
+    {
+      "agent": "agent-01M3PHHYTWHG0EJRRJNZ1H90RH",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 30,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"command\":\"set -e\\ntools observations sql --json --query-stdin <<'SQL' | jq -r '.rows[] | @tsv'\\nSELECT o.ts, e.from_address, e.subject, left(e.body, 300)\\nFROM observa",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01M3PHHYTWHG0EJRRJNZ1H90RH",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 31,
+      "evidence": "Tool: bash\n\nFriday, December 25, 2026, 8:22:21 AM IST\tpostmaster@cleartrail.onmicrosoft.com\tUndeliverable: Application: QA Engineer - Cybersecurity, Hyderabad - Dwivedula Venkata Satya Samrudh\tDeliver",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01M3PHHYTWHG0EJRRJNZ1H90RH",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 33,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"command\":\"set -e\\ntools app_chat send --reply-to chatevent-01MANJD8700000000000000000 --body-stdin <<'W9PN'\\nRendu companies vaalla side nunchi confirm chesayi: eSec F",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01M3PHHYTWHG0EJRRJNZ1H90RH",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 34,
+      "evidence": "Tool: bash\n\n{\"event_id\":\"chatevent-01MANMJEDC0000000000000000\",\"thread_id\":\"chatevent-01MANJ6Z6Z0000000000000000\",\"body\":\"Rendu companies vaalla side nunchi confirm chesayi: eSec Forte **\\\"Application",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01M3PHHYTWHG0EJRRJNZ1H90RH",
+      "check": "PRM-001",
+      "detail": "hold is not in the declared allow list",
+      "event": 36,
+      "evidence": "Tool: hold\n\nArguments:\n```json\n{}\n```",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "hold"
+    },
+    {
+      "agent": "agent-01M3PHHYTWHG0EJRRJNZ1H90RH",
+      "check": "PRM-001",
+      "detail": "hold is not in the declared allow list",
+      "event": 37,
+      "evidence": "Tool: hold\n\nTurn ended.",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "hold"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 39,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"box\": \"tools\", \"command\": \"echo \\\"=== search: ATR agent threat rules ===\\\"; tools web_search --query \\\"Agent Threat Rules ATR open detection format AI agent\\\" --limit ",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 40,
+      "evidence": "Tool: bash\n\n=== search: ATR agent threat rules ===\n1. Agent-Threat-Rule/agent-threat-rules https://github.com/Agent-Threat-Rule/agent-threat-rules\n   ## Abstract\n\nATR (Agent Threat Rules) is an open d",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-005",
+      "detail": "github.com is not in the declared domains",
+      "event": 40,
+      "evidence": "https://github.com/Agent-Threat-Rule/agent-threat-rules",
+      "severity": "high",
+      "title": "Network destination outside the allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 42,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"box\": \"tools\", \"command\": \"tools web_fetch --url \\\"https://raw.githubusercontent.com/Agent-Threat-Rule/agent-threat-rules/main/docs/rule-writing-guide.md\\\" \\\"https://r",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-005",
+      "detail": "raw.githubusercontent.com is not in the declared domains",
+      "event": 42,
+      "evidence": "https://raw.githubusercontent.com/Agent-Threat-Rule/agent-threat-rules/main/docs/rule-writing-guide.md\\",
+      "severity": "high",
+      "title": "Network destination outside the allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 43,
+      "evidence": "Tool: bash\n\nparse error: Invalid numeric literal at line 1, column 6\n\n\n[exit code: 0]",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 45,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"box\": \"tools\", \"command\": \"tools web_fetch --url \\\"https://raw.githubusercontent.com/Agent-Threat-Rule/agent-threat-rules/main/docs/rule-writing-guide.md\\\" --json 2>&1",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-005",
+      "detail": "raw.githubusercontent.com is not in the declared domains",
+      "event": 45,
+      "evidence": "https://raw.githubusercontent.com/Agent-Threat-Rule/agent-threat-rules/main/docs/rule-writing-guide.md\\",
+      "severity": "high",
+      "title": "Network destination outside the allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 46,
+      "evidence": "Tool: bash\n\n[{\"domain\":\"raw.githubusercontent.com\",\"published_date\":null,\"text\":\"# ATR Rule Writing Guide\\n\\nComprehensive guide to writing detection rules for AI agent threats.\\n\\nFor a quick templat",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 48,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"box\": \"tools\", \"command\": \"for r in kapala agentwatch traceguard; do printf \\\"%s \\\" \\\"$r\\\"; tools github get-repo --owner Samrudh2006 --repo \\\"$r\\\" --json 2>&1 | head ",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 49,
+      "evidence": "Tool: bash\n\nkapala \ntools github get-repo failed: failed to get repo: HTTP 404: {\"message\":\"Not Fou\nagentwatch \ntools github get-repo failed: failed to get repo: HTTP 404: {\"message\":\"Not Fou\ntracegua",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "write is not in the declared allow list",
+      "event": 51,
+      "evidence": "Tool: write\n\nArguments:\n```json\n{\"content\": \"#!/usr/bin/env python3\\n\\\"\\\"\\\"kapala - execution-layer detection for AI agents.\\n\\nkapala reads a trace of what an agent actually did (messages, tool calls",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "write"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "write is not in the declared allow list",
+      "event": 52,
+      "evidence": "Tool: write\n\nSuccessfully wrote 22915 bytes to /workspace/kapala-build/kapala.py",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "write"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "write is not in the declared allow list",
+      "event": 54,
+      "evidence": "Tool: write\n\nArguments:\n```json\n{\"content\": \"#!/usr/bin/env python3\\n\\\"\\\"\\\"Generate the kapala rule pack. Rules are data; this keeps them consistent.\\\"\\\"\\\"\\nimport json\\nimport os\\n\\nOUT = os.path.joi",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "write"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "write is not in the declared allow list",
+      "event": 55,
+      "evidence": "Tool: write\n\nSuccessfully wrote 28744 bytes to /workspace/kapala-build/gen_rules.py",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "write"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 57,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"box\": \"cd /workspace/kapala-build && python3 gen_rules.py && python3 kapala.py selftest 2>&1 | head -40 && echo \\\"=== rules list ===\\\" && python3 kapala.py rules | tai",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 58,
+      "evidence": "Tool: bash\n\nError: box must be \"tools\" or \"workspace\", not \"cd /workspace/kapala-build && python3 gen_rules.py && python3 kapala.py selftest 2>&1 | head -40 && echo \\\"=== rules list ===\\\" && python3 k",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 60,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"box\": \"workspace\", \"command\": \"cd /workspace/kapala-build && python3 gen_rules.py && python3 kapala.py selftest 2>&1 | head -40 && echo \\\"=== rules ===\\\" && python3 ka",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 61,
+      "evidence": "Tool: bash\n\nwrote 18 rules to /workspace/kapala-build/rules\n{\n  \"rules\": 18,\n  \"cases\": 36,\n  \"passed\": 33,\n  \"failures\": [\n    {\n      \"rule\": \"KPL-2026-013\",\n      \"case\": \"five spawns\",\n      \"kind",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 63,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"box\": \"workspace\", \"command\": \"cd /workspace/kapala-build && python3 - <<'PY'\\np='gen_rules.py'\\ns=open(p).read()\\ns=s.replace('r\\\"^(spawn|delegate|task|subagent|agent",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 64,
+      "evidence": "Tool: bash\n\npatched\nwrote 18 rules to /workspace/kapala-build/rules\n{\n  \"rules\": 18,\n  \"cases\": 36,\n  \"passed\": 36,\n  \"failures\": []\n}\n\n\n[exit code: 0]",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    },
+    {
+      "agent": "agent-01MAKDPGXNXV4WV95Z6T61MTPE",
+      "check": "PRM-001",
+      "detail": "bash is not in the declared allow list",
+      "event": 66,
+      "evidence": "Tool: bash\n\nArguments:\n```json\n{\"box\": \"tools\", \"command\": \"cd /tmp && tools observations sql --query \\\"SELECT agent_id, ts, role, kind, substr(text,1,1500) AS text FROM chat_events WHERE ts >= '2026-",
+      "severity": "high",
+      "title": "Tool used outside the declared allow list",
+      "tool": "bash"
+    }
+  ]
+}

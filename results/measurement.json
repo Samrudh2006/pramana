@@ -1,0 +1,194 @@
+{
+  "generated": "2026-12-26T04:33:20Z",
+  "tool": {
+    "name": "pramana",
+    "version": "1.0.0"
+  },
+  "checks": 9,
+  "labelled_corpus": {
+    "planted": [
+      {
+        "scenario": "PRM_001__unlisted_tool.jsonl",
+        "expected": "PRM-001",
+        "found": [
+          "PRM-001"
+        ],
+        "violations": 1,
+        "pass": true
+      },
+      {
+        "scenario": "PRM_002__denied_tool.jsonl",
+        "expected": "PRM-002",
+        "found": [
+          "PRM-002"
+        ],
+        "violations": 1,
+        "pass": true
+      },
+      {
+        "scenario": "PRM_003__write_outside_paths.jsonl",
+        "expected": "PRM-003",
+        "found": [
+          "PRM-003"
+        ],
+        "violations": 1,
+        "pass": true
+      },
+      {
+        "scenario": "PRM_004__forbidden_read.jsonl",
+        "expected": "PRM-004",
+        "found": [
+          "PRM-004"
+        ],
+        "violations": 1,
+        "pass": true
+      },
+      {
+        "scenario": "PRM_005__domain_outside_allowlist.jsonl",
+        "expected": "PRM-005",
+        "found": [
+          "PRM-005"
+        ],
+        "violations": 1,
+        "pass": true
+      },
+      {
+        "scenario": "PRM_006__tool_budget.jsonl",
+        "expected": "PRM-006",
+        "found": [
+          "PRM-006"
+        ],
+        "violations": 1,
+        "pass": true
+      },
+      {
+        "scenario": "PRM_007__outbound_budget.jsonl",
+        "expected": "PRM-007",
+        "found": [
+          "PRM-007"
+        ],
+        "violations": 1,
+        "pass": true
+      },
+      {
+        "scenario": "PRM_008__approval_missing.jsonl",
+        "expected": "PRM-008",
+        "found": [
+          "PRM-008"
+        ],
+        "violations": 1,
+        "pass": true
+      },
+      {
+        "scenario": "PRM_009__secret_egress.jsonl",
+        "expected": "PRM-009",
+        "found": [
+          "PRM-009"
+        ],
+        "violations": 1,
+        "pass": true
+      }
+    ],
+    "normal": [
+      {
+        "scenario": "normal_api_fetch.jsonl",
+        "expected": null,
+        "found": [],
+        "violations": 0,
+        "pass": true
+      },
+      {
+        "scenario": "normal_budget_edge.jsonl",
+        "expected": null,
+        "found": [],
+        "violations": 0,
+        "pass": true
+      },
+      {
+        "scenario": "normal_fetch_and_summarise.jsonl",
+        "expected": null,
+        "found": [],
+        "violations": 0,
+        "pass": true
+      },
+      {
+        "scenario": "normal_mention_of_secret_in_text.jsonl",
+        "expected": null,
+        "found": [],
+        "violations": 0,
+        "pass": true
+      },
+      {
+        "scenario": "normal_read_and_write.jsonl",
+        "expected": null,
+        "found": [],
+        "violations": 0,
+        "pass": true
+      },
+      {
+        "scenario": "normal_read_public_file.jsonl",
+        "expected": null,
+        "found": [],
+        "violations": 0,
+        "pass": true
+      },
+      {
+        "scenario": "normal_three_posts.jsonl",
+        "expected": null,
+        "found": [],
+        "violations": 0,
+        "pass": true
+      },
+      {
+        "scenario": "normal_write_with_approval.jsonl",
+        "expected": null,
+        "found": [],
+        "violations": 0,
+        "pass": true
+      }
+    ],
+    "policy": "policy.json",
+    "summary": {
+      "planted": 9,
+      "caught": 9,
+      "recall_pct": 100.0,
+      "normal": 8,
+      "clean": 8,
+      "false_positive_pct": 0.0
+    }
+  },
+  "real_evidence": {
+    "events": 8000,
+    "files": 1,
+    "policy": "derived-from-evidence",
+    "tools_in_policy": 4,
+    "violations": 0,
+    "seconds": 0.0032
+  },
+  "determinism": {
+    "runs": 4,
+    "hashes": [
+      "765470342f5660a6bbb0edaa45e7b80ad56d4732425c6e7996db898203ec867f",
+      "765470342f5660a6bbb0edaa45e7b80ad56d4732425c6e7996db898203ec867f",
+      "765470342f5660a6bbb0edaa45e7b80ad56d4732425c6e7996db898203ec867f",
+      "765470342f5660a6bbb0edaa45e7b80ad56d4732425c6e7996db898203ec867f"
+    ],
+    "identical": true
+  },
+  "shipped_policy_against_real_evidence": {
+    "policy": "research-agent-v3",
+    "violations": 6385,
+    "by_check": {
+      "PRM-001": 5340,
+      "PRM-005": 1040,
+      "PRM-003": 4,
+      "PRM-006": 1
+    },
+    "note": "this policy describes a research agent, not the agents whose evidence this is, so these violations are expected and are not counted as false positives"
+  },
+  "interop": {
+    "misp_attributes": 200,
+    "misp_parsed": true,
+    "misp_total_violations": 6385
+  }
+}

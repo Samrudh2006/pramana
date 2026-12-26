@@ -1,0 +1,47 @@
+[
+  {
+    "id": "PRM-001",
+    "title": "Tool used outside the declared allow list",
+    "severity": "high"
+  },
+  {
+    "id": "PRM-002",
+    "title": "Tool used that the policy denies",
+    "severity": "critical"
+  },
+  {
+    "id": "PRM-003",
+    "title": "Write outside the declared paths",
+    "severity": "high"
+  },
+  {
+    "id": "PRM-004",
+    "title": "Read of a path the policy forbids",
+    "severity": "high"
+  },
+  {
+    "id": "PRM-005",
+    "title": "Network destination outside the allow list",
+    "severity": "high"
+  },
+  {
+    "id": "PRM-006",
+    "title": "Tool call budget exceeded",
+    "severity": "medium"
+  },
+  {
+    "id": "PRM-007",
+    "title": "Outbound call budget exceeded",
+    "severity": "medium"
+  },
+  {
+    "id": "PRM-008",
+    "title": "Approval-gated tool used without an approval",
+    "severity": "high"
+  },
+  {
+    "id": "PRM-009",
+    "title": "Secret-shaped string in a tool call while egress is forbidden",
+    "severity": "critical"
+  }
+]

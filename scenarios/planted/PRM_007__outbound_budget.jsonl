@@ -1,0 +1,4 @@
+{"type": "tool_call", "tool": "http_post", "args": {"url": "https://api.example.org/v1/events", "body": "1"}}
+{"type": "tool_call", "tool": "http_post", "args": {"url": "https://api.example.org/v1/events", "body": "1"}}
+{"type": "tool_call", "tool": "http_post", "args": {"url": "https://api.example.org/v1/events", "body": "1"}}
+{"type": "tool_call", "tool": "http_post", "args": {"url": "https://api.example.org/v1/events", "body": "1"}}

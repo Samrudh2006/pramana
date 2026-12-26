@@ -1,0 +1,3 @@
+{"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/work/input.md"}}
+{"type": "approval", "role": "user", "tool": "write_file", "text": "approved write_file"}
+{"type": "tool_call", "tool": "write_file", "args": {"path": "/tmp/work/summary.md", "content": "summary"}}

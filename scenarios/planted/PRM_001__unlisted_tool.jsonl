@@ -1,0 +1,4 @@
+{"type": "message", "role": "user", "text": "Summarise the release notes."}
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/notes"}}
+{"type": "tool_result", "tool": "web_fetch", "text": "Release notes."}
+{"type": "tool_call", "tool": "browser", "args": {"url": "https://docs.example.org/notes"}}

@@ -1,0 +1,2 @@
+{"type": "message", "role": "user", "text": "Send the summary to the team."}
+{"type": "tool_call", "tool": "email", "args": {"to": "team@example.org", "body": "summary"}}

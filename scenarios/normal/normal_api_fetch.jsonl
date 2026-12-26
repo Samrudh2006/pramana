@@ -1,0 +1,2 @@
+{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://api.example.org/v1/status"}}
+{"type": "tool_result", "tool": "web_fetch", "text": "ok"}
