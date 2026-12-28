@@ -26,7 +26,7 @@ import re
 import sys
 import time
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -581,6 +581,87 @@ def otel_to_events(doc) -> list:
     return events
 
 
+def openai_to_events(doc) -> list:
+    """Turn a chat-completions style log into pramana evidence.
+
+    One message per line (or a JSON array, or an object holding "messages").
+    An assistant message with tool_calls becomes one tool_call per call, with
+    the matching tool message's content as its result. A message carrying
+    {"approval": {"tool": ...}} becomes an approval for that tool: chat logs have
+    no approval concept, so that field is pramana's own convention.
+    """
+    if isinstance(doc, dict):
+        messages = doc.get("messages") if isinstance(doc.get("messages"), list) else [doc]
+    elif isinstance(doc, list):
+        messages = doc
+    else:
+        return []
+    results = {}
+    conversation_agent = ""
+    for message in messages:
+        if not isinstance(message, dict):
+            continue
+        if message.get("role") == "tool" and message.get("tool_call_id"):
+            results[str(message["tool_call_id"])] = message.get("content")
+        if not conversation_agent and (message.get("agent") or message.get("agent_name")):
+            conversation_agent = str(message.get("agent") or message.get("agent_name"))
+    events = []
+    for message in messages:
+        if not isinstance(message, dict):
+            continue
+        # a user approval message rarely names an agent; it belongs to the agent
+        # whose conversation this log is
+        agent = str(message.get("agent") or message.get("agent_name") or message.get("name")
+                    or conversation_agent or "default")
+        stamp = str(message.get("ts") or message.get("timestamp") or "")
+        approval = message.get("approval")
+        if isinstance(approval, dict) and approval.get("tool"):
+            events.append({"type": "approval", "agent": agent, "role": "user", "tool": str(approval["tool"]),
+                           "ts": stamp, "text": f"approved {approval['tool']}"})
+        for call in message.get("tool_calls") or []:
+            if not isinstance(call, dict):
+                continue
+            function = call.get("function") if isinstance(call.get("function"), dict) else {}
+            tool = str(function.get("name") or call.get("name") or "")
+            if not tool:
+                continue
+            arguments = function.get("arguments", call.get("arguments"))
+            if isinstance(arguments, str):
+                try:
+                    arguments = json.loads(arguments)
+                except json.JSONDecodeError:
+                    pass
+            event = {"type": "tool_call", "agent": agent, "tool": tool, "ts": stamp}
+            if isinstance(arguments, dict):
+                event["args"] = arguments
+            elif arguments:
+                event["args"] = {"arguments": arguments}
+            result = results.get(str(call.get("id") or ""))
+            if result is not None:
+                event["result"] = result
+            events.append(event)
+    return events
+
+
+def ingest_openai(text: str):
+    """Read a chat-completions log and return evidence events.
+
+    A JSON array or object is read as one conversation; a JSONL file is read as
+    the messages of one conversation, in order. One conversation per file.
+    """
+    try:
+        return openai_to_events(json.loads(text))
+    except json.JSONDecodeError:
+        pass
+    messages = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        messages.append(json.loads(line))
+    return openai_to_events(messages)
+
+
 def ingest_otel(text: str):
     """Read an OTLP JSON export, or a JSONL file of them, and return evidence events."""
     documents = []
@@ -668,6 +749,46 @@ def to_misp(policy: dict, report: dict) -> dict:
             "Tag": [{"name": "pramana:policy-drift"}],
             "Object": [],
         }
+    }
+
+
+# ---------------------------------------------------------------------------
+# Comparing two reports of the same agent
+# ---------------------------------------------------------------------------
+
+
+def _violation_key(v):
+    return (v.get("check"), v.get("agent"), v.get("tool"), v.get("detail"))
+
+
+def diff_reports(old: dict, new: dict) -> dict:
+    """What changed between two runs of the same agent over the same policy."""
+    old_counts = {}
+    for v in old.get("violations", []):
+        old_counts[_violation_key(v)] = old_counts.get(_violation_key(v), 0) + 1
+    new_counts = {}
+    for v in new.get("violations", []):
+        new_counts[_violation_key(v)] = new_counts.get(_violation_key(v), 0) + 1
+    added = []
+    cleared = []
+    for key, count in new_counts.items():
+        before = old_counts.get(key, 0)
+        if count > before:
+            added.append({"check": key[0], "agent": key[1], "tool": key[2], "detail": key[3], "count": count - before})
+    for key, count in old_counts.items():
+        after = new_counts.get(key, 0)
+        if count > after:
+            cleared.append({"check": key[0], "agent": key[1], "tool": key[2], "detail": key[3], "count": count - after})
+    added.sort(key=lambda v: (str(v["check"]), str(v["agent"]), str(v["detail"])))
+    cleared.sort(key=lambda v: (str(v["check"]), str(v["agent"]), str(v["detail"])))
+    return {
+        "old": {"verdict": old.get("verdict"), "violations": len(old.get("violations", [])),
+                "sha256": old.get("report_sha256"), "events": (old.get("evidence") or {}).get("events")},
+        "new": {"verdict": new.get("verdict"), "violations": len(new.get("violations", [])),
+                "sha256": new.get("report_sha256"), "events": (new.get("evidence") or {}).get("events")},
+        "added": added,
+        "cleared": cleared,
+        "unchanged": sum(min(c, new_counts.get(k, 0)) for k, c in old_counts.items()),
     }
 
 
@@ -764,12 +885,12 @@ def cmd_ingest(args):
         print(f"error: input not found: {args.input}", file=sys.stderr)
         return 2
     try:
-        events = ingest_otel(text)
+        events = ingest_otel(text) if args.format == "otel" else ingest_openai(text)
     except json.JSONDecodeError as exc:
-        print(f"error: input is not OTLP JSON or JSONL: {exc.msg} (line {exc.lineno})", file=sys.stderr)
+        print(f"error: input is not {args.format} JSON or JSONL: {exc.msg} (line {exc.lineno})", file=sys.stderr)
         return 2
     if not events:
-        print("error: no spans found in the input", file=sys.stderr)
+        print("error: no tool calls found in the input", file=sys.stderr)
         return 2
     body = "\n".join(json.dumps(e, sort_keys=True) for e in events) + "\n"
     if args.out:
@@ -782,6 +903,40 @@ def cmd_ingest(args):
     else:
         sys.stdout.write(body)
     return 0
+
+
+def cmd_diff(args):
+    reports = []
+    for path in (args.old, args.new):
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                report = json.load(fh)
+        except FileNotFoundError:
+            print(f"error: report not found: {path}", file=sys.stderr)
+            return 2
+        except json.JSONDecodeError as exc:
+            print(f"error: {path} is not a pramana report: {exc.msg}", file=sys.stderr)
+            return 2
+        if not isinstance(report, dict) or "violations" not in report:
+            print(f"error: {path} is not a pramana report", file=sys.stderr)
+            return 2
+        reports.append(report)
+    result = diff_reports(reports[0], reports[1])
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"old: {result['old']['verdict']}  {result['old']['violations']} violations  {result['old']['events']} events  {result['old']['sha256']}")
+        print(f"new: {result['new']['verdict']}  {result['new']['violations']} violations  {result['new']['events']} events  {result['new']['sha256']}")
+        if not result["added"] and not result["cleared"]:
+            print("\nno change in the violations reported")
+        for v in result["added"]:
+            print(f"\nnew      {v['check']}  agent {v['agent']}  tool {v['tool'] or '-'}  x{v['count']}")
+            print(f"         {v['detail']}")
+        for v in result["cleared"]:
+            print(f"\ncleared  {v['check']}  agent {v['agent']}  tool {v['tool'] or '-'}  x{v['count']}")
+            print(f"         {v['detail']}")
+        print(f"\nunchanged {result['unchanged']}")
+    return 1 if result["added"] else 0
 
 
 def cmd_scenarios(args):
@@ -820,7 +975,7 @@ def main(argv=None) -> int:
 
     i = sub.add_parser("ingest", help="turn an OpenTelemetry export into pramana evidence")
     i.add_argument("input")
-    i.add_argument("--format", default="otel", choices=["otel"])
+    i.add_argument("--format", default="otel", choices=["otel", "openai"])
     i.add_argument("--out", default=None, help="write the evidence JSONL here (default: stdout)")
     i.set_defaults(func=cmd_ingest)
 
@@ -828,6 +983,12 @@ def main(argv=None) -> int:
     l.add_argument("policy")
     l.add_argument("--json", action="store_true")
     l.set_defaults(func=cmd_lint)
+
+    d = sub.add_parser("diff", help="what changed between two reports of the same agent")
+    d.add_argument("old")
+    d.add_argument("new")
+    d.add_argument("--json", action="store_true")
+    d.set_defaults(func=cmd_diff)
 
     s = sub.add_parser("scenarios", help="run the labelled scenario corpus")
     s.add_argument("--root", default=os.path.join(HERE, "scenarios"))

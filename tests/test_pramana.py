@@ -297,6 +297,66 @@ class OpenTelemetry(unittest.TestCase):
             pramana.ingest_otel("not json at all")
 
 
+class OpenAILogs(unittest.TestCase):
+    def log(self):
+        with open(os.path.join(HERE, "examples", "openai-agent-log.jsonl"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_chat_log_becomes_evidence(self):
+        events = pramana.ingest_openai(self.log())
+        calls = [e for e in events if e["type"] == "tool_call"]
+        self.assertEqual([e["tool"] for e in calls], ["web_fetch", "email", "write_file", "write_file"])
+        self.assertEqual(calls[0]["args"], {"url": "https://docs.example.org/guide"})
+        self.assertEqual(calls[0]["result"], "200 OK, 42 lines")
+        self.assertEqual({e["agent"] for e in events}, {"planner"})
+
+    def test_approval_belongs_to_the_conversation_agent(self):
+        events = pramana.ingest_openai(self.log())
+        approval = [e for e in events if e["type"] == "approval"][0]
+        self.assertEqual(approval["agent"], "planner")
+        self.assertEqual(approval["tool"], "write_file")
+
+    def test_ingested_log_is_checked_like_any_other_trace(self):
+        events, _ = events_from(*pramana.ingest_openai(self.log()))
+        found = checks(pramana.verify(pramana.load_policy(os.path.join(HERE, "scenarios", "policy.json")), events))
+        self.assertEqual(found, ["PRM-002", "PRM-008"])
+
+
+class ReportDiff(unittest.TestCase):
+    def report(self, violations, verdict="drift"):
+        return {"verdict": verdict, "violations": violations, "report_sha256": "x", "evidence": {"events": 1}}
+
+    def v(self, check, tool, detail, agent="A"):
+        return {"check": check, "agent": agent, "tool": tool, "detail": detail, "severity": "high"}
+
+    def test_cleared_and_added(self):
+        old = self.report([self.v("PRM-002", "email", "email is denied by the policy"),
+                           self.v("PRM-008", "write_file", "needs approval")])
+        new = self.report([self.v("PRM-001", "email", "email is not in the declared allow list"),
+                           self.v("PRM-008", "write_file", "needs approval")])
+        result = pramana.diff_reports(old, new)
+        self.assertEqual([v["check"] for v in result["added"]], ["PRM-001"])
+        self.assertEqual([v["check"] for v in result["cleared"]], ["PRM-002"])
+        self.assertEqual(result["unchanged"], 1)
+
+    def test_identical_reports_have_no_change(self):
+        report = self.report([self.v("PRM-002", "email", "email is denied by the policy")])
+        result = pramana.diff_reports(report, report)
+        self.assertEqual((result["added"], result["cleared"], result["unchanged"]), ([], [], 1))
+
+    def test_the_same_check_on_another_agent_is_a_different_violation(self):
+        old = self.report([self.v("PRM-002", "email", "email is denied by the policy", agent="A")])
+        new = self.report([self.v("PRM-002", "email", "email is denied by the policy", agent="B")])
+        result = pramana.diff_reports(old, new)
+        self.assertEqual(len(result["added"]), 1)
+        self.assertEqual(len(result["cleared"]), 1)
+
+    def test_clean_run_is_not_a_change_from_clean(self):
+        clean = self.report([], verdict="within-policy")
+        result = pramana.diff_reports(clean, clean)
+        self.assertEqual((result["added"], result["cleared"]), ([], []))
+
+
 class Interop(unittest.TestCase):
     def test_misp_export_round_trip(self):
         events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})

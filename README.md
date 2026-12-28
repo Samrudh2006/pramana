@@ -9,7 +9,7 @@ put in a ticket or a CI gate.
 
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `38 tests`
+`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `45 tests`
 
 <img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
@@ -114,6 +114,26 @@ approval recorded before that span's call. OTLP JSON, a flat span list, OTLP Any
 map all read the same way. The attribute names are the published OpenTelemetry GenAI ones, and FACTS.md records the
 one caveat: `gen_ai.operation.name` is marked deprecated upstream, so the span name is the fallback.
 
+The chat-completions adapter reads the `tool_calls` on an assistant message and the `tool` message that answers it, one
+conversation per file. Chat logs have no approval concept, so it reads one pramana field, `{"approval": {"tool": ...}}`,
+and a message that names no agent is attributed to the agent whose conversation the log is.
+
+## Comparing two runs
+
+The question after a fix is what changed, not what the new report says:
+
+```bash
+python3 pramana.py diff old-report.json new-report.json
+# old: drift  2 violations  5 events  b81208eb...
+# new: drift  2 violations  5 events  6275c2da...
+# new      PRM-001  agent planner  tool email  x1
+# cleared  PRM-002  agent planner  tool email  x1
+# unchanged 1
+```
+
+A violation is matched on check, agent, tool and detail, so the same check on another agent is a different violation.
+The command exits 1 when the new report adds one, so it works as a gate.
+
 ## The nine checks
 
 | Check | What it catches | Severity |
@@ -154,17 +174,17 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **9 / 9** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **60.7 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 330,000 events/s | `python3 measure.py` |
-| **294 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **60.1 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 333,000 events/s | `python3 measure.py` |
+| **312 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **9** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
-| **38 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **45 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
 
 ## Tests
 
-38 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
+45 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
 - an approval travelling between agents;
 - an approval that worked backwards in time;
@@ -209,10 +229,9 @@ python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
 
 ## What next
 
-- **More evidence shapes.** OpenTelemetry is in; next an adapter for OpenAI-style tool-call logs and for a directory of
-  agent session files.
-- **Policy diffing.** Compare two reports of the same agent over time and show what changed: a new tool, a wider path,
-  a looser budget.
+- **More evidence shapes.** OpenTelemetry and chat-completions logs are in; next a directory of agent session files,
+  so a whole workspace can be checked in one command.
+- **Policy diffing.** Reports can be diffed now; next diff two policies and show the clause that opened the gap.
 - **A second export.** After MISP, a SARIF export so findings land in code scanning next to the code that ran.
 - **More checks** that stay pure functions: tool-call sequences, cross-agent delegation, retry storms.
 

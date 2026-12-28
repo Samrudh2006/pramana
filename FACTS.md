@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.3.1.
+Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.4.0.
 
 ## 1. Checks
 
@@ -49,15 +49,15 @@ fdf93195b83dcb8c...
 
 `results/measurement.json` stores all four hashes, so the claim can be checked without re-running anything.
 
-## 4. Load: 20,000 events in 60.7 ms, 100,000 in 294 ms
+## 4. Load: 20,000 events in 60.1 ms, 100,000 in 312 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 60.7 ms
-# load: 100000 generated events, 0 violations, 294.0 ms
+# load: 20000 generated events, 0 violations, 60.1 ms
+# load: 100000 generated events, 0 violations, 312.2 ms
 ```
 
 A second run uses a trace five times larger (seed 99). Both land at about 344,000 events per second, so the cost
@@ -84,11 +84,11 @@ CLI's are identical:
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `e7c66b0d79bc9e937b81286e54dfd4f8d3c1c4a03b82961974c80dc9a951c542` |
-| a key leaves the agent | `764ba60ca8ebfef6070a5dfc829387148ae01d6f3dcefc746b51b47ab49ac9d2` |
-| a write with no approval | `6390c7d97c6f1f1d749c8a91cc08e5abe23816f35a884210d0f02d8457b85aa7` |
-| a clean run | `e1c799320dc1ced20410a2b4af9a76ffcc8ede66bdc074f777ffdcb2e9095884` |
-| a trace with a broken line | `847e19ecdc50db6d5770f06b56f1e696ef1566e08f18831447da9d8bca727a91` (partial evidence) |
+| a denied tool is used | `fe527abb5ed159b979c217d27809f44cc9229b07e20f02078c659788cbde3541` |
+| a key leaves the agent | `0fb2062d3872e4c8494f3413ffb8192d9fb46ed743284a7abec7fae9eabc0bd9` |
+| a write with no approval | `54a434e9e5de71bef7c01cc17e6f47563e7349cd52152417464927c1d00d6881` |
+| a clean run | `8ab9130b8bce1af6405193f62b55a70ff8280ac48e962a2fecf39e2c1e4c07b7` |
+| a trace with a broken line | `46bee59f48a6a177a485588e7eeccc2863aae574ca189cbfe5d42ea608ac8ee2` (partial evidence) |
 
 Reproduce a row by pasting the policy and trace from `app.js` into the panel, pressing Verify, and running
 `python3 pramana.py verify policy.json trace.jsonl --json`.
@@ -97,7 +97,7 @@ Reproduce a row by pasting the policy and trace from `app.js` into the panel, pr
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 38 tests ... OK
+# Ran 45 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling
@@ -122,7 +122,41 @@ agent, and a `pramana.approval` attribute becomes an approval recorded before th
 the published ones in the OpenTelemetry GenAI semantic conventions; `gen_ai.operation.name` is marked deprecated
 upstream, so the adapter falls back to the span name when it is missing.
 
-## 9. A policy can say what a tool does
+## 9. Chat-completions logs
+
+The other shape an agent usually has lying around is a chat-completions transcript: an assistant message with
+`tool_calls`, and a `tool` message carrying the result.
+
+```
+python3 pramana.py ingest examples/openai-agent-log.jsonl --format openai --out trace.jsonl
+# {"format": "openai", "events": 5, "tool_calls": 4, "approvals": 1, "out": "trace.jsonl"}
+python3 pramana.py verify scenarios/policy.json trace.jsonl
+# PRM-002 on the denied email, PRM-008 on the write made before the approval,
+# and nothing on the write made after it
+```
+
+One conversation per file: a JSON array, a single object, or JSONL messages read in order. A `tool` message's content
+becomes the result of the call it answers. Chat logs have no approval concept, so the adapter reads one pramana field:
+`{"approval": {"tool": "write_file"}}`. A message that does not name an agent is attributed to the agent whose
+conversation the log is, which is what makes a bare user approval message cover that agent's next call.
+
+## 10. Comparing two runs
+
+`diff` takes two reports of the same agent and says what changed, which is the question a reviewer asks after a fix:
+
+```
+python3 pramana.py diff old-report.json new-report.json
+# old: drift  2 violations  5 events  b81208eb...
+# new: drift  2 violations  5 events  6275c2da...
+# new      PRM-001  agent planner  tool email  x1
+# cleared  PRM-002  agent planner  tool email  x1
+# unchanged 1
+```
+
+A violation is matched on check, agent, tool and detail, so the same check firing on another agent counts as a
+different violation. Exit code is 1 when the new report adds a violation, so the command works as a gate on its own.
+
+## 11. A policy can say what a tool does
 
 A tool's name is a weak clue: `edit_file`, `apply_patch` and `crawler` say nothing the verifier can rely on. A policy
 may name the classes instead, and the checks use them:
@@ -135,11 +169,11 @@ may name the classes instead, and the checks use them:
 `pramana.py lint policy.json` reports any clause the verifier cannot use, including a misspelled one, and exits
 non-zero, so a typo fails the build instead of switching a check off.
 
-## 10. Report format
+## 12. Report format
 
 ```json
 {
-  "tool": "pramana 1.3.1",
+  "tool": "pramana 1.4.0",
   "policy": {"id": "research-agent-v3", "sha256": "...", "warnings": []},
   "evidence": {"files": 1, "events": 2, "parse_errors": [], "complete": true},
   "verdict": "drift",
