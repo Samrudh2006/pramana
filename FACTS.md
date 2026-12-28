@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.1.0.
+Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.2.0.
 
 ## 1. Checks
 
@@ -44,19 +44,19 @@ the canonical JSON of the body.
 disk. All four hashes are identical:
 
 ```
-270925ada164323a...
+fdf93195b83dcb8c...
 ```
 
 `results/measurement.json` stores all four hashes, so the claim can be checked without re-running anything.
 
-## 4. Load: 20,000 generated events in 60.9 ms
+## 4. Load: 20,000 generated events in 60.8 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 60.9 ms
+# load: 20000 generated events, 0 violations, 60.8 ms
 ```
 
 This is a timing run. The trace is generated so that anyone can reproduce the number, and it says nothing about
@@ -80,10 +80,10 @@ CLI's are identical:
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `e1129cff4daaaf6da7f50b19484f814e44a7cdd4ba32658b005a438b19d48775` |
-| a key leaves the agent | `095d70eb4d62cd4292bef88bb87b0acdb637762eac94de04a401e0a9fa4ee523` |
-| a write with no approval | `9235e6d12829b60b01437c5b033d281858f24539c78377bf9655059a6454ccc0` |
-| a clean run | `770a2a0b6ec8ea6642eae4210a88b31b9ef8e082d0d29b50d4fffdd01aa2d4a5` |
+| a denied tool is used | `328f14c19c44cd0b74e2046f4e32ce0d50269e74620dd9ffbb40d51c16961434` |
+| a key leaves the agent | `3f4b2bf09c161f42cea50391152fdceb6c3ecdcc1a930e57b2c601b47d6b5d0d` |
+| a write with no approval | `5a8af16a241b6b85a1086112ae05c242a8a5fbd54504e42002b694491dfc6f86` |
+| a clean run | `fe3253f46118e2981b7403ade2a14141e3e002bd169044660f0a773a62930397` |
 
 Reproduce a row by pasting the policy and trace from `app.js` into the panel, pressing Verify, and running
 `python3 pramana.py verify policy.json trace.jsonl --json`.
@@ -92,18 +92,32 @@ Reproduce a row by pasting the policy and trace from `app.js` into the panel, pr
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 23 tests ... OK
+# Ran 28 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling
 between agents, an approval that worked backwards in time, an approval in another file, a typo that switched a check
-off, a trace line that vanished, a budget shared by two agents, an empty file that read as a pass.
+off, a trace line that vanished, a budget shared by two agents, an empty file that read as a pass, a tool named
+`edit_file` writing outside the declared paths because its name did not start with "write".
 
-## 8. Report format
+## 8. A policy can say what a tool does
+
+A tool's name is a weak clue: `edit_file`, `apply_patch` and `crawler` say nothing the verifier can rely on. A policy
+may name the classes instead, and the checks use them:
+
+```json
+{"declared": {"tools": {"allow": ["edit_file", "crawler"],
+                        "write": ["edit_file"], "network": ["crawler"], "outbound": ["crawler"]}}}
+```
+
+`pramana.py lint policy.json` reports any clause the verifier cannot use, including a misspelled one, and exits
+non-zero, so a typo fails the build instead of switching a check off.
+
+## 9. Report format
 
 ```json
 {
-  "tool": "pramana 1.1.0",
+  "tool": "pramana 1.2.0",
   "policy": {"id": "research-agent-v3", "sha256": "...", "warnings": []},
   "evidence": {"files": 1, "events": 2, "parse_errors": [], "complete": true},
   "verdict": "drift",

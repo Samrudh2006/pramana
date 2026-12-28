@@ -42,6 +42,7 @@ machine, nothing is uploaded, and there is no account or key. The same policy an
 python3 pramana.py verify policy.json trace.jsonl
 python3 pramana.py verify policy.json traces/ --json --fail-on high
 python3 pramana.py verify policy.json trace.jsonl --report report.json
+python3 pramana.py lint policy.json                # does the policy say anything the verifier cannot use?
 python3 pramana.py scenarios                       # the labelled corpus
 python3 pramana.py export policy.json report.json --format misp --out misp.json
 python3 -m unittest discover -s tests -v          # regression tests
@@ -52,6 +53,14 @@ Standard library only, Python 3.8+. Windows, Linux, Termux.
 `verify` exits 1 when a violation is at or above `--fail-on`, when part of the evidence did not parse (so a broken
 export cannot read as a pass), and when the evidence holds no events at all. `--allow-parse-errors` and
 `--allow-empty` opt out of the last two when you mean it.
+
+A policy may also name which tools write, read, reach the network or send data out, so a tool whose name says
+nothing is still checked:
+
+```json
+{"declared": {"tools": {"allow": ["edit_file", "crawler"],
+                        "write": ["edit_file"], "network": ["crawler"], "outbound": ["crawler"]}}}
+```
 
 A policy is JSON:
 
@@ -85,13 +94,21 @@ From `results/measurement.json`, produced by `measure.py` (method and reproducti
 
 - **9 of 9** planted policy violations caught in the labelled corpus.
 - **8 of 8** normal scenarios produce **no violation**: 0% false positives on that corpus.
-- **20,000 generated events verified in 60.9 ms**, one process, 0 violations under a policy derived from the trace.
+- **20,000 generated events verified in 60.8 ms**, one process, 0 violations under a policy derived from the trace.
   That number times the verifier; it is not a detection claim.
 - **Identical report hash across 4 runs**, including a reload of the evidence from disk.
 - The report exports to a MISP event (9 attributes from the planted corpus, and the export parses).
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays
 quiet on ordinary work. It is not a sample of the world, and FACTS.md says so in the same words.
+
+## Fixed in 1.2.0
+
+- The write check decided by tool name, so a tool called `edit_file` or `apply_patch` could write outside the
+  declared paths unnoticed. A policy can now name its `write`, `read`, `network` and `outbound` tools, and the checks
+  use that instead of guessing.
+- `pramana.py lint policy.json` reports clauses the verifier cannot use and exits non-zero, so a misspelled key fails
+  a build instead of quietly disabling a check.
 
 ## Fixed in 1.1.0
 

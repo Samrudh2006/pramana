@@ -1,8 +1,8 @@
 {
-  "generated": "2026-12-28T17:21:35Z",
+  "generated": "2026-12-28T17:26:23Z",
   "tool": {
     "name": "pramana",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "checks": 9,
   "labelled_corpus": {
@@ -177,18 +177,18 @@
   "determinism": {
     "runs": 4,
     "hashes": [
-      "270925ada164323a78d17b077a800899100df96f13556bdfa48e80a687ec58ff",
-      "270925ada164323a78d17b077a800899100df96f13556bdfa48e80a687ec58ff",
-      "270925ada164323a78d17b077a800899100df96f13556bdfa48e80a687ec58ff",
-      "270925ada164323a78d17b077a800899100df96f13556bdfa48e80a687ec58ff"
+      "fdf93195b83dcb8c1e35e5b359f566b7f099e11ac50a8d15592225fddd776046",
+      "fdf93195b83dcb8c1e35e5b359f566b7f099e11ac50a8d15592225fddd776046",
+      "fdf93195b83dcb8c1e35e5b359f566b7f099e11ac50a8d15592225fddd776046",
+      "fdf93195b83dcb8c1e35e5b359f566b7f099e11ac50a8d15592225fddd776046"
     ],
     "identical": true
   },
   "load": {
     "events": 20000,
     "agents": 12,
-    "seconds": 0.0609,
-    "milliseconds": 60.9,
+    "seconds": 0.0608,
+    "milliseconds": 60.8,
     "violations": 0,
     "generated": true,
     "seed": 1234,
