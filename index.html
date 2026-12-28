@@ -105,12 +105,14 @@
     <pre class="code">python3 pramana.py verify policy.json trace.jsonl
 python3 pramana.py verify policy.json traces/ --json --fail-on high
 python3 pramana.py verify policy.json trace.jsonl --report report.json
+python3 pramana.py lint policy.json
 python3 pramana.py scenarios
 python3 pramana.py export policy.json report.json --format misp --out misp.json</pre>
     <p class="sub">
       Standard library only, Python 3.8+. Windows, Linux, Termux. Evidence is JSONL: one JSON object per event, and
       <code>verify</code> exits non-zero on a violation at or above <code>--fail-on</code>, on evidence that will not
-      parse, and on evidence that is empty.
+      parse, and on evidence that is empty. <code>lint</code> exits non-zero on a policy clause the verifier cannot use,
+      so a typo fails the build instead of switching a check off.
     </p>
   </section>
 

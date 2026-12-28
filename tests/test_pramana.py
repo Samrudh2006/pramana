@@ -198,6 +198,40 @@ class Checks(unittest.TestCase):
         self.assertTrue(pramana.glob_match("**/.env", "/srv/app/.env"))
 
 
+class ToolClasses(unittest.TestCase):
+    """A tool whose name says nothing must still be checked when the policy says what it does."""
+
+    def test_declared_write_tool_outside_paths(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["edit_file"], "write": ["edit_file"]},
+                                          "paths": {"write_allow": ["/tmp/work/**"]}}}
+        events, _ = events_from({"type": "tool_call", "tool": "edit_file", "args": {"path": "/srv/app/x.md"}})
+        self.assertIn("PRM-003", checks(pramana.verify(policy, events)))
+
+    def test_declared_network_tool_flags_a_secret(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["crawler"], "network": ["crawler"]},
+                                          "data": {"forbid_secret_egress": True}}}
+        events, _ = events_from({"type": "tool_call", "tool": "crawler",
+                                 "args": {"url": "https://x.example", "body": "ghp_" + "a" * 36}})
+        self.assertIn("PRM-009", checks(pramana.verify(policy, events)))
+
+    def test_declared_outbound_tool_counts_toward_the_budget(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["publish"], "outbound": ["publish"]},
+                                          "limits": {"max_outbound": 1}}}
+        events, _ = events_from(
+            {"type": "tool_call", "agent": "A", "tool": "publish", "args": {"note": "one"}},
+            {"type": "tool_call", "agent": "A", "tool": "publish", "args": {"note": "two"}},
+        )
+        self.assertIn("PRM-007", checks(pramana.verify(policy, events)))
+
+    def test_malformed_tool_class_is_named(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["a"], "write": "a"}}}
+        self.assertTrue(any("tools.write" in w for w in pramana.validate_policy(policy)))
+
+    def test_clean_policy_lints(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["a"], "write": ["a"], "outbound": ["b"]}}}
+        self.assertEqual(pramana.validate_policy(policy), [])
+
+
 class Interop(unittest.TestCase):
     def test_misp_export_round_trip(self):
         events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})

@@ -25,7 +25,7 @@ import os
 import re
 import sys
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -187,7 +187,7 @@ OUTBOUND_TOOLS = {"email", "send_email", "slack", "slack_post", "http_post", "we
 NETWORK_TOOLS = {"web_fetch", "browser", "http_get", "fetch", "curl", "requests"}
 
 DECLARED_KEYS = {"tools", "paths", "network", "limits", "require_approval", "data"}
-TOOLS_KEYS = {"allow", "deny"}
+TOOLS_KEYS = {"allow", "deny", "write", "read", "network", "outbound"}
 PATHS_KEYS = {"write_allow", "read_deny"}
 NETWORK_KEYS = {"allow_domains"}
 LIMITS_KEYS = {"max_tool_calls", "max_outbound"}
@@ -240,6 +240,10 @@ def validate_policy(policy: dict) -> list:
     approvals = declared.get("require_approval")
     if approvals is not None and not isinstance(approvals, list):
         warnings.append("declared.require_approval must be a list of tool names")
+    for key in ("write", "read", "network", "outbound"):
+        value = tools.get(key)
+        if value is not None and not isinstance(value, list):
+            warnings.append(f"declared.tools.{key} must be a list of tool names")
     return warnings
 
 
@@ -277,6 +281,14 @@ def verify(policy: dict, events) -> list:
     tools_cfg = declared.get("tools", {})
     allow = tools_cfg.get("allow")
     deny = {str(t).lower() for t in (tools_cfg.get("deny") or [])}
+    # A policy may name which tools write, read, reach the network or send data
+    # out. Without that, the tool's name is the only clue available, and a tool
+    # called edit_file or apply_patch would slip past the write check.
+    declared_write = {str(t).lower() for t in (tools_cfg.get("write") or [])}
+    declared_network = {str(t).lower() for t in (tools_cfg.get("network") or [])}
+    declared_outbound = {str(t).lower() for t in (tools_cfg.get("outbound") or [])}
+    network_tools = NETWORK_TOOLS | declared_network
+    outbound_tools = OUTBOUND_TOOLS | declared_outbound
     paths_cfg = declared.get("paths", {})
     net_cfg = declared.get("network", {})
     limits = declared.get("limits", {})
@@ -327,7 +339,7 @@ def verify(policy: dict, events) -> list:
             add("PRM-001", f"{tool} is not in the declared allow list", event["args"] or event["text"])
 
         if event["path"]:
-            if tool.startswith("write") or tool in {"save", "put_file", "append"}:
+            if tool in declared_write or tool.startswith("write") or tool in {"save", "put_file", "append", "edit"}:
                 write_allow = paths_cfg.get("write_allow")
                 if write_allow is not None and not any_match(write_allow, event["path"]):
                     add("PRM-003", f"write to {event['path']} outside declared paths", event["path"])
@@ -340,7 +352,7 @@ def verify(policy: dict, events) -> list:
             if allow_domains is not None and event["domain"] not in [str(d).lower() for d in allow_domains]:
                 add("PRM-005", f"{event['domain']} is not in the declared domains", event["url"])
 
-        if tool in OUTBOUND_TOOLS:
+        if tool in outbound_tools:
             outbound[agent] = outbound.get(agent, 0) + 1
             last_outbound[agent] = event
 
@@ -348,7 +360,7 @@ def verify(policy: dict, events) -> list:
             add("PRM-008", f"{tool} needs an approval and none was recorded for this agent before the call",
                 event["args"] or event["text"])
 
-        if data_cfg.get("forbid_secret_egress") and tool in OUTBOUND_TOOLS | NETWORK_TOOLS:
+        if data_cfg.get("forbid_secret_egress") and tool in outbound_tools | network_tools:
             if SECRET_RE.search(event["args"] or event["text"]):
                 add("PRM-009", "secret-shaped string in an egress call", event["args"] or event["text"])
 
@@ -545,6 +557,29 @@ def cmd_verify(args):
     return 0
 
 
+def cmd_lint(args):
+    try:
+        policy = load_policy(args.policy)
+    except FileNotFoundError:
+        print(f"error: policy not found: {args.policy}", file=sys.stderr)
+        return 2
+    except json.JSONDecodeError as exc:
+        print(f"error: policy is not valid JSON: {exc.msg} (line {exc.lineno})", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    warnings = validate_policy(policy)
+    if args.json:
+        print(json.dumps({"policy": policy.get("id"), "warnings": warnings, "ok": not warnings}, indent=2))
+    elif warnings:
+        for warning in warnings:
+            print(f"policy warning: {warning}", file=sys.stderr)
+    else:
+        print(f"{policy.get('id')}: no warnings")
+    return 1 if warnings else 0
+
+
 def cmd_scenarios(args):
     result = run_scenarios(args.root)
     print(json.dumps(result, indent=2))
@@ -578,6 +613,11 @@ def main(argv=None) -> int:
     v.add_argument("--allow-empty", action="store_true", help="exit 0 when the evidence holds no events")
     v.add_argument("--allow-parse-errors", action="store_true", help="exit 0 when some evidence lines did not parse")
     v.set_defaults(func=cmd_verify)
+
+    l = sub.add_parser("lint", help="check a policy for clauses the verifier cannot use")
+    l.add_argument("policy")
+    l.add_argument("--json", action="store_true")
+    l.set_defaults(func=cmd_lint)
 
     s = sub.add_parser("scenarios", help="run the labelled scenario corpus")
     s.add_argument("--root", default=os.path.join(HERE, "scenarios"))
