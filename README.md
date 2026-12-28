@@ -216,6 +216,24 @@ python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
 - **A second export.** After MISP, a SARIF export so findings land in code scanning next to the code that ran.
 - **More checks** that stay pure functions: tool-call sequences, cross-agent delegation, retry storms.
 
+## What changed, and why it changed
+
+Found by running the tool against its own corpus and against hand-built traces, each fixed with a regression test:
+
+- **An approval covered everything.** One approval anywhere in the evidence excused a gated call by any agent,
+  including a call made before the approval: two different traces returned the same report hash and the same
+  within-policy verdict. Approvals now cover one agent, one evidence file, and only the events after them.
+- **Budgets were shared.** Tool call and outbound budgets were counted across every agent in the evidence, so two
+  well-behaved agents could put each other over the limit. They are per agent now.
+- **Evidence could vanish.** A line that would not parse was dropped silently. It is reported with its file and line,
+  and `verify` exits 1, so a broken export cannot read as a pass.
+- **A typo switched a check off.** An unknown clause was ignored. It is named in the report, on stderr, and by `lint`,
+  which exits 1.
+- **The write check trusted the tool's name.** `edit_file` or `apply_patch` could write outside the declared paths
+  unnoticed. A policy can now declare its `write`, `read`, `network` and `outbound` tools.
+- **A malformed policy crashed the verifier.** `declared` as a list raised a traceback, and `allow` as a string
+  produced a silent report. Both are refused with a clean error, and `verify()` cannot be raised by any policy.
+
 ## Limits
 
 - It checks only what the policy declares. A policy that forgets a clause is not caught by the verifier, which is why
