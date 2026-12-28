@@ -7,6 +7,8 @@ declaration and the evidence of what the agent actually did, then reports every 
 in the loop, so the same policy and the same evidence produce the same report, byte for byte, with a SHA-256 you can
 put in a ticket or a CI gate.
 
+[![pramana](https://github.com/Samrudh2006/pramana/actions/workflows/pramana.yml/badge.svg)](https://github.com/Samrudh2006/pramana/actions/workflows/pramana.yml)
+
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
 `9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `54 tests`
