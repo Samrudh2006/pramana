@@ -8,7 +8,7 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04   # 3.8 is not in the tool cache on the newest image
     strategy:
       fail-fast: false
       matrix:
@@ -42,8 +42,10 @@ jobs:
 
       - name: A denied tool is caught and the exit code says so
         run: |
+          set +e
           python3 pramana.py verify scenarios/policy.json scenarios/planted/PRM_002__denied_tool.jsonl --fail-on high --report report.json
           status=$?
+          set -e
           test "$status" -eq 1
           python3 - <<'PY'
           import json
