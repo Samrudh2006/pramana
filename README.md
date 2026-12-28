@@ -9,7 +9,7 @@ put in a ticket or a CI gate.
 
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `32 tests`
+`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `38 tests`
 
 <img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
@@ -154,17 +154,17 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **9 / 9** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **60.9 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 328,000 events/s | `python3 measure.py` |
-| **298.7 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **60.7 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 330,000 events/s | `python3 measure.py` |
+| **294 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **9** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
-| **32 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **38 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
 
 ## Tests
 
-32 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
+38 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
 - an approval travelling between agents;
 - an approval that worked backwards in time;

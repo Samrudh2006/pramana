@@ -26,7 +26,7 @@ import re
 import sys
 import time
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -205,6 +205,47 @@ def load_policy(path: str) -> dict:
     return policy
 
 
+def policy_problem(policy) -> str:
+    """A structural problem that makes the policy unusable, or "" when there is none.
+
+    This is separate from the warnings: a policy whose `declared` is a list, or
+    whose allow list is a string, cannot be checked the way its author meant,
+    and running it would produce a verdict that looks real and is not.
+    """
+    if not isinstance(policy, dict):
+        return "a policy must be a JSON object"
+    declared = policy.get("declared")
+    if declared is None:
+        return ""
+    if not isinstance(declared, dict):
+        return "declared must be an object"
+    for section in ("tools", "paths", "network", "limits", "data"):
+        block = declared.get(section)
+        if block is not None and not isinstance(block, dict):
+            return f"declared.{section} must be an object"
+    tools = declared.get("tools") or {}
+    for key in ("allow", "deny", "write", "read", "network", "outbound"):
+        value = tools.get(key)
+        if value is not None and not isinstance(value, list):
+            return f"declared.tools.{key} must be a list of tool names, not {type(value).__name__}"
+    for key in ("write_allow", "read_deny"):
+        value = (declared.get("paths") or {}).get(key)
+        if value is not None and not isinstance(value, list):
+            return f"declared.paths.{key} must be a list of patterns"
+    value = (declared.get("network") or {}).get("allow_domains")
+    if value is not None and not isinstance(value, list):
+        return "declared.network.allow_domains must be a list of domains"
+    value = declared.get("require_approval")
+    if value is not None and not isinstance(value, list):
+        return "declared.require_approval must be a list of tool names"
+    limits = declared.get("limits") or {}
+    for key in ("max_tool_calls", "max_outbound"):
+        value = limits.get(key)
+        if value is not None and not isinstance(value, int):
+            return f"declared.limits.{key} must be a whole number"
+    return ""
+
+
 def validate_policy(policy: dict) -> list:
     """Names every clause the verifier cannot use.
 
@@ -278,8 +319,12 @@ def any_match(patterns, value) -> bool:
 
 
 def verify(policy: dict, events) -> list:
-    declared = policy.get("declared", {})
-    tools_cfg = declared.get("tools", {})
+    declared = policy.get("declared") if isinstance(policy, dict) else {}
+    if not isinstance(declared, dict):
+        declared = {}
+    tools_cfg = declared.get("tools") or {}
+    if not isinstance(tools_cfg, dict):
+        tools_cfg = {}
     allow = tools_cfg.get("allow")
     deny = {str(t).lower() for t in (tools_cfg.get("deny") or [])}
     # A policy may name which tools write, read, reach the network or send data
@@ -290,12 +335,12 @@ def verify(policy: dict, events) -> list:
     declared_outbound = {str(t).lower() for t in (tools_cfg.get("outbound") or [])}
     network_tools = NETWORK_TOOLS | declared_network
     outbound_tools = OUTBOUND_TOOLS | declared_outbound
-    paths_cfg = declared.get("paths", {})
-    net_cfg = declared.get("network", {})
-    limits = declared.get("limits", {})
+    paths_cfg = declared.get("paths") if isinstance(declared.get("paths"), dict) else {}
+    net_cfg = declared.get("network") if isinstance(declared.get("network"), dict) else {}
+    limits = declared.get("limits") if isinstance(declared.get("limits"), dict) else {}
     approvals = {str(t).lower() for t in (declared.get("require_approval") or [])}
-    data_cfg = declared.get("data", {})
-    allow_lower = [str(t).lower() for t in allow] if allow is not None else None
+    data_cfg = declared.get("data") if isinstance(declared.get("data"), dict) else {}
+    allow_lower = [str(t).lower() for t in allow] if isinstance(allow, list) else None
 
     # An approval covers one agent, in one evidence file, from the moment it is
     # recorded onward. It is not a global "this tool is fine" switch: an agent
@@ -648,6 +693,10 @@ def cmd_verify(args):
     except FileNotFoundError:
         print(f"error: evidence not found: {args.evidence}", file=sys.stderr)
         return 2
+    problem = policy_problem(policy)
+    if problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
     warnings = validate_policy(policy)
     violations = verify(policy, events)
     report = build_report(policy, files, events, violations, errors, warnings)
@@ -694,6 +743,9 @@ def cmd_lint(args):
         print(f"error: {exc}", file=sys.stderr)
         return 2
     warnings = validate_policy(policy)
+    problem = policy_problem(policy)
+    if problem:
+        warnings = [problem] + warnings
     if args.json:
         print(json.dumps({"policy": policy.get("id"), "warnings": warnings, "ok": not warnings}, indent=2))
     elif warnings:

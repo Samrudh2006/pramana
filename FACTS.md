@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.3.0.
+Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.3.1.
 
 ## 1. Checks
 
@@ -49,15 +49,15 @@ fdf93195b83dcb8c...
 
 `results/measurement.json` stores all four hashes, so the claim can be checked without re-running anything.
 
-## 4. Load: 20,000 events in 60.9 ms, 100,000 in 298.7 ms
+## 4. Load: 20,000 events in 60.7 ms, 100,000 in 294 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 60.9 ms
-# load: 100000 generated events, 0 violations, 298.7 ms
+# load: 20000 generated events, 0 violations, 60.7 ms
+# load: 100000 generated events, 0 violations, 294.0 ms
 ```
 
 A second run uses a trace five times larger (seed 99). Both land at about 344,000 events per second, so the cost
@@ -84,11 +84,11 @@ CLI's are identical:
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `3bb80ba14ef1b48784e7f99f43800ca8d3108d7e27b154f00b382ae34b54b7b0` |
-| a key leaves the agent | `bca7af072d6545352cd4aad5d542d8db69c7b9ba0f26152ae0ee0400a84e2aa7` |
-| a write with no approval | `23cf39805b70c25faa1bb4dbd0f4297c83cc2ba2e70f4bfb6464fc7ea62497c5` |
-| a clean run | `0ea8231784bcec34a8356b8e477b083952ccc40fc837fc1092f34be1bd5523c0` |
-| a trace with a broken line | `dfa8858a00b25df640df05691999156aa62b9aac3541cbc4dcb8bff65462f070` (partial evidence) |
+| a denied tool is used | `e7c66b0d79bc9e937b81286e54dfd4f8d3c1c4a03b82961974c80dc9a951c542` |
+| a key leaves the agent | `764ba60ca8ebfef6070a5dfc829387148ae01d6f3dcefc746b51b47ab49ac9d2` |
+| a write with no approval | `6390c7d97c6f1f1d749c8a91cc08e5abe23816f35a884210d0f02d8457b85aa7` |
+| a clean run | `e1c799320dc1ced20410a2b4af9a76ffcc8ede66bdc074f777ffdcb2e9095884` |
+| a trace with a broken line | `847e19ecdc50db6d5770f06b56f1e696ef1566e08f18831447da9d8bca727a91` (partial evidence) |
 
 Reproduce a row by pasting the policy and trace from `app.js` into the panel, pressing Verify, and running
 `python3 pramana.py verify policy.json trace.jsonl --json`.
@@ -97,7 +97,7 @@ Reproduce a row by pasting the policy and trace from `app.js` into the panel, pr
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 32 tests ... OK
+# Ran 38 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling
@@ -139,7 +139,7 @@ non-zero, so a typo fails the build instead of switching a check off.
 
 ```json
 {
-  "tool": "pramana 1.3.0",
+  "tool": "pramana 1.3.1",
   "policy": {"id": "research-agent-v3", "sha256": "...", "warnings": []},
   "evidence": {"files": 1, "events": 2, "parse_errors": [], "complete": true},
   "verdict": "drift",

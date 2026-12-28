@@ -198,6 +198,33 @@ class Checks(unittest.TestCase):
         self.assertTrue(pramana.glob_match("**/.env", "/srv/app/.env"))
 
 
+class BrokenPolicies(unittest.TestCase):
+    """A policy the verifier cannot use must be refused, not silently half-run."""
+
+    def test_declared_as_a_list_is_a_problem(self):
+        self.assertEqual(pramana.policy_problem({"id": "x", "declared": []}), "declared must be an object")
+
+    def test_allow_as_a_string_is_a_problem(self):
+        problem = pramana.policy_problem({"id": "x", "declared": {"tools": {"allow": "web_fetch"}}})
+        self.assertIn("declared.tools.allow", problem)
+
+    def test_limits_as_a_string_is_a_problem(self):
+        problem = pramana.policy_problem({"id": "x", "declared": {"limits": {"max_tool_calls": "12"}}})
+        self.assertIn("max_tool_calls", problem)
+
+    def test_a_policy_without_declared_is_allowed(self):
+        self.assertEqual(pramana.policy_problem({"id": "x"}), "")
+
+    def test_a_good_policy_has_no_problem(self):
+        self.assertEqual(pramana.policy_problem(POLICY), "")
+
+    def test_verify_does_not_crash_on_a_malformed_policy(self):
+        # the browser workspace calls verify() directly with whatever was pasted
+        events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})
+        for policy in ({"declared": []}, {"declared": {"tools": "nope"}}, {"declared": {"paths": 3}}, {}):
+            self.assertEqual(pramana.verify(policy, events), [])
+
+
 class ToolClasses(unittest.TestCase):
     """A tool whose name says nothing must still be checked when the policy says what it does."""
 
