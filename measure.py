@@ -22,6 +22,8 @@ import argparse
 import json
 import os
 import random
+import re
+import subprocess
 import sys
 import time
 
@@ -110,6 +112,16 @@ def main():
     bigger_violations = pramana.verify(bigger_policy, bigger_events)
     bigger_seconds = time.perf_counter() - t2
 
+    # the regression suite, counted here so the number the README prints has a source
+    tests = {"count": 0, "passed": False}
+    try:
+        run = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", os.path.join(HERE, "tests")],
+                             cwd=HERE, capture_output=True, text=True, timeout=300)
+        match = re.search(r"Ran (\d+) tests?", run.stderr)
+        tests = {"count": int(match.group(1)) if match else 0, "passed": run.returncode == 0}
+    except (OSError, subprocess.SubprocessError):
+        pass
+
     # interop, on a report that actually has violations in it
     misp = pramana.to_misp(shipped, pramana.build_report(shipped, files, events, pramana.verify(shipped, events), errors))
     misp_path = os.path.join(HERE, "results", "misp-event.json")
@@ -177,6 +189,7 @@ def main():
                 "events_per_second": round(len(bigger_events) / bigger_seconds) if bigger_seconds else None,
             },
         },
+        "tests": tests,
         "interop": {
             "misp_attributes": len(misp_back.get("Event", {}).get("Attribute", [])),
             "misp_parsed": misp_ok,
@@ -211,6 +224,7 @@ def main():
     print(f"determinism: {out['determinism']['identical']} across {len(hashes)} runs ({hashes[0][:16]}...)")
     print(f"load: {len(scale_events)} generated events, {len(scale_violations)} violations, {out['load']['milliseconds']} ms")
     print(f"load: {len(bigger_events)} generated events, {len(bigger_violations)} violations, {out['load']['larger']['milliseconds']} ms")
+    print(f"tests: {tests['count']} run, passed={tests['passed']}")
     print(f"misp: {out['interop']['misp_attributes']} attributes, parsed={misp_ok}")
     print(f"sarif: {out['interop']['sarif_results']} results, {out['interop']['sarif_rules']} rules, parsed={sarif_ok}")
     if "real_evidence" in out:

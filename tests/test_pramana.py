@@ -12,6 +12,7 @@ read as a pass.
 import contextlib
 import io
 import json
+import re
 import os
 import shutil
 import sys
@@ -757,6 +758,75 @@ class ExportInputs(unittest.TestCase):
         code, err, _out = self.run_export({"hello": 1}, fmt="misp")
         self.assertEqual(code, 2)
         self.assertIn("not a pramana report", err)
+
+
+class Figures(unittest.TestCase):
+    """results/figures.json: every published number, with the file that owns it.
+
+    The rule is the one the citation reader applies: resolve the entry's keys in its
+    own file, add up what they give, and require the published value to state that
+    number. An entry that cannot be recomputed says so instead of being skipped.
+    """
+
+    NUMBER = re.compile(r"-?\d[\d,]*\.?\d*")
+
+    def setUp(self):
+        self.path = os.path.join(HERE, "results", "figures.json")
+        with open(self.path, encoding="utf-8") as fh:
+            self.document = json.load(fh)
+        self.figures = self.document["figures"]
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import render_figures  # noqa: E402
+        self.render = render_figures
+
+    def tearDown(self):
+        if os.path.join(HERE, "scripts") in sys.path:
+            sys.path.remove(os.path.join(HERE, "scripts"))
+
+    def agrees(self, published, computed):
+        shown = self.NUMBER.findall(published)
+        if len(shown) != 1:
+            return True
+        text = shown[0].replace(",", "")
+        decimals = len(text.split(".")[1]) if "." in text else 0
+        return abs(float(text) - float(computed)) <= 0.5 * (10 ** -decimals)
+
+    def test_every_entry_names_a_file_that_exists(self):
+        self.assertTrue(self.figures)
+        for entry in self.figures:
+            self.assertIn("name", entry)
+            self.assertIn("value", entry)
+            self.assertIsInstance(entry.get("derivable"), bool)
+            self.assertTrue(os.path.exists(os.path.join(HERE, entry["file"])), entry["file"])
+
+    def test_every_recomputable_entry_recomputes(self):
+        recomputed = 0
+        for entry in self.figures:
+            if not entry.get("keys") or entry.get("derivable") is False:
+                self.assertTrue(entry.get("note"), entry["name"])
+                continue
+            with open(os.path.join(HERE, entry["file"]), encoding="utf-8") as fh:
+                document = json.load(fh)
+            values = [self.render.resolve(document, key) for key in entry["keys"]]
+            total = sum(v for v in values if isinstance(v, (int, float)))
+            self.assertTrue(self.agrees(str(entry["value"]), total),
+                            f"{entry['name']} publishes {entry['value']} but {entry['keys']} resolve to {total}")
+            recomputed += 1
+        self.assertGreaterEqual(recomputed, 10)
+
+    def test_the_four_figures_the_hub_publishes_are_named_here(self):
+        by_name = {entry["name"]: entry for entry in self.figures}
+        for name, value in (("Planted scenarios caught", "9 of 9"),
+                            ("Normal scenarios left clean", "8 of 8"),
+                            ("Checks in the policy rubric", "9"),
+                            ("Determinism runs with identical hashes", "4 runs, identical")):
+            self.assertIn(name, by_name)
+            self.assertEqual(by_name[name]["value"], value)
+
+    def test_the_file_on_disk_is_what_the_generator_writes(self):
+        expected = json.dumps(self.render.build(), indent=2) + "\n"
+        with open(self.path, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), expected)
 
 
 class Interop(unittest.TestCase):

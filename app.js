@@ -163,7 +163,8 @@
       [m.load.milliseconds + " ms", m.load.events.toLocaleString() + " events verified", "generated timing trace, " + m.load.agents + " agents, seed " + m.load.seed + ", " + m.load.events_per_second.toLocaleString() + " events/s", "python3 measure.py"],
       [m.load.larger.milliseconds + " ms", m.load.larger.events.toLocaleString() + " events verified", "the same shape five times larger, " + m.load.larger.events_per_second.toLocaleString() + " events/s, so the cost grows with the evidence", "python3 measure.py"],
       [m.interop.misp_attributes, "MISP attributes exported", "one per violation, capped at 200, parsed back", "python3 pramana.py export policy.json report.json --format misp --out misp.json"],
-      [(m.interop.sarif_results || 0) + " / " + (m.interop.sarif_rules || 0), "SARIF results / rules", "every check is a rule; the log is validated against the OASIS 2.1.0 schema", "python3 pramana.py export policy.json report.json --format sarif --out pramana.sarif"]
+      [(m.interop.sarif_results || 0) + " / " + (m.interop.sarif_rules || 0), "SARIF results / rules", "every check is a rule; the log is validated against the OASIS 2.1.0 schema", "python3 pramana.py export policy.json report.json --format sarif --out pramana.sarif"],
+      [(m.tests || {}).count || 0, "regression tests", "run by measure.py in the same pass, so the count has a source", "python3 -m unittest discover -s tests"]
     ];
     $("measured-table").innerHTML =
       "<tr><th>figure</th><th>what it is</th><th class='sev'>method</th></tr>" +

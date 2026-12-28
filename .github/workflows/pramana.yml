@@ -141,6 +141,11 @@ jobs:
           print("sarif", len(results), "results,", len(run["tool"]["driver"]["rules"]), "rules")
           PY
 
+      - name: The published figures still match the file that owns them
+        run: |
+          python3 measure.py
+          python3 scripts/render_figures.py --check
+
       - name: Keep the reports for the run
         if: always()
         uses: actions/upload-artifact@v4

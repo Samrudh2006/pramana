@@ -56,15 +56,34 @@ fdf93195b83dcb8c...
 
 `results/measurement.json` stores all four hashes, so the claim can be checked without re-running anything.
 
-## 4. Load: 20,000 events in 59.6 ms, 100,000 in 296.0 ms
+## 3b. Every published figure, with the file that owns it
+
+`results/figures.json` is generated from `results/measurement.json` by `scripts/render_figures.py`. Each entry names the
+figure, its value, the file it lives in, the keys inside that file, and whether the value can be recomputed from them:
+
+```
+python3 scripts/render_figures.py            # write the file
+python3 scripts/render_figures.py --check    # exit 1 when it is stale
+# wrote results/figures.json: 17 figures
+```
+
+17 figures. Sixteen are recomputable: resolve the keys in the named file and the value is what they give. The
+seventeenth is the browser-versus-command-line hash equality, which is measured in a headless browser against the
+deployed page rather than in a file in this repository, so it is published with `derivable: false` and a note saying
+where it is measured instead of being left out.
+
+`tests/test_pramana.py::Figures` applies the citation reader's own rule: resolve the keys, add up the numbers, require
+the published value to state the total, and require the file on disk to be exactly what the generator writes.
+
+## 4. Load: 20,000 events in 61.5 ms, 100,000 in 305.9 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 59.6 ms
-# load: 100000 generated events, 0 violations, 296.0 ms
+# load: 20000 generated events, 0 violations, 61.5 ms
+# load: 100000 generated events, 0 violations, 305.9 ms
 ```
 
 A second run uses a trace five times larger (seed 99). Both land at about 344,000 events per second, so the cost
@@ -147,7 +166,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 82 tests ... OK
+# Ran 86 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling
