@@ -580,3 +580,8 @@ textarea:focus { background: #fffefc; box-shadow: inset 0 0 0 1px var(--magenta)
 .gap-open b { font-size: 12.5px; color: var(--ink); }
 .gap-open ul { list-style: none; margin: 5px 0 0; padding: 0; display: grid; gap: 3px; }
 .gap-open li { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+
+@media (max-width: 700px) {
+  .gap-clauses li { display: block; margin-bottom: 5px; }
+  .gap-clauses span { display: block; }
+}
