@@ -201,3 +201,23 @@ jobs:
           assert results[0]["locations"][0]["physicalLocation"]["region"]["startLine"] == 2
           print("action wrote a sarif log with the finding on line 2")
           PY
+
+  action-tag:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # the tag a reader pins, not ./ : this is the action as it is published
+      - name: The published v1 tag runs
+        id: tagged
+        uses: Samrudh2006/pramana@v1
+        with:
+          policy: scenarios/policy.json
+          evidence: scenarios/normal/normal_read_and_write.jsonl
+
+      - name: It is the same action, and it says so
+        run: |
+          test "${{ steps.tagged.outputs.verdict }}" = "within-policy"
+          test "${{ steps.tagged.outputs.violations }}" = "0"
+          test -n "${{ steps.tagged.outputs.sha256 }}"
+          echo "v1 ran: ${{ steps.tagged.outputs.verdict }} with ${{ steps.tagged.outputs.violations }} violations"
