@@ -174,13 +174,11 @@ python3 pramana.py policy-diff scenarios/policy.json examples/policy-v4-stricter
 #
 # evidence 11 events in 1 file(s)
 # old policy  4 violations
-# new policy  9 violations
-#
-# opened by declared.limits.max_tool_calls (was 12 now 6)
-#   PRM-006  write_file  event 10  8 tool calls by this agent against a budget of 6
+# new policy  8 violations
 #
 # opened by declared.paths.write_allow (dropped /tmp/work/**; added /tmp/work/reports/**)
 #   PRM-003  write_file  event 2  write to /tmp/work/report.md outside declared paths
+#   PRM-003  write_file  event 4  write to /tmp/work/report.md outside declared paths
 #   ...
 ```
 

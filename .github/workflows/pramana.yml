@@ -111,7 +111,10 @@ jobs:
           assert clauses == ["declared.limits.max_tool_calls", "declared.paths.write_allow",
                              "declared.tools.allow"], clauses
           opened = sorted({c["clause"] for o in diff["evidence"]["opened"] for c in o["clauses"]})
-          assert opened == ["declared.limits.max_tool_calls", "declared.paths.write_allow"], opened
+          assert opened == ["declared.paths.write_allow"], opened
+          # the budget clause changed too and opened nothing: a budget is per session,
+          # and this evidence is two sessions of at most six calls each
+          assert "declared.limits.max_tool_calls" in clauses
           print("opened by", opened)
           PY
 

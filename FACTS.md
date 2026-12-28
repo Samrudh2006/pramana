@@ -278,9 +278,10 @@ python3 pramana.py policy-diff scenarios/policy.json examples/policy-v4-stricter
 # declared.tools.allow                changed  dropped http_post
 # evidence 11 events in 1 file(s)
 # old policy  4 violations
-# new policy  9 violations
-# opened by declared.limits.max_tool_calls (was 12 now 6)   PRM-006 ... budget of 6
-# opened by declared.paths.write_allow (dropped /tmp/work/**; ...)   PRM-003 ... x4
+# new policy  8 violations
+# opened by declared.paths.write_allow (dropped /tmp/work/**; added /tmp/work/reports/**)   PRM-003 x4
+# the budget clause changed too (12 -> 6) and opened nothing: a budget is per session,
+# and this evidence is two sessions of at most six calls each
 ```
 
 Exit 1 with `--evidence` when the new policy reports a finding the old one did not, exit 0 without it. A list clause is
