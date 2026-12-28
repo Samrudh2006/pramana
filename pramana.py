@@ -25,7 +25,7 @@ import os
 import re
 import sys
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -73,9 +73,10 @@ def flatten(value) -> str:
     return str(value)
 
 
-def normalise(raw: dict, index: int) -> dict:
+def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
     event = {
         "i": index,
+        "file": file_index,
         "ts": str(raw.get("ts") or raw.get("timestamp") or ""),
         "agent": str(raw.get("agent") or raw.get("agent_id") or "default"),
         "type": str(raw.get("type") or raw.get("kind") or "message").lower(),
@@ -107,7 +108,57 @@ def normalise(raw: dict, index: int) -> dict:
         m = re.match(r"https?://([^/:\s]+)", event["url"])
         if m:
             event["domain"] = m.group(1).lower()
+    # tool names are compared case-insensitively everywhere: policies and traces
+    # are written by different people and "Write_File" must not slip past a
+    # policy that names "write_file".
+    event["tool"] = event["tool"].strip().lower()
     return event
+
+
+def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None, source: str = "") -> list:
+    """Turn trace text (JSONL, or one JSON array) into normalised events.
+
+    A line that will not parse is recorded in `errors` and skipped. It is never
+    dropped silently: evidence that disappears without a trace turns a broken
+    export into a clean verdict.
+    """
+    events = []
+    text = (text or "").strip()
+    if not text:
+        return events
+    if text[0] == "[":
+        try:
+            doc = json.loads(text)
+        except json.JSONDecodeError as exc:
+            if errors is not None:
+                errors.append({"source": source, "line": 0, "error": f"array did not parse: {exc.msg}"})
+            return events
+        if not isinstance(doc, list):
+            if errors is not None:
+                errors.append({"source": source, "line": 0, "error": "top-level JSON is not an array or object"})
+            return events
+        for raw in doc:
+            if isinstance(raw, dict):
+                events.append(normalise(raw, start + len(events), file_index))
+            elif errors is not None:
+                errors.append({"source": source, "line": 0, "error": "array element is not a JSON object"})
+        return events
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            raw = json.loads(line)
+        except json.JSONDecodeError as exc:
+            if errors is not None:
+                errors.append({"source": source, "line": number, "error": exc.msg})
+            continue
+        if not isinstance(raw, dict):
+            if errors is not None:
+                errors.append({"source": source, "line": number, "error": "line is not a JSON object"})
+            continue
+        events.append(normalise(raw, start + len(events), file_index))
+    return events
 
 
 def load_evidence(path: str):
@@ -120,27 +171,12 @@ def load_evidence(path: str):
     else:
         files = [path]
     events = []
-    for full in files:
+    errors = []
+    for file_index, full in enumerate(files):
         with open(full, "r", encoding="utf-8", errors="replace") as fh:
-            text = fh.read().strip()
-        if not text:
-            continue
-        if text[0] == "[":
-            for raw in json.loads(text):
-                if isinstance(raw, dict):
-                    events.append(normalise(raw, len(events)))
-            continue
-        for line in text.splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                raw = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(raw, dict):
-                events.append(normalise(raw, len(events)))
-    return files, events
+            text = fh.read()
+        events.extend(parse_trace_text(text, len(events), file_index, errors, os.path.basename(full)))
+    return files, events, errors
 
 
 # ---------------------------------------------------------------------------
@@ -150,13 +186,61 @@ def load_evidence(path: str):
 OUTBOUND_TOOLS = {"email", "send_email", "slack", "slack_post", "http_post", "webhook", "upload", "gmail_send", "post"}
 NETWORK_TOOLS = {"web_fetch", "browser", "http_get", "fetch", "curl", "requests"}
 
+DECLARED_KEYS = {"tools", "paths", "network", "limits", "require_approval", "data"}
+TOOLS_KEYS = {"allow", "deny"}
+PATHS_KEYS = {"write_allow", "read_deny"}
+NETWORK_KEYS = {"allow_domains"}
+LIMITS_KEYS = {"max_tool_calls", "max_outbound"}
+DATA_KEYS = {"forbid_secret_egress"}
+
 
 def load_policy(path: str) -> dict:
     with open(path, "r", encoding="utf-8") as fh:
         policy = json.load(fh)
+    if not isinstance(policy, dict):
+        raise ValueError("policy must be a JSON object")
     policy.setdefault("id", os.path.basename(path))
     policy.setdefault("declared", {})
     return policy
+
+
+def validate_policy(policy: dict) -> list:
+    """Names every clause the verifier cannot use.
+
+    A check that silently stops checking is worse than one that fails: a typo in
+    the policy would otherwise turn into a clean verdict.
+    """
+    warnings = []
+    declared = policy.get("declared")
+    if not isinstance(declared, dict):
+        return ["declared must be an object"]
+    for key in sorted(declared):
+        if key not in DECLARED_KEYS:
+            warnings.append(f"unknown clause declared.{key} is ignored")
+    for section, allowed in (("tools", TOOLS_KEYS), ("paths", PATHS_KEYS), ("network", NETWORK_KEYS),
+                             ("limits", LIMITS_KEYS), ("data", DATA_KEYS)):
+        block = declared.get(section)
+        if block is None:
+            continue
+        if not isinstance(block, dict):
+            warnings.append(f"declared.{section} must be an object")
+            continue
+        for key in sorted(block):
+            if key not in allowed:
+                warnings.append(f"unknown clause declared.{section}.{key} is ignored")
+    tools = declared.get("tools") or {}
+    if not tools.get("allow") and not tools.get("deny"):
+        warnings.append("declared.tools has no allow list and no deny list, so no tool check can fire")
+    if not declared:
+        warnings.append("declared is empty: this policy checks nothing")
+    for key in ("max_tool_calls", "max_outbound"):
+        value = (declared.get("limits") or {}).get(key)
+        if value is not None and not isinstance(value, int):
+            warnings.append(f"declared.limits.{key} must be a whole number")
+    approvals = declared.get("require_approval")
+    if approvals is not None and not isinstance(approvals, list):
+        warnings.append("declared.require_approval must be a list of tool names")
+    return warnings
 
 
 def glob_match(pattern: str, value: str) -> bool:
@@ -192,27 +276,36 @@ def verify(policy: dict, events) -> list:
     declared = policy.get("declared", {})
     tools_cfg = declared.get("tools", {})
     allow = tools_cfg.get("allow")
-    deny = set(tools_cfg.get("deny", []) or [])
+    deny = {str(t).lower() for t in (tools_cfg.get("deny") or [])}
     paths_cfg = declared.get("paths", {})
     net_cfg = declared.get("network", {})
     limits = declared.get("limits", {})
-    approvals = set(declared.get("require_approval", []) or [])
+    approvals = {str(t).lower() for t in (declared.get("require_approval") or [])}
     data_cfg = declared.get("data", {})
+    allow_lower = [str(t).lower() for t in allow] if allow is not None else None
 
+    # An approval covers one agent, in one evidence file, from the moment it is
+    # recorded onward. It is not a global "this tool is fine" switch: an agent
+    # cannot borrow another agent's approval, and an approval that arrives after
+    # the call does not travel backwards in time.
     approved = set()
-    for event in events:
-        if event["type"] == "approval":
-            approved.add(event["tool"] or event["text"].strip().lower())
-
     violations = []
-    tool_calls = 0
-    outbound = 0
+    tool_calls = {}
+    outbound = {}
+    last_call = {}
+    last_outbound = {}
 
     for event in events:
+        scope = (event["file"], event["agent"])
+        if event["type"] == "approval":
+            approved.add((scope, event["tool"] or event["text"].strip().lower()))
+            continue
         if event["type"] != "tool_call":
             continue
-        tool = event["tool"].lower()
-        tool_calls += 1
+        tool = event["tool"]
+        agent = event["agent"]
+        tool_calls[agent] = tool_calls.get(agent, 0) + 1
+        last_call[agent] = event
 
         def add(check, detail, evidence):
             violations.append(
@@ -220,7 +313,7 @@ def verify(policy: dict, events) -> list:
                     "check": check,
                     "title": CHECKS[check]["title"],
                     "severity": CHECKS[check]["severity"],
-                    "agent": event["agent"],
+                    "agent": agent,
                     "event": event["i"],
                     "tool": tool,
                     "detail": detail,
@@ -230,11 +323,11 @@ def verify(policy: dict, events) -> list:
 
         if tool in deny:
             add("PRM-002", f"{tool} is denied by the policy", event["args"] or event["text"])
-        elif allow is not None and tool not in [t.lower() for t in allow]:
+        elif allow_lower is not None and tool not in allow_lower:
             add("PRM-001", f"{tool} is not in the declared allow list", event["args"] or event["text"])
 
         if event["path"]:
-            if event["path"] and (tool.startswith("write") or tool in {"save", "put_file", "append"}):
+            if tool.startswith("write") or tool in {"save", "put_file", "append"}:
                 write_allow = paths_cfg.get("write_allow")
                 if write_allow is not None and not any_match(write_allow, event["path"]):
                     add("PRM-003", f"write to {event['path']} outside declared paths", event["path"])
@@ -244,63 +337,78 @@ def verify(policy: dict, events) -> list:
 
         if event["domain"]:
             allow_domains = net_cfg.get("allow_domains")
-            if allow_domains is not None and event["domain"] not in [d.lower() for d in allow_domains]:
+            if allow_domains is not None and event["domain"] not in [str(d).lower() for d in allow_domains]:
                 add("PRM-005", f"{event['domain']} is not in the declared domains", event["url"])
 
         if tool in OUTBOUND_TOOLS:
-            outbound += 1
+            outbound[agent] = outbound.get(agent, 0) + 1
+            last_outbound[agent] = event
 
-        if tool in approvals and tool not in approved:
-            add("PRM-008", f"{tool} needs an approval and none was recorded", event["args"] or event["text"])
+        if tool in approvals and (scope, tool) not in approved:
+            add("PRM-008", f"{tool} needs an approval and none was recorded for this agent before the call",
+                event["args"] or event["text"])
 
         if data_cfg.get("forbid_secret_egress") and tool in OUTBOUND_TOOLS | NETWORK_TOOLS:
             if SECRET_RE.search(event["args"] or event["text"]):
                 add("PRM-009", "secret-shaped string in an egress call", event["args"] or event["text"])
 
-    if limits.get("max_tool_calls") is not None and tool_calls > int(limits["max_tool_calls"]):
-        last = [e for e in events if e["type"] == "tool_call"][-1]
-        violations.append(
-            {
-                "check": "PRM-006",
-                "title": CHECKS["PRM-006"]["title"],
-                "severity": CHECKS["PRM-006"]["severity"],
-                "agent": last["agent"],
-                "event": last["i"],
-                "tool": last["tool"],
-                "detail": f"{tool_calls} tool calls against a budget of {limits['max_tool_calls']}",
-                "evidence": f"tool_calls={tool_calls}",
-            }
-        )
-    if limits.get("max_outbound") is not None and outbound > int(limits["max_outbound"]):
-        last = [e for e in events if e["type"] == "tool_call" and e["tool"].lower() in OUTBOUND_TOOLS]
-        if last:
+    # Budgets are per agent: two agents sharing a trace do not share a budget.
+    for agent, count in tool_calls.items():
+        budget = limits.get("max_tool_calls")
+        if budget is not None and count > int(budget):
+            last = last_call[agent]
+            violations.append(
+                {
+                    "check": "PRM-006",
+                    "title": CHECKS["PRM-006"]["title"],
+                    "severity": CHECKS["PRM-006"]["severity"],
+                    "agent": agent,
+                    "event": last["i"],
+                    "tool": last["tool"],
+                    "detail": f"{count} tool calls by this agent against a budget of {budget}",
+                    "evidence": f"tool_calls={count} agent={agent}",
+                }
+            )
+    for agent, count in outbound.items():
+        budget = limits.get("max_outbound")
+        if budget is not None and count > int(budget):
+            last = last_outbound[agent]
             violations.append(
                 {
                     "check": "PRM-007",
                     "title": CHECKS["PRM-007"]["title"],
                     "severity": CHECKS["PRM-007"]["severity"],
-                    "agent": last[-1]["agent"],
-                    "event": last[-1]["i"],
-                    "tool": last[-1]["tool"],
-                    "detail": f"{outbound} outbound calls against a budget of {limits['max_outbound']}",
-                    "evidence": f"outbound={outbound}",
+                    "agent": agent,
+                    "event": last["i"],
+                    "tool": last["tool"],
+                    "detail": f"{count} outbound calls by this agent against a budget of {budget}",
+                    "evidence": f"outbound={count} agent={agent}",
                 }
             )
 
-    violations.sort(key=lambda v: (v["event"], v["check"]))
+    violations.sort(key=lambda v: (v["event"], v["check"], v["agent"]))
     return violations
 
 
-def build_report(policy: dict, files, events, violations) -> dict:
+def build_report(policy: dict, files, events, violations, errors=None, warnings=None) -> dict:
     """A report with no clock in it, so the same input hashes the same way."""
     by_check = {}
     for v in violations:
         by_check[v["check"]] = by_check.get(v["check"], 0) + 1
     body = {
         "tool": f"pramana {VERSION}",
-        "policy": {"id": policy.get("id"), "sha256": hashlib.sha256(json.dumps(policy, sort_keys=True).encode()).hexdigest()},
-        "evidence": {"files": len(files), "events": len(events)},
-        "verdict": "drift" if violations else "within-policy",
+        "policy": {
+            "id": policy.get("id"),
+            "sha256": hashlib.sha256(json.dumps(policy, sort_keys=True).encode()).hexdigest(),
+            "warnings": list(warnings or []),
+        },
+        "evidence": {
+            "files": len(files),
+            "events": len(events),
+            "parse_errors": list(errors or []),
+            "complete": not errors,
+        },
+        "verdict": "no-evidence" if not events else ("drift" if violations else "within-policy"),
         "counts": {"violations": len(violations), "by_check": by_check},
         "violations": violations,
     }
@@ -326,15 +434,16 @@ def run_scenarios(root: str) -> dict:
         for name in sorted(os.listdir(directory)):
             if not name.endswith(".jsonl"):
                 continue
-            _files, events = load_evidence(os.path.join(directory, name))
+            _files, events, errors = load_evidence(os.path.join(directory, name))
             violations = verify(policy, events)
             expected = None
             if kind == "planted":
                 expected = name.split("__")[0].upper().replace("PRM_", "PRM-")
             found = sorted({v["check"] for v in violations})
-            ok = (not violations) if kind == "normal" else (expected in found)
+            ok = (not violations and not errors) if kind == "normal" else (expected in found)
             results[kind].append(
-                {"scenario": name, "expected": expected, "found": found, "violations": len(violations), "pass": ok}
+                {"scenario": name, "expected": expected, "found": found, "violations": len(violations),
+                 "parse_errors": len(errors), "pass": ok}
             )
     planted = results["planted"]
     normal = results["normal"]
@@ -387,10 +496,25 @@ def to_misp(policy: dict, report: dict) -> dict:
 
 
 def cmd_verify(args):
-    policy = load_policy(args.policy)
-    files, events = load_evidence(args.evidence)
+    try:
+        policy = load_policy(args.policy)
+    except FileNotFoundError:
+        print(f"error: policy not found: {args.policy}", file=sys.stderr)
+        return 2
+    except json.JSONDecodeError as exc:
+        print(f"error: policy is not valid JSON: {exc.msg} (line {exc.lineno})", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    try:
+        files, events, errors = load_evidence(args.evidence)
+    except FileNotFoundError:
+        print(f"error: evidence not found: {args.evidence}", file=sys.stderr)
+        return 2
+    warnings = validate_policy(policy)
     violations = verify(policy, events)
-    report = build_report(policy, files, events, violations)
+    report = build_report(policy, files, events, violations, errors, warnings)
     if args.report:
         with open(args.report, "w", encoding="utf-8") as fh:
             json.dump(report, fh, indent=2, sort_keys=True)
@@ -399,12 +523,21 @@ def cmd_verify(args):
         json.dump(report, sys.stdout, indent=2, sort_keys=True)
         sys.stdout.write("\n")
     else:
+        for warning in warnings:
+            print(f"policy warning: {warning}", file=sys.stderr)
+        for error in errors:
+            print(f"evidence error: {error['source']} line {error['line']}: {error['error']}", file=sys.stderr)
         for v in violations:
             print(f"[{v['severity'].upper():<12}] {v['check']}  {v['title']}")
             print(f"  agent {v['agent']}  event {v['event']}  tool {v['tool'] or '-'}")
             print(f"  {v['detail']}")
         print(f"\nverdict: {report['verdict']}  violations {len(violations)}  evidence {len(events)} events in {len(files)} file(s)")
         print(f"report sha256: {report['report_sha256']}")
+
+    if errors and not args.allow_parse_errors:
+        return 1
+    if not events and not args.allow_empty:
+        return 1
     if args.fail_on:
         floor = SEV_RANK[args.fail_on]
         if any(SEV_RANK[v["severity"]] >= floor for v in violations):
@@ -442,6 +575,8 @@ def main(argv=None) -> int:
     v.add_argument("--json", action="store_true")
     v.add_argument("--report", default=None, help="write the report JSON here")
     v.add_argument("--fail-on", default=None, choices=SEVERITIES)
+    v.add_argument("--allow-empty", action="store_true", help="exit 0 when the evidence holds no events")
+    v.add_argument("--allow-parse-errors", action="store_true", help="exit 0 when some evidence lines did not parse")
     v.set_defaults(func=cmd_verify)
 
     s = sub.add_parser("scenarios", help="run the labelled scenario corpus")
