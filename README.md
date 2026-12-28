@@ -305,7 +305,7 @@ human, `--json` for a pipeline, `--report` for a file, MISP for a SOC and SARIF 
 The repository ships an action, so a gate is three lines:
 
 ```yaml
-- uses: Samrudh2006/pramana@main
+- uses: Samrudh2006/pramana@v1
   id: pramana
   with:
     policy: policy.json
@@ -313,6 +313,10 @@ The repository ships an action, so a gate is three lines:
     fail-on: high
     sarif: pramana.sarif
 ```
+
+Pin `@v1`, not `@main`: `v1` is a moving tag that follows the latest release, and `v1.6.1`-style tags are immutable for
+anyone who wants to pin exactly. A workflow on `@main` gets whatever the default branch holds that day, which for a
+security gate is the one thing you do not want moving under you.
 
 It writes the report JSON, the SARIF log and a table of findings into the job summary, and sets three outputs:
 `verdict`, `violations` and `sha256`, so a later step can attach the verdict to a ticket or compare two runs. The step
@@ -340,7 +344,6 @@ SARIF log with the finding on the right line.
 
 ## What next
 
-- **A tagged release.** The action is used as `@main` today; a `v1` tag would let a workflow pin it.
 - **Session formats that are not JSON.** Claude Code and Codex CLI session files are JSONL today; a transcript in
   another shape would need its own adapter next to the OpenTelemetry and chat-completions ones.
 - **More checks** that stay pure functions: tool-call sequences, cross-agent delegation, retry storms.
