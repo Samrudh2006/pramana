@@ -27,7 +27,7 @@ import re
 import sys
 import time
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -1278,6 +1278,122 @@ def cmd_scenarios(args):
     return 0 if result["summary"]["caught"] == result["summary"]["planted"] and result["summary"]["clean"] == result["summary"]["normal"] else 1
 
 
+def evidence_lines(path: str) -> dict:
+    """Map an event index to the line of a JSONL evidence file it came from.
+
+    A blank line or a line that does not parse does not produce an event, so the
+    event index and the line number drift apart. Code scanning points at a line,
+    so the number is computed rather than assumed.
+    """
+    lines = {}
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        return lines
+    if text.strip().startswith("["):
+        return lines  # one JSON array: there are no lines to point at
+    index = 0
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(record, dict):
+            continue
+        lines[index] = number
+        index += 1
+    return lines
+
+
+SARIF_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "informational": "note"}
+
+
+def to_sarif(policy: dict, report: dict, evidence: str = "") -> dict:
+    """A SARIF 2.1.0 log, so findings land in code scanning next to the evidence.
+
+    The rule set is the whole set of checks, not only the ones that fired: a
+    result that lists four rules because the other five were quiet makes the
+    tool look like it has four checks.
+    """
+    rules = []
+    for check_id in sorted(CHECKS):
+        title = CHECKS[check_id]["title"]
+        rules.append(
+            {
+                "id": check_id,
+                "name": re.sub(r"[^A-Za-z0-9]", "", title),
+                "shortDescription": {"text": title},
+                "defaultConfiguration": {"level": SARIF_LEVEL[CHECKS[check_id]["severity"]]},
+                "properties": {"severity": CHECKS[check_id]["severity"], "tags": ["policy-drift", "ai-agent"]},
+            }
+        )
+    line_of = evidence_lines(evidence) if evidence else {}
+    results = []
+    for violation in report.get("violations", [])[:200]:
+        fingerprint = hashlib.sha256(
+            "|".join(str(violation.get(k) or "") for k in ("check", "agent", "tool", "detail")).encode()
+        ).hexdigest()
+        result = {
+            "ruleId": violation["check"],
+            "level": SARIF_LEVEL.get(violation.get("severity"), "warning"),
+            "message": {
+                "text": f"{violation['title']}: {violation['detail']} "
+                        f"(agent {violation['agent']}, event {violation['event']}, tool {violation['tool'] or '-'})"
+            },
+            "partialFingerprints": {"pramanaViolation/v1": fingerprint},
+            "properties": {
+                "agent": violation["agent"],
+                "tool": violation["tool"],
+                "event": violation["event"],
+                "severity": violation["severity"],
+                "policy": policy.get("id"),
+                "evidence": violation.get("evidence"),
+                "report_sha256": report.get("report_sha256"),
+            },
+        }
+        line = line_of.get(violation["event"])
+        if line:
+            result["locations"] = [
+                {"physicalLocation": {"artifactLocation": {"uri": os.path.basename(evidence)},
+                                      "region": {"startLine": line}}}
+            ]
+        results.append(result)
+    return {
+        "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "pramana",
+                        "version": VERSION,
+                        "informationUri": "https://samrudh2006.github.io/pramana/",
+                        "rules": rules,
+                    }
+                },
+                "invocations": [
+                    {
+                        "executionSuccessful": report.get("verdict") != "no-evidence",
+                        "properties": {"verdict": report.get("verdict"), "policy": policy.get("id")},
+                    }
+                ],
+                "results": results,
+                "properties": {
+                    "policy": policy.get("id"),
+                    "policy_sha256": report.get("policy", {}).get("sha256"),
+                    "report_sha256": report.get("report_sha256"),
+                    "verdict": report.get("verdict"),
+                    "evidence_events": report.get("evidence", {}).get("events"),
+                },
+            }
+        ],
+    }
+
+
 def cmd_export(args):
     policy = load_policy(args.policy)
     with open(args.report, "r", encoding="utf-8") as fh:
@@ -1288,6 +1404,15 @@ def cmd_export(args):
             json.dump(doc, fh, indent=2)
             fh.write("\n")
         print(json.dumps({"format": "misp", "attributes": len(doc["Event"]["Attribute"]), "out": args.out}))
+    else:
+        doc = to_sarif(policy, report, args.evidence or "")
+        with open(args.out, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+            fh.write("\n")
+        run = doc["runs"][0]
+        placed = sum(1 for r in run["results"] if r.get("locations"))
+        print(json.dumps({"format": "sarif", "results": len(run["results"]), "rules": len(run["tool"]["driver"]["rules"]),
+                          "with_location": placed, "out": args.out}))
     return 0
 
 
@@ -1335,11 +1460,13 @@ def main(argv=None) -> int:
     s.add_argument("--root", default=os.path.join(HERE, "scenarios"))
     s.set_defaults(func=cmd_scenarios)
 
-    e = sub.add_parser("export", help="export a report to MISP")
+    e = sub.add_parser("export", help="export a report to MISP or SARIF")
     e.add_argument("policy")
     e.add_argument("report")
-    e.add_argument("--format", required=True, choices=["misp"])
+    e.add_argument("--format", required=True, choices=["misp", "sarif"])
     e.add_argument("--out", required=True)
+    e.add_argument("--evidence", default=None,
+                   help="the JSONL evidence the report was built from, so SARIF findings point at a line")
     e.set_defaults(func=cmd_export)
 
     args = ap.parse_args(argv)

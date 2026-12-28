@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.5.0.
+Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.6.0.
 
 ## 1. Checks
 
@@ -56,15 +56,15 @@ fdf93195b83dcb8c...
 
 `results/measurement.json` stores all four hashes, so the claim can be checked without re-running anything.
 
-## 4. Load: 20,000 events in 63 ms, 100,000 in 307.2 ms
+## 4. Load: 20,000 events in 58.8 ms, 100,000 in 294.1 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 63.0 ms
-# load: 100000 generated events, 0 violations, 307.2 ms
+# load: 20000 generated events, 0 violations, 58.8 ms
+# load: 100000 generated events, 0 violations, 294.1 ms
 ```
 
 A second run uses a trace five times larger (seed 99). Both land at about 344,000 events per second, so the cost
@@ -82,6 +82,38 @@ Current run: 10 attributes, parsed.
 ```
 python3 pramana.py export scenarios/policy.json report.json --format misp --out misp.json
 ```
+
+## 5b. SARIF for code scanning
+
+`results/sarif-log.json` is written by `measure.py` from the shipped policy and the whole planted corpus: 10 results
+and 9 rules, because every check is a rule whether or not it fired, at version 2.1.0.
+
+Validated against the OASIS schema rather than a shape I invented. The schema comes from SchemaStore, whose `$id` is the
+OASIS file, and the document was checked with the `jsonschema` package:
+
+```
+curl -sL -o /tmp/sarif.json https://json.schemastore.org/sarif-2.1.0.json
+python3 -c "import json, jsonschema; s=json.load(open('/tmp/sarif.json')); jsonschema.validate(json.load(open('results/sarif-log.json')), s); print('valid against', s['$id'])"
+# valid against https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json
+```
+
+`jsonschema` is not a dependency of the tool: it was used here, once, to check the output. The tool stays on the
+standard library and its own tests assert the structure instead.
+
+A location is written only when `--evidence` names the JSONL file, and the line number is computed by walking that file
+rather than taken from the event index. Measured on a five-line trace with a blank first line and a broken fourth line,
+where the two numbers differ:
+
+| line | content | event | SARIF startLine |
+| --- | --- | --- | --- |
+| 1 | blank | - | - |
+| 2 | a message | 0 | - |
+| 3 | a denied email | 1 | 3 |
+| 4 | broken JSON | - | - |
+| 5 | a write outside the paths | 2 | 5 |
+
+Without `--evidence` no location is written at all: a made-up path in a SARIF log sends a reviewer to a file that does
+not exist.
 
 ## 6. The browser panel runs the same code
 
@@ -115,7 +147,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 68 tests ... OK
+# Ran 75 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

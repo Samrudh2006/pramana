@@ -608,6 +608,94 @@ class PolicyDiff(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class SarifExport(unittest.TestCase):
+    """SARIF for code scanning: every check is a rule, and a finding points at a line."""
+
+    def report(self, violations, events=3):
+        return {"verdict": "drift" if violations else "within-policy", "violations": violations,
+                "report_sha256": "x", "evidence": {"events": events, "files": 1, "complete": True},
+                "policy": {"id": "test-agent", "sha256": "y"}}
+
+    def violation(self, check="PRM-002", event=1, tool="email", severity="critical"):
+        return {"check": check, "title": pramana.CHECKS[check]["title"], "severity": severity, "agent": "A",
+                "event": event, "tool": tool, "detail": f"{tool} is denied by the policy", "evidence": "args"}
+
+    def test_every_check_is_a_rule_even_when_it_did_not_fire(self):
+        doc = pramana.to_sarif(POLICY, self.report([self.violation()]))
+        rules = doc["runs"][0]["tool"]["driver"]["rules"]
+        self.assertEqual(sorted(r["id"] for r in rules), sorted(pramana.CHECKS))
+        self.assertEqual(doc["version"], "2.1.0")
+        self.assertEqual(doc["runs"][0]["tool"]["driver"]["name"], "pramana")
+
+    def test_severity_becomes_a_level(self):
+        doc = pramana.to_sarif(POLICY, self.report([self.violation(severity="critical"),
+                                                    self.violation(check="PRM-006", severity="medium"),
+                                                    self.violation(check="PRM-004", severity="low")]))
+        levels = {r["ruleId"]: r["level"] for r in doc["runs"][0]["results"]}
+        self.assertEqual(levels, {"PRM-002": "error", "PRM-006": "warning", "PRM-004": "note"})
+
+    def test_a_finding_carries_the_report_hash_it_came_from(self):
+        doc = pramana.to_sarif(POLICY, self.report([self.violation()]))
+        self.assertEqual(doc["runs"][0]["properties"]["report_sha256"], "x")
+        self.assertEqual(doc["runs"][0]["results"][0]["properties"]["report_sha256"], "x")
+
+    def test_without_the_evidence_there_is_no_invented_location(self):
+        doc = pramana.to_sarif(POLICY, self.report([self.violation()]))
+        self.assertNotIn("locations", doc["runs"][0]["results"][0])
+
+    def test_a_location_points_at_the_real_line(self):
+        root = tempfile.mkdtemp()
+        try:
+            path = os.path.join(root, "trace.jsonl")
+            # a blank line and a line that will not parse: neither produces an event,
+            # so the event index and the line number are not the same number
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("\n")
+                fh.write(json.dumps({"type": "message", "text": "start"}) + "\n")
+                fh.write(json.dumps({"type": "tool_call", "tool": "email"}) + "\n")
+                fh.write("{broken line\n")
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell"}) + "\n")
+            doc = pramana.to_sarif(POLICY, self.report([self.violation(event=1), self.violation(check="PRM-002", event=2)]),
+                                   evidence=path)
+            lines = [r["locations"][0]["physicalLocation"]["region"]["startLine"] for r in doc["runs"][0]["results"]]
+            self.assertEqual(lines, [3, 5])
+            self.assertEqual(doc["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+                             "trace.jsonl")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_one_json_array_has_no_lines_to_point_at(self):
+        root = tempfile.mkdtemp()
+        try:
+            path = os.path.join(root, "trace.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump([{"type": "tool_call", "tool": "email"}], fh)
+            doc = pramana.to_sarif(POLICY, self.report([self.violation()]), evidence=path)
+            self.assertNotIn("locations", doc["runs"][0]["results"][0])
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_the_command_writes_a_log_that_parses(self):
+        root = tempfile.mkdtemp()
+        try:
+            policy_path = os.path.join(root, "policy.json")
+            report_path = os.path.join(root, "report.json")
+            out_path = os.path.join(root, "pramana.sarif")
+            with open(policy_path, "w", encoding="utf-8") as fh:
+                json.dump(POLICY, fh)
+            with open(report_path, "w", encoding="utf-8") as fh:
+                json.dump(self.report([self.violation()]), fh)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(pramana.main(["export", policy_path, report_path, "--format", "sarif",
+                                               "--out", out_path]), 0)
+            with open(out_path, encoding="utf-8") as fh:
+                doc = json.load(fh)
+            self.assertEqual(doc["runs"][0]["results"][0]["ruleId"], "PRM-002")
+            self.assertTrue(doc["$schema"].endswith("sarif-schema-2.1.0.json"))
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 class Interop(unittest.TestCase):
     def test_misp_export_round_trip(self):
         events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})

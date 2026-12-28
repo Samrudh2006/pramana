@@ -11,7 +11,7 @@ put in a ticket or a CI gate.
 
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `68 tests`
+`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `75 tests`
 
 <img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
@@ -52,6 +52,7 @@ python3 pramana.py ingest examples/sessions --out trace.jsonl
 python3 pramana.py policy-diff scenarios/policy.json examples/policy-v4-stricter.json --evidence trace.jsonl
 python3 pramana.py scenarios
 python3 pramana.py export policy.json report.json --format misp --out misp.json
+python3 pramana.py export policy.json report.json --format sarif --out pramana.sarif --evidence trace.jsonl
 python3 -m unittest discover -s tests -v
 ```
 
@@ -190,6 +191,27 @@ the new policy reports something the old one did not.
 The same comparison runs in the browser workspace: run once, edit the policy, run again on the same trace, and the panel
 above the verdict names the clause that opened the new finding.
 
+## Findings in code scanning
+
+`export --format sarif` writes a SARIF 2.1.0 log, so a gate can surface a drift finding where the agent code lives
+instead of in a build log nobody opens:
+
+```bash
+python3 pramana.py verify policy.json trace.jsonl --report report.json || true
+python3 pramana.py export policy.json report.json --format sarif --out pramana.sarif --evidence trace.jsonl
+# {"format": "sarif", "results": 1, "rules": 9, "with_location": 1, "out": "pramana.sarif"}
+```
+
+Every check is a rule, not only the ones that fired, so the rule list is the tool's actual surface. Each result carries
+the check id, the severity as a SARIF level (`critical` and `high` are `error`, `medium` is `warning`, the rest `note`),
+the agent, tool and event index, the report hash it came from, and a fingerprint so a re-run is recognised as the same
+finding rather than a new one.
+
+With `--evidence` the finding also gets a real location: the line of the JSONL file that produced it. The line number is
+computed by walking the file, not assumed from the event index, because a blank line or a line that will not parse does
+not produce an event and would otherwise shift every finding below it by one. Without `--evidence` no location is
+written at all, rather than a made-up one.
+
 ## The nine checks
 
 | Check | What it catches | Severity |
@@ -233,14 +255,15 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **63 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 317,000 events/s | `python3 measure.py` |
 | **307.2 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **10** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
-| **68 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **10** SARIF results, 9 rules | one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema | `python3 measure.py`, then see FACTS §5b |
+| **75 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
 
 ## Tests
 
-68 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
+75 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
 - an approval travelling between agents;
 - an approval that worked backwards in time;
@@ -252,12 +275,13 @@ on ordinary work. It is not a sample of the world, and the false-positive figure
 - a tool named `edit_file` writing outside the declared paths because its name did not start with "write";
 - a session file that named its tools directly and read as OpenTelemetry, which found nothing;
 - an approval in one session file covering a call in another once the directory was merged;
-- a policy diff that blamed a clause which had not moved.
+- a policy diff that blamed a clause which had not moved;
+- a SARIF location one line off because a blank line and a broken line sat above the finding.
 
 ## Architecture
 
 ```
-pramana.py        the verifier: evidence parsing, policy checks, report + hash, MISP export, CLI
+pramana.py        the verifier: evidence parsing, policy checks, report + hash, MISP and SARIF export, CLI
 measure.py        measures the corpus, determinism, load and interop; writes results/*.json
 gen_scenarios.py  builds the labelled corpus in scenarios/
 scenarios/        one policy, nine planted traces, eight normal traces
@@ -269,7 +293,7 @@ FACTS.md          each number with its method and the command that reproduces it
 ```
 
 One process, one pass over the evidence, no network calls, no dependencies. The report is the only output: text for a
-human, `--json` for a pipeline, `--report` for a file, MISP for a SOC.
+human, `--json` for a pipeline, `--report` for a file, MISP for a SOC and SARIF for code scanning.
 
 ## In CI
 
@@ -288,7 +312,8 @@ human, `--json` for a pipeline, `--report` for a file, MISP for a SOC.
 
 ## What next
 
-- **A second export.** After MISP, a SARIF export so findings land in code scanning next to the code that ran.
+- **A GitHub Action.** The workflow recipe is in this README and the repository gates itself on it; a published
+  action would save everyone the copy and paste.
 - **Session formats that are not JSON.** Claude Code and Codex CLI session files are JSONL today; a transcript in
   another shape would need its own adapter next to the OpenTelemetry and chat-completions ones.
 - **More checks** that stay pure functions: tool-call sequences, cross-agent delegation, retry storms.

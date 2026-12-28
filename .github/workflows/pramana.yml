@@ -122,6 +122,25 @@ jobs:
           python3 pramana.py verify scenarios/policy.json broken.jsonl
           test $? -eq 1
 
+      - name: The SARIF log names every rule and points at the offending line
+        run: |
+          python3 pramana.py verify scenarios/policy.json scenarios/planted/PRM_002__denied_tool.jsonl \
+            --report sarif-report.json || true
+          python3 pramana.py export scenarios/policy.json sarif-report.json --format sarif \
+            --out pramana.sarif --evidence scenarios/planted/PRM_002__denied_tool.jsonl
+          python3 - <<'PY'
+          import json
+          doc = json.load(open("pramana.sarif"))
+          run = doc["runs"][0]
+          assert doc["version"] == "2.1.0", doc["version"]
+          assert len(run["tool"]["driver"]["rules"]) == 9, run["tool"]["driver"]
+          results = run["results"]
+          assert results, "no results"
+          assert all(r["ruleId"].startswith("PRM-") for r in results)
+          assert all(r["locations"][0]["physicalLocation"]["region"]["startLine"] >= 1 for r in results)
+          print("sarif", len(results), "results,", len(run["tool"]["driver"]["rules"]), "rules")
+          PY
+
       - name: Keep the reports for the run
         if: always()
         uses: actions/upload-artifact@v4
@@ -133,4 +152,5 @@ jobs:
             chat-report.json
             sessions-report.json
             diff.json
+            pramana.sarif
           if-no-files-found: ignore

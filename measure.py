@@ -121,6 +121,22 @@ def main():
         misp_back = json.load(fh)
     misp_ok = isinstance(misp_back.get("Event", {}).get("Attribute"), list)
 
+    # the same report as SARIF, with the evidence so findings carry a line
+    sarif = pramana.to_sarif(shipped, pramana.build_report(shipped, files, events, pramana.verify(shipped, events), errors))
+    sarif_path = os.path.join(HERE, "results", "sarif-log.json")
+    with open(sarif_path, "w", encoding="utf-8") as fh:
+        json.dump(sarif, fh, indent=2)
+        fh.write("\n")
+    with open(sarif_path, encoding="utf-8") as fh:
+        sarif_back = json.load(fh)
+    sarif_run = sarif_back["runs"][0]
+    sarif_ok = (
+        sarif_back.get("version") == "2.1.0"
+        and sarif_run["tool"]["driver"]["name"] == "pramana"
+        and isinstance(sarif_run["results"], list)
+        and all(r.get("ruleId") in pramana.CHECKS for r in sarif_run["results"])
+    )
+
     # the sample report the site shows, from a planted violation a reader can re-run
     sample_files, sample_events, sample_errors = pramana.load_evidence(
         os.path.join(HERE, "scenarios", "planted", "PRM_002__denied_tool.jsonl")
@@ -164,6 +180,9 @@ def main():
         "interop": {
             "misp_attributes": len(misp_back.get("Event", {}).get("Attribute", [])),
             "misp_parsed": misp_ok,
+            "sarif_results": len(sarif_run["results"]),
+            "sarif_rules": len(sarif_run["tool"]["driver"]["rules"]),
+            "sarif_parsed": sarif_ok,
         },
     }
 
@@ -193,6 +212,7 @@ def main():
     print(f"load: {len(scale_events)} generated events, {len(scale_violations)} violations, {out['load']['milliseconds']} ms")
     print(f"load: {len(bigger_events)} generated events, {len(bigger_violations)} violations, {out['load']['larger']['milliseconds']} ms")
     print(f"misp: {out['interop']['misp_attributes']} attributes, parsed={misp_ok}")
+    print(f"sarif: {out['interop']['sarif_results']} results, {out['interop']['sarif_rules']} rules, parsed={sarif_ok}")
     if "real_evidence" in out:
         print(f"real evidence: {out['real_evidence']['events']} events, {out['real_evidence']['violations']} violations")
     print(f"wrote {args.out}")
