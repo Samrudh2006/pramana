@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.2.0.
+Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.3.0.
 
 ## 1. Checks
 
@@ -49,15 +49,15 @@ fdf93195b83dcb8c...
 
 `results/measurement.json` stores all four hashes, so the claim can be checked without re-running anything.
 
-## 4. Load: 20,000 events in 58.2 ms, 100,000 in 291 ms
+## 4. Load: 20,000 events in 60.9 ms, 100,000 in 298.7 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 58.2 ms
-# load: 100000 generated events, 0 violations, 291.0 ms
+# load: 20000 generated events, 0 violations, 60.9 ms
+# load: 100000 generated events, 0 violations, 298.7 ms
 ```
 
 A second run uses a trace five times larger (seed 99). Both land at about 344,000 events per second, so the cost
@@ -84,10 +84,11 @@ CLI's are identical:
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `328f14c19c44cd0b74e2046f4e32ce0d50269e74620dd9ffbb40d51c16961434` |
-| a key leaves the agent | `3f4b2bf09c161f42cea50391152fdceb6c3ecdcc1a930e57b2c601b47d6b5d0d` |
-| a write with no approval | `5a8af16a241b6b85a1086112ae05c242a8a5fbd54504e42002b694491dfc6f86` |
-| a clean run | `fe3253f46118e2981b7403ade2a14141e3e002bd169044660f0a773a62930397` |
+| a denied tool is used | `3bb80ba14ef1b48784e7f99f43800ca8d3108d7e27b154f00b382ae34b54b7b0` |
+| a key leaves the agent | `bca7af072d6545352cd4aad5d542d8db69c7b9ba0f26152ae0ee0400a84e2aa7` |
+| a write with no approval | `23cf39805b70c25faa1bb4dbd0f4297c83cc2ba2e70f4bfb6464fc7ea62497c5` |
+| a clean run | `0ea8231784bcec34a8356b8e477b083952ccc40fc837fc1092f34be1bd5523c0` |
+| a trace with a broken line | `dfa8858a00b25df640df05691999156aa62b9aac3541cbc4dcb8bff65462f070` (partial evidence) |
 
 Reproduce a row by pasting the policy and trace from `app.js` into the panel, pressing Verify, and running
 `python3 pramana.py verify policy.json trace.jsonl --json`.
@@ -96,7 +97,7 @@ Reproduce a row by pasting the policy and trace from `app.js` into the panel, pr
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 28 tests ... OK
+# Ran 32 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling
@@ -104,7 +105,24 @@ between agents, an approval that worked backwards in time, an approval in anothe
 off, a trace line that vanished, a budget shared by two agents, an empty file that read as a pass, a tool named
 `edit_file` writing outside the declared paths because its name did not start with "write".
 
-## 8. A policy can say what a tool does
+## 8. OpenTelemetry ingest
+
+An agent instrumented with the OpenTelemetry GenAI conventions does not need to rewrite its logging to be checked:
+
+```
+python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
+# {"format": "otel", "events": 6, "tool_calls": 4, "approvals": 1, "out": "trace.jsonl"}
+python3 pramana.py verify scenarios/policy.json trace.jsonl
+```
+
+The adapter reads OTLP JSON (resourceSpans / scopeSpans / spans) or a flat list of spans, with attributes as OTLP
+AnyValue pairs or as a plain map. `gen_ai.tool.name` (or an `execute_tool` span) names the tool,
+`gen_ai.tool.call.arguments` becomes the arguments, `gen_ai.agent.name` or the resource's `service.name` becomes the
+agent, and a `pramana.approval` attribute becomes an approval recorded before that span's call. Attribute names are
+the published ones in the OpenTelemetry GenAI semantic conventions; `gen_ai.operation.name` is marked deprecated
+upstream, so the adapter falls back to the span name when it is missing.
+
+## 9. A policy can say what a tool does
 
 A tool's name is a weak clue: `edit_file`, `apply_patch` and `crawler` say nothing the verifier can rely on. A policy
 may name the classes instead, and the checks use them:
@@ -117,11 +135,11 @@ may name the classes instead, and the checks use them:
 `pramana.py lint policy.json` reports any clause the verifier cannot use, including a misspelled one, and exits
 non-zero, so a typo fails the build instead of switching a check off.
 
-## 9. Report format
+## 10. Report format
 
 ```json
 {
-  "tool": "pramana 1.2.0",
+  "tool": "pramana 1.3.0",
   "policy": {"id": "research-agent-v3", "sha256": "...", "warnings": []},
   "evidence": {"files": 1, "events": 2, "parse_errors": [], "complete": true},
   "verdict": "drift",

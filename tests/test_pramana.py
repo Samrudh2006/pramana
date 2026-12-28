@@ -232,6 +232,44 @@ class ToolClasses(unittest.TestCase):
         self.assertEqual(pramana.validate_policy(policy), [])
 
 
+class OpenTelemetry(unittest.TestCase):
+    """An OTLP export is evidence too: same checks, no rewrite of the agent."""
+
+    def fixture(self):
+        with open(os.path.join(HERE, "examples", "otel-agent-run.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def test_otlp_export_becomes_evidence(self):
+        events = pramana.otel_to_events(self.fixture())
+        tools = [e["tool"] for e in events if e["type"] == "tool_call"]
+        self.assertEqual(tools, ["web_fetch", "email", "write_file", "write_file"])
+        approvals = [e for e in events if e["type"] == "approval"]
+        self.assertEqual(len(approvals), 1)
+        self.assertEqual(approvals[0]["tool"], "write_file")
+        self.assertEqual({e["agent"] for e in events}, {"planner"})
+        self.assertEqual(events[0]["args"], {"url": "https://docs.example.org/guide"})
+
+    def test_flat_spans_and_flat_attributes(self):
+        doc = [{"name": "execute_tool read_file", "startTimeUnixNano": "1",
+                "attributes": {"gen_ai.tool.name": "read_file",
+                               "gen_ai.tool.call.arguments": '{"path": "/srv/app/.env"}'}}]
+        events = pramana.otel_to_events(doc)
+        self.assertEqual(events[0]["tool"], "read_file")
+        self.assertEqual(events[0]["args"], {"path": "/srv/app/.env"})
+        self.assertEqual(events[0]["agent"], "default")
+
+    def test_ingested_export_is_checked_like_any_other_trace(self):
+        events, errors = events_from(*pramana.otel_to_events(self.fixture()))
+        self.assertEqual(errors, [])
+        found = checks(pramana.verify(pramana.load_policy(os.path.join(HERE, "scenarios", "policy.json")), events))
+        # the denied email, and the write whose approval arrived on a later span
+        self.assertEqual(found, ["PRM-002", "PRM-008"])
+
+    def test_bad_input_raises(self):
+        with self.assertRaises(json.JSONDecodeError):
+            pramana.ingest_otel("not json at all")
+
+
 class Interop(unittest.TestCase):
     def test_misp_export_round_trip(self):
         events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})

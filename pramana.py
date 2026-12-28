@@ -24,8 +24,9 @@ import json
 import os
 import re
 import sys
+import time
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -430,6 +431,129 @@ def build_report(policy: dict, files, events, violations, errors=None, warnings=
 
 
 # ---------------------------------------------------------------------------
+# OpenTelemetry ingest
+# ---------------------------------------------------------------------------
+
+OTEL_TOOL = "execute_tool"
+
+
+def _otel_value(value):
+    """OTLP JSON wraps every attribute value in an AnyValue object."""
+    if not isinstance(value, dict):
+        return value
+    for key in ("stringValue", "boolValue", "intValue", "doubleValue"):
+        if key in value:
+            return value[key]
+    if "arrayValue" in value:
+        return [_otel_value(v) for v in value["arrayValue"].get("values", [])]
+    if "kvlistValue" in value:
+        return {kv.get("key"): _otel_value(kv.get("value")) for kv in value["kvlistValue"].get("values", [])}
+    return value
+
+
+def _otel_attributes(raw):
+    """Attributes arrive as a list of {key, value} pairs, or already as a map."""
+    if isinstance(raw, dict):
+        return {k: _otel_value(v) for k, v in raw.items()}
+    out = {}
+    for item in raw or []:
+        if isinstance(item, dict) and "key" in item:
+            out[str(item["key"])] = _otel_value(item.get("value"))
+    return out
+
+
+def _otel_spans(doc):
+    """Every (resource attributes, span) pair in an OTLP JSON export or a span list."""
+    spans = []
+    if isinstance(doc, list):
+        for item in doc:
+            if not isinstance(item, dict):
+                continue
+            if "resourceSpans" in item:
+                spans.extend(_otel_spans(item))
+            elif "name" in item or "attributes" in item:
+                spans.append(({}, item))
+        return spans
+    if not isinstance(doc, dict):
+        return spans
+    for resource_span in doc.get("resourceSpans") or []:
+        resource = _otel_attributes((resource_span.get("resource") or {}).get("attributes"))
+        for scope_span in resource_span.get("scopeSpans") or []:
+            for span in scope_span.get("spans") or []:
+                spans.append((resource, span))
+    return spans
+
+
+def otel_to_events(doc) -> list:
+    """Turn an OTLP export into pramana evidence.
+
+    A span that names a tool (gen_ai.tool.name, or an execute_tool span) becomes
+    a tool_call. A span carrying pramana.approval becomes an approval for that
+    tool, recorded before the call so the call it sits on is covered. Anything
+    else becomes a message, so it counts in the evidence without being checked
+    as a tool call.
+    """
+    events = []
+    ordered = sorted(_otel_spans(doc), key=lambda pair: str(pair[1].get("startTimeUnixNano") or ""))
+    for resource, span in ordered:
+        attributes = dict(resource)
+        attributes.update(_otel_attributes(span.get("attributes")))
+        agent = str(attributes.get("gen_ai.agent.name") or attributes.get("service.name") or "default")
+        operation = str(attributes.get("gen_ai.operation.name") or "")
+        name = str(span.get("name") or "")
+        tool = str(attributes.get("gen_ai.tool.name") or "")
+        if not tool and name.startswith(OTEL_TOOL):
+            tool = name[len(OTEL_TOOL):].strip()
+        stamp = ""
+        raw_ts = span.get("startTimeUnixNano")
+        if raw_ts:
+            try:
+                stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(str(raw_ts)) / 1e9))
+            except (TypeError, ValueError):
+                stamp = ""
+        approval = attributes.get("pramana.approval")
+        if approval:
+            events.append({"type": "approval", "agent": agent, "role": "user", "tool": str(approval),
+                           "ts": stamp, "text": f"approved {approval}"})
+        if tool:
+            arguments = attributes.get("gen_ai.tool.call.arguments")
+            if isinstance(arguments, str):
+                try:
+                    arguments = json.loads(arguments)
+                except json.JSONDecodeError:
+                    pass
+            event = {"type": "tool_call", "agent": agent, "tool": tool, "ts": stamp}
+            if isinstance(arguments, dict):
+                event["args"] = arguments
+            elif arguments:
+                event["args"] = {"arguments": arguments}
+            result = attributes.get("gen_ai.tool.call.result")
+            if result is not None:
+                event["result"] = result
+            events.append(event)
+        elif operation != OTEL_TOOL:
+            events.append({"type": "message", "agent": agent, "ts": stamp, "text": name or operation})
+    return events
+
+
+def ingest_otel(text: str):
+    """Read an OTLP JSON export, or a JSONL file of them, and return evidence events."""
+    documents = []
+    try:
+        documents.append(json.loads(text))
+    except json.JSONDecodeError:
+        for line in text.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            documents.append(json.loads(line))
+    events = []
+    for doc in documents:
+        events.extend(otel_to_events(doc))
+    return events
+
+
+# ---------------------------------------------------------------------------
 # Scenarios (labelled corpus)
 # ---------------------------------------------------------------------------
 
@@ -580,6 +704,34 @@ def cmd_lint(args):
     return 1 if warnings else 0
 
 
+def cmd_ingest(args):
+    try:
+        with open(args.input, "r", encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except FileNotFoundError:
+        print(f"error: input not found: {args.input}", file=sys.stderr)
+        return 2
+    try:
+        events = ingest_otel(text)
+    except json.JSONDecodeError as exc:
+        print(f"error: input is not OTLP JSON or JSONL: {exc.msg} (line {exc.lineno})", file=sys.stderr)
+        return 2
+    if not events:
+        print("error: no spans found in the input", file=sys.stderr)
+        return 2
+    body = "\n".join(json.dumps(e, sort_keys=True) for e in events) + "\n"
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as fh:
+            fh.write(body)
+        tool_calls = sum(1 for e in events if e["type"] == "tool_call")
+        approvals = sum(1 for e in events if e["type"] == "approval")
+        print(json.dumps({"format": args.format, "events": len(events), "tool_calls": tool_calls,
+                          "approvals": approvals, "out": args.out}))
+    else:
+        sys.stdout.write(body)
+    return 0
+
+
 def cmd_scenarios(args):
     result = run_scenarios(args.root)
     print(json.dumps(result, indent=2))
@@ -613,6 +765,12 @@ def main(argv=None) -> int:
     v.add_argument("--allow-empty", action="store_true", help="exit 0 when the evidence holds no events")
     v.add_argument("--allow-parse-errors", action="store_true", help="exit 0 when some evidence lines did not parse")
     v.set_defaults(func=cmd_verify)
+
+    i = sub.add_parser("ingest", help="turn an OpenTelemetry export into pramana evidence")
+    i.add_argument("input")
+    i.add_argument("--format", default="otel", choices=["otel"])
+    i.add_argument("--out", default=None, help="write the evidence JSONL here (default: stdout)")
+    i.set_defaults(func=cmd_ingest)
 
     l = sub.add_parser("lint", help="check a policy for clauses the verifier cannot use")
     l.add_argument("policy")

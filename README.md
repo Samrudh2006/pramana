@@ -9,7 +9,7 @@ put in a ticket or a CI gate.
 
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `28 tests`
+`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `32 tests`
 
 <img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
@@ -46,6 +46,7 @@ python3 pramana.py verify policy.json trace.jsonl
 python3 pramana.py verify policy.json traces/ --json --fail-on high
 python3 pramana.py verify policy.json trace.jsonl --report report.json
 python3 pramana.py lint policy.json
+python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
 python3 pramana.py scenarios
 python3 pramana.py export policy.json report.json --format misp --out misp.json
 python3 -m unittest discover -s tests -v
@@ -97,6 +98,22 @@ Three rules the verifier keeps, because a gate that gets them wrong is worse tha
    later.
 3. **Budgets are per agent.** Two well-behaved agents in one trace cannot put each other over the limit.
 
+## Bring your own evidence
+
+An agent already instrumented with the OpenTelemetry GenAI conventions does not need to change its logging:
+
+```bash
+python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
+# {"format": "otel", "events": 6, "tool_calls": 4, "approvals": 1, "out": "trace.jsonl"}
+python3 pramana.py verify scenarios/policy.json trace.jsonl
+```
+
+`gen_ai.tool.name` (or an `execute_tool` span) names the tool, `gen_ai.tool.call.arguments` becomes the arguments,
+`gen_ai.agent.name` or the resource's `service.name` becomes the agent, and a `pramana.approval` attribute becomes an
+approval recorded before that span's call. OTLP JSON, a flat span list, OTLP AnyValue attributes or a plain attribute
+map all read the same way. The attribute names are the published OpenTelemetry GenAI ones, and FACTS.md records the
+one caveat: `gen_ai.operation.name` is marked deprecated upstream, so the span name is the fallback.
+
 ## The nine checks
 
 | Check | What it catches | Severity |
@@ -137,17 +154,17 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **9 / 9** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **58.2 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 344,000 events/s | `python3 measure.py` |
-| **291 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **60.9 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 328,000 events/s | `python3 measure.py` |
+| **298.7 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **9** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
-| **28 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **32 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
 
 ## Tests
 
-28 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
+32 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
 - an approval travelling between agents;
 - an approval that worked backwards in time;
@@ -181,6 +198,7 @@ human, `--json` for a pipeline, `--report` for a file, MISP for a SOC.
 - name: pramana
   run: |
     python3 pramana.py lint policy.json
+python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
     python3 pramana.py verify policy.json traces/ --fail-on high --report pramana-report.json
 - uses: actions/upload-artifact@v4
   if: always()
@@ -191,8 +209,8 @@ human, `--json` for a pipeline, `--report` for a file, MISP for a SOC.
 
 ## What next
 
-- **More evidence shapes.** Today JSONL; next an adapter for OpenTelemetry spans and for OpenAI-style tool-call logs,
-  so an existing trace can be checked without a rewrite.
+- **More evidence shapes.** OpenTelemetry is in; next an adapter for OpenAI-style tool-call logs and for a directory of
+  agent session files.
 - **Policy diffing.** Compare two reports of the same agent over time and show what changed: a new tool, a wider path,
   a looser budget.
 - **A second export.** After MISP, a SARIF export so findings land in code scanning next to the code that ran.
