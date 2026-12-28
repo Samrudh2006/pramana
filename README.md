@@ -302,11 +302,30 @@ human, `--json` for a pipeline, `--report` for a file, MISP for a SOC and SARIF 
 
 ## In CI
 
+The repository ships an action, so a gate is three lines:
+
+```yaml
+- uses: Samrudh2006/pramana@main
+  id: pramana
+  with:
+    policy: policy.json
+    evidence: traces/            # a file, or a directory of session files
+    fail-on: high
+    sarif: pramana.sarif
+```
+
+It writes the report JSON, the SARIF log and a table of findings into the job summary, and sets three outputs:
+`verdict`, `violations` and `sha256`, so a later step can attach the verdict to a ticket or compare two runs. The step
+fails on a violation at or above `fail-on`, on evidence that will not parse, and on evidence that holds no events, the
+same as the command line.
+
+Without the action, the same thing by hand:
+
 ```yaml
 - name: pramana
   run: |
     python3 pramana.py lint policy.json
-    python3 pramana.py ingest examples/sessions --out trace.jsonl --strict
+    python3 pramana.py ingest traces/ --out trace.jsonl --strict
     python3 pramana.py verify policy.json trace.jsonl --fail-on high --report pramana-report.json
 - uses: actions/upload-artifact@v4
   if: always()
@@ -315,10 +334,13 @@ human, `--json` for a pipeline, `--report` for a file, MISP for a SOC and SARIF 
     path: pramana-report.json
 ```
 
+This repository's own CI runs the action against itself in both directions: a clean trace must pass with
+`verdict=within-policy`, and a planted violation must fail the step while still reporting `verdict=drift` and writing a
+SARIF log with the finding on the right line.
+
 ## What next
 
-- **A GitHub Action.** The workflow recipe is in this README and the repository gates itself on it; a published
-  action would save everyone the copy and paste.
+- **A tagged release.** The action is used as `@main` today; a `v1` tag would let a workflow pin it.
 - **Session formats that are not JSON.** Claude Code and Codex CLI session files are JSONL today; a transcript in
   another shape would need its own adapter next to the OpenTelemetry and chat-completions ones.
 - **More checks** that stay pure functions: tool-call sequences, cross-agent delegation, retry storms.

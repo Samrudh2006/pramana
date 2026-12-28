@@ -159,3 +159,45 @@ jobs:
             diff.json
             pramana.sarif
           if-no-files-found: ignore
+
+  action:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The action passes a clean trace
+        id: clean
+        uses: ./
+        with:
+          policy: scenarios/policy.json
+          evidence: scenarios/normal/normal_read_and_write.jsonl
+          sarif: pramana-action.sarif
+
+      - name: It says so in its outputs
+        run: |
+          test "${{ steps.clean.outputs.verdict }}" = "within-policy"
+          test "${{ steps.clean.outputs.violations }}" = "0"
+          test -n "${{ steps.clean.outputs.sha256 }}"
+
+      - name: The action fails a denied tool, and still reports what it found
+        id: drift
+        continue-on-error: true
+        uses: ./
+        with:
+          policy: scenarios/policy.json
+          evidence: scenarios/planted/PRM_002__denied_tool.jsonl
+          sarif: pramana-drift.sarif
+
+      - name: The gate failed for the right reason
+        run: |
+          test "${{ steps.drift.outcome }}" = "failure"
+          test "${{ steps.drift.outputs.verdict }}" = "drift"
+          test "${{ steps.drift.outputs.violations }}" = "1"
+          python3 - "$PWD/pramana-drift.sarif" <<'PY'
+          import json, sys
+          doc = json.load(open(sys.argv[1]))
+          results = doc["runs"][0]["results"]
+          assert [r["ruleId"] for r in results] == ["PRM-002"], results
+          assert results[0]["locations"][0]["physicalLocation"]["region"]["startLine"] == 2
+          print("action wrote a sarif log with the finding on line 2")
+          PY

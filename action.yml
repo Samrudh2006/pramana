@@ -1,0 +1,88 @@
+name: pramana
+description: Verify an AI agent's evidence against the policy it declared. Deterministic, no model in the loop, same input gives the same hashed report.
+author: Venkata Satya Samrudh Dwivedula
+
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  policy:
+    description: Path to the policy JSON the agent declares.
+    required: true
+  evidence:
+    description: Path to the evidence JSONL, or a directory of agent session files.
+    required: true
+  fail-on:
+    description: Lowest severity that fails the step (informational, low, medium, high, critical).
+    required: false
+    default: high
+  report:
+    description: Where to write the report JSON.
+    required: false
+    default: pramana-report.json
+  sarif:
+    description: Where to write the SARIF log. Leave empty to skip it.
+    required: false
+    default: pramana.sarif
+  allow-empty:
+    description: Exit 0 when the evidence holds no events, instead of failing the gate.
+    required: false
+    default: "false"
+  allow-parse-errors:
+    description: Exit 0 when some evidence lines did not parse, instead of failing the gate.
+    required: false
+    default: "false"
+
+outputs:
+  verdict:
+    description: within-policy, drift or no-evidence.
+    value: ${{ steps.verify.outputs.verdict }}
+  sha256:
+    description: The report's SHA-256, so the verdict can be cited later.
+    value: ${{ steps.verify.outputs.sha256 }}
+  violations:
+    description: How many violations were reported.
+    value: ${{ steps.verify.outputs.violations }}
+
+runs:
+  using: composite
+  steps:
+    - id: verify
+      shell: bash
+      env:
+        POLICY: ${{ inputs.policy }}
+        EVIDENCE: ${{ inputs.evidence }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        REPORT: ${{ inputs.report }}
+        SARIF: ${{ inputs.sarif }}
+        ALLOW_EMPTY: ${{ inputs.allow-empty }}
+        ALLOW_PARSE_ERRORS: ${{ inputs.allow-parse-errors }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set +e
+        args=(verify "$POLICY" "$EVIDENCE" --fail-on "$FAIL_ON" --report "$REPORT")
+        if [ "$ALLOW_EMPTY" = "true" ]; then args+=(--allow-empty); fi
+        if [ "$ALLOW_PARSE_ERRORS" = "true" ]; then args+=(--allow-parse-errors); fi
+        python3 "$ACTION_PATH/pramana.py" "${args[@]}"
+        code=$?
+        set -e
+
+        # the report is written even when the gate fails, so the outputs and the
+        # SARIF log are there for the step that runs after a failure
+        if [ -f "$REPORT" ]; then
+          python3 "$ACTION_PATH/scripts/action_outputs.py" "$REPORT" "$GITHUB_OUTPUT"
+        fi
+        if [ -n "$SARIF" ] && [ -f "$REPORT" ]; then
+          python3 "$ACTION_PATH/pramana.py" export "$POLICY" "$REPORT" --format sarif \
+            --out "$SARIF" --evidence "$EVIDENCE" || true
+          echo "sarif: $SARIF" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        if [ -f "$REPORT" ]; then
+          {
+            echo "### pramana"
+            echo ""
+            python3 "$ACTION_PATH/scripts/action_summary.py" "$REPORT"
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit $code
