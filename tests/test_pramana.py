@@ -198,6 +198,38 @@ class Checks(unittest.TestCase):
         self.assertTrue(pramana.glob_match("**/.env", "/srv/app/.env"))
 
 
+class EvidenceShapes(unittest.TestCase):
+    """Small shapes that used to fail open or fail wrong."""
+
+    def test_a_record_that_names_a_tool_is_a_tool_call(self):
+        events, _ = events_from({"tool": "shell", "args": {"cmd": "id"}})
+        self.assertEqual(events[0]["type"], "tool_call")
+        self.assertEqual(checks(pramana.verify(POLICY, events)), ["PRM-002"])
+
+    def test_a_record_without_a_tool_stays_a_message(self):
+        events, _ = events_from({"text": "thinking about it"})
+        self.assertEqual(events[0]["type"], "message")
+
+    def test_a_trailing_dot_in_the_host_is_the_same_host(self):
+        policy = json.loads(json.dumps(POLICY))
+        policy["declared"]["network"] = {"allow_domains": ["docs.example.org"]}
+        events, _ = events_from({"type": "tool_call", "tool": "web_fetch",
+                                 "args": {"url": "https://docs.example.org./guide"}})
+        self.assertEqual(events[0]["domain"], "docs.example.org")
+        self.assertEqual(checks(pramana.verify(policy, events)), [])
+
+    def test_directory_order_is_fixed_not_left_to_the_filesystem(self):
+        import tempfile
+        root = tempfile.mkdtemp()
+        for name in ("z", "a", "m"):
+            os.makedirs(os.path.join(root, name))
+            with open(os.path.join(root, name, "t.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write('{"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/x"}}\n')
+        files, _events, _errors = pramana.load_evidence(root)
+        self.assertEqual([os.path.relpath(f, root) for f in files],
+                         [os.path.join("a", "t.jsonl"), os.path.join("m", "t.jsonl"), os.path.join("z", "t.jsonl")])
+
+
 class PathTraversal(unittest.TestCase):
     """A path is resolved before it is matched, or the declared directory means nothing."""
 

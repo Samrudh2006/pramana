@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.4.1.
+Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.4.2.
 
 ## 1. Checks
 
@@ -41,6 +41,9 @@ applies to these eight files, not to the world.
 
 ## 3. Determinism: identical hash across 4 runs
 
+A directory's files are read in sorted order, subdirectories included, because the walk order decides the event indexes
+and therefore the hash. Left to the filesystem, the same directory could hash differently on another machine.
+
 The report body contains no clock, no hostname, no run id, and its keys are sorted. `report_sha256` is the SHA-256 of
 the canonical JSON of the body.
 
@@ -53,15 +56,15 @@ fdf93195b83dcb8c...
 
 `results/measurement.json` stores all four hashes, so the claim can be checked without re-running anything.
 
-## 4. Load: 20,000 events in 61.1 ms, 100,000 in 303 ms
+## 4. Load: 20,000 events in 60 ms, 100,000 in 298.7 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 61.1 ms
-# load: 100000 generated events, 0 violations, 303.4 ms
+# load: 20000 generated events, 0 violations, 60.0 ms
+# load: 100000 generated events, 0 violations, 298.7 ms
 ```
 
 A second run uses a trace five times larger (seed 99). Both land at about 344,000 events per second, so the cost
@@ -88,11 +91,11 @@ CLI's are identical:
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `b87a0c2a653c14dd4d3fa0e17926ad7eb6b94ec22040e74414dc229bd11ce2f2` |
-| a key leaves the agent | `474866ed8dbb2797575513e511c4d76c96c37d7490f4209a7f1da8cb3f59e90f` |
-| a write with no approval | `feaee4adf40e6727829feef698ea0b615966f592d7db6ecb7e8304be4e22b29b` |
-| a clean run | `6a81c56f85be98de25d3a247cf35022a307a04976c0d677d558208455b192a0a` |
-| a trace with a broken line | `e0f28f1938df94daa86a452bb731b321daafa7f868bc59d68aac09b75a8eb585` (partial evidence) |
+| a denied tool is used | `784e16d84c7d443582d4d81562f1f11da66d7139f3584e8925887962cc4abdee` |
+| a key leaves the agent | `3a3f05b0f0bb4eafb49d081a663d3a78aec4b6bd6d670f9371ecff198ab7f1e9` |
+| a write with no approval | `cbd9b83bf217713db21356ffe99299f56f8d4df5542438166e556e03e298239a` |
+| a clean run | `e789c97169f391c29f4f0baa930bf0ee770969e616341e4473b5c14c911693c5` |
+| a trace with a broken line | `0f64462c5f5dcc13f7771f2b3c9e1e9a1ddbd7f706d162cada9fec8f06491ca5` (partial evidence) |
 
 Reproduce a row by pasting the policy and trace from `app.js` into the panel, pressing Verify, and running
 `python3 pramana.py verify policy.json trace.jsonl --json`.
@@ -101,7 +104,7 @@ Reproduce a row by pasting the policy and trace from `app.js` into the panel, pr
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 50 tests ... OK
+# Ran 54 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling
@@ -177,7 +180,7 @@ non-zero, so a typo fails the build instead of switching a check off.
 
 ```json
 {
-  "tool": "pramana 1.4.1",
+  "tool": "pramana 1.4.2",
   "policy": {"id": "research-agent-v3", "sha256": "...", "warnings": []},
   "evidence": {"files": 1, "events": 2, "parse_errors": [], "complete": true},
   "verdict": "drift",

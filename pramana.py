@@ -27,7 +27,7 @@ import re
 import sys
 import time
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -81,7 +81,7 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
         "file": file_index,
         "ts": str(raw.get("ts") or raw.get("timestamp") or ""),
         "agent": str(raw.get("agent") or raw.get("agent_id") or "default"),
-        "type": str(raw.get("type") or raw.get("kind") or "message").lower(),
+        "type": str(raw.get("type") or raw.get("kind") or "").lower(),
         "role": str(raw.get("role") or "").lower(),
     }
     for field in FIELDS:
@@ -110,11 +110,15 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
     if not event["domain"] and event["url"]:
         m = re.match(r"https?://([^/:\s]+)", event["url"])
         if m:
-            event["domain"] = m.group(1).lower()
+            event["domain"] = m.group(1).lower().rstrip(".")
     # tool names are compared case-insensitively everywhere: policies and traces
     # are written by different people and "Write_File" must not slip past a
     # policy that names "write_file".
     event["tool"] = event["tool"].strip().lower()
+    if not event["type"]:
+        # a record that names a tool is a tool call, even when it does not say so:
+        # guessing "message" here would hide the call from every check
+        event["type"] = "tool_call" if event["tool"] else "message"
     return event
 
 
@@ -167,7 +171,8 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
 def load_evidence(path: str):
     files = []
     if os.path.isdir(path):
-        for root, _dirs, names in os.walk(path):
+        for root, dirs, names in os.walk(path):
+            dirs.sort()  # the walk order decides event indexes, so it cannot be left to the filesystem
             for name in sorted(names):
                 if name.endswith((".jsonl", ".json")):
                     files.append(os.path.join(root, name))

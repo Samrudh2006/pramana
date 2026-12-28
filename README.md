@@ -9,7 +9,7 @@ put in a ticket or a CI gate.
 
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `50 tests`
+`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `54 tests`
 
 <img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
@@ -174,17 +174,17 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **9 / 9** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **61.1 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 327,000 events/s | `python3 measure.py` |
-| **303 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **60 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 333,000 events/s | `python3 measure.py` |
+| **298.7 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **10** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
-| **50 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **54 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
 
 ## Tests
 
-50 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
+54 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
 - an approval travelling between agents;
 - an approval that worked backwards in time;
@@ -250,6 +250,12 @@ Found by running the tool against its own corpus and against hand-built traces, 
   which exits 1.
 - **The write check trusted the tool's name.** `edit_file` or `apply_patch` could write outside the declared paths
   unnoticed. A policy can now declare its `write`, `read`, `network` and `outbound` tools.
+- **A tool call without a type was read as a message.** A record that named a tool but carried no `type` field was
+  counted as a message and skipped by every check. A record with a tool is a tool call now.
+- **A directory's report depended on the filesystem.** Files were read in whatever order the directory returned them,
+  which decides the event indexes and so the hash. Subdirectories are sorted now.
+- **A fully qualified host with a trailing dot was outside the allow list.** `https://docs.example.org./x` is the same
+  host as `docs.example.org` and is treated as such.
 - **A path escaped the declared directory.** `/tmp/work/../etc/cron.d/x` matched the pattern `/tmp/work/**`, so a write
   that climbed out of the allowed directory was never reported. Every path is resolved before it is matched now, and
   the PRM-003 trace carries that escape as a second case.
