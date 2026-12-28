@@ -11,7 +11,7 @@ put in a ticket or a CI gate.
 
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `86 tests`
+`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `97 tests`
 
 <img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
@@ -56,9 +56,9 @@ python3 pramana.py export policy.json report.json --format sarif --out pramana.s
 python3 -m unittest discover -s tests -v
 ```
 
-`verify` exits `1` on a violation at or above `--fail-on`, on evidence that will not parse (so a broken export cannot
-read as a pass), and on evidence that holds no events. `--allow-parse-errors` and `--allow-empty` opt out when you mean
-it. `lint` exits `1` on a policy clause the verifier cannot use, so a typo fails the build instead of switching a check
+`verify` exits `1` on any violation by default, on evidence that will not parse (so a broken export cannot read as a
+pass), and on evidence that holds no events. `--fail-on high` raises the bar, `--fail-on none` asks for a report without
+a gate, and `--allow-parse-errors` and `--allow-empty` opt out of the other two when you mean it. `lint` exits `1` on a policy clause the verifier cannot use, so a typo fails the build instead of switching a check
 off.
 
 ## A policy, and the evidence it is checked against
@@ -100,7 +100,8 @@ Three rules the verifier keeps, because a gate that gets them wrong is worse tha
 1. **An approval covers one agent.** Another agent's approval does not excuse this one.
 2. **An approval covers the events after it.** A call that already happened is not excused by an approval recorded
    later.
-3. **Budgets are per agent.** Two well-behaved agents in one trace cannot put each other over the limit.
+3. **Budgets are per agent per session.** Two well-behaved agents in one trace cannot put each other over the limit,
+   and a directory of a week's sessions is a week of runs rather than one very long one.
 
 ## Bring your own evidence
 
@@ -252,11 +253,11 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **9 / 9** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **61.5 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 325,000 events/s | `python3 measure.py` |
-| **305.9 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **61.9 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 323,224 events/s | `python3 measure.py` |
+| **306.2 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **10** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
 | **10** SARIF results, 9 rules | one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema | `python3 measure.py`, then see FACTS §5b |
-| **86 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **97 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -267,7 +268,7 @@ file that recompute it, so a reader can check the number instead of trusting the
 
 ## Tests
 
-86 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
+97 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
 - an approval travelling between agents;
 - an approval that worked backwards in time;
@@ -281,7 +282,9 @@ file that recompute it, so a reader can check the number instead of trusting the
 - an approval in one session file covering a call in another once the directory was merged;
 - a policy diff that blamed a clause which had not moved;
 - a SARIF location one line off because a blank line and a broken line sat above the finding;
-- an export that wrote a tidy, empty SARIF log with exit 0 because the file handed to it was not a report.
+- an export that wrote a tidy, empty SARIF log with exit 0 because the file handed to it was not a report;
+- a high-severity drift that exited 0 because no threshold was given;
+- a file saved with a byte order mark, which read as no evidence at all.
 
 ## Architecture
 
@@ -369,7 +372,9 @@ Found by running the tool against its own corpus and against hand-built traces, 
   including a call made before the approval: two different traces returned the same report hash and the same
   within-policy verdict. Approvals now cover one agent, one evidence file, and only the events after them.
 - **Budgets were shared.** Tool call and outbound budgets were counted across every agent in the evidence, so two
-  well-behaved agents could put each other over the limit. They are per agent now.
+  well-behaved agents could put each other over the limit. They are per agent now, and per session file, which is the
+  scope an approval already had: without that, eight ordinary sessions of one agent merged into a directory blew a
+  twelve-call budget and the whole set read as drift.
 - **Evidence could vanish.** A line that would not parse was dropped silently. It is reported with its file and line,
   and `verify` exits 1, so a broken export cannot read as a pass.
 - **A typo switched a check off.** An unknown clause was ignored. It is named in the report, on stderr, and by `lint`,
@@ -385,6 +390,12 @@ Found by running the tool against its own corpus and against hand-built traces, 
 - **A path escaped the declared directory.** `/tmp/work/../etc/cron.d/x` matched the pattern `/tmp/work/**`, so a write
   that climbed out of the allowed directory was never reported. Every path is resolved before it is matched now, and
   the PRM-003 trace carries that escape as a second case.
+- **The gate was open by default.** `verify` exited 0 on a violation unless `--fail-on` was given, so the plain command
+  in this README - the one a reader would wire into CI - reported drift and passed the build. Any violation now fails
+  the run, `--fail-on high` raises the bar, and `--fail-on none` is the explicit way to ask for a report only.
+- **A file with a byte order mark read as no evidence.** Notepad and Excel write UTF-8 with a BOM; the first line then
+  failed to parse and the whole file was lost, and a policy with a BOM was refused as invalid JSON. Every read is
+  `utf-8-sig` now, which is a no-op without a BOM.
 - **export read the report without looking at it.** A file that was not a pramana report produced an empty SARIF log
   and exit 0, and a violation missing a field raised a traceback; a missing policy or report was a traceback too. The
   report is checked for shape before anything is written, and every failure exits 2 with a sentence. The same run before

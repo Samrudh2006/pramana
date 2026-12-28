@@ -11,7 +11,7 @@
 <meta property="og:url" content="https://samrudh2006.github.io/pramana/">
 <meta property="og:image" content="https://samrudh2006.github.io/pramana/docs/hero.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=1.6.1">
+<link rel="stylesheet" href="style.css?v=1.6.2">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23e9e5e0'/%3E%3Cpath d='M7 23 h5 l3 -13 l4 18 l3 -9 h3' stroke='%231c1a1b' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -149,7 +149,9 @@
     <div class="band-head">
       <h2>Measured</h2>
       <p>Every figure on this page is written by <code>measure.py</code> and printed from its output, with the command
-        that reproduces it next to it.</p>
+        that reproduces it next to it. Each one is also an entry in
+        <a href="results/figures.json">results/figures.json</a>: the value, the file it lives in, and the keys inside
+        that file that recompute it.</p>
     </div>
     <table class="ledger ledger-numbers" id="measured-table"></table>
   </section>
@@ -184,6 +186,6 @@ python3 pramana.py export policy.json report.json --format misp --out misp.json<
   <a href="https://github.com/Samrudh2006/pramana">source</a>
 </footer>
 
-<script src="app.js?v=1.6.1"></script>
+<script src="app.js?v=1.6.2"></script>
 </body>
 </html>

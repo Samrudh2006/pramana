@@ -12,8 +12,9 @@ ticket, a CI run or an audit and checked later.
     python3 pramana.py export policy.json violations.json --format misp --out misp.json
     python3 pramana.py scenarios            # run the labelled scenario corpus
 
-Exit codes: 0 no violations at or above --fail-on, 1 violations found at or
-above it, 2 usage error. Standard library only; Windows, Linux and Termux.
+Exit codes: 0 no violations at or above --fail-on (any violation by default),
+1 violations found at or above it, 2 usage error. --fail-on none reports
+without failing, for a run that only wants the verdict. Standard library only; Windows, Linux and Termux.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ import re
 import sys
 import time
 
-VERSION = "1.6.1"
+VERSION = "1.6.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -181,7 +182,7 @@ def load_evidence(path: str):
     events = []
     errors = []
     for file_index, full in enumerate(files):
-        with open(full, "r", encoding="utf-8", errors="replace") as fh:
+        with open(full, "r", encoding="utf-8-sig", errors="replace") as fh:
             text = fh.read()
         events.extend(parse_trace_text(text, len(events), file_index, errors, os.path.basename(full)))
     return files, events, errors
@@ -203,7 +204,7 @@ DATA_KEYS = {"forbid_secret_egress"}
 
 
 def load_policy(path: str) -> dict:
-    with open(path, "r", encoding="utf-8") as fh:
+    with open(path, "r", encoding="utf-8-sig") as fh:
         policy = json.load(fh)
     if not isinstance(policy, dict):
         raise ValueError("policy must be a JSON object")
@@ -405,8 +406,8 @@ def verify(policy: dict, events) -> list:
             continue
         tool = event["tool"]
         agent = event["agent"]
-        tool_calls[agent] = tool_calls.get(agent, 0) + 1
-        last_call[agent] = event
+        tool_calls[scope] = tool_calls.get(scope, 0) + 1
+        last_call[scope] = event
 
         def add(check, detail, evidence):
             violations.append(
@@ -442,8 +443,8 @@ def verify(policy: dict, events) -> list:
                 add("PRM-005", f"{event['domain']} is not in the declared domains", event["url"])
 
         if tool in outbound_tools:
-            outbound[agent] = outbound.get(agent, 0) + 1
-            last_outbound[agent] = event
+            outbound[scope] = outbound.get(scope, 0) + 1
+            last_outbound[scope] = event
 
         if tool in approvals and (scope, tool) not in approved:
             add("PRM-008", f"{tool} needs an approval and none was recorded for this agent before the call",
@@ -453,11 +454,13 @@ def verify(policy: dict, events) -> list:
             if SECRET_RE.search(event["args"] or event["text"]):
                 add("PRM-009", "secret-shaped string in an egress call", event["args"] or event["text"])
 
-    # Budgets are per agent: two agents sharing a trace do not share a budget.
-    for agent, count in tool_calls.items():
+    # Budgets are per agent per evidence file, the same scope an approval has: two
+    # agents sharing a trace do not share a budget, and a directory of sessions is
+    # a week of runs rather than one very long one.
+    for (file_index, agent), count in tool_calls.items():
         budget = limits.get("max_tool_calls")
         if budget is not None and count > int(budget):
-            last = last_call[agent]
+            last = last_call[(file_index, agent)]
             violations.append(
                 {
                     "check": "PRM-006",
@@ -470,10 +473,10 @@ def verify(policy: dict, events) -> list:
                     "evidence": f"tool_calls={count} agent={agent}",
                 }
             )
-    for agent, count in outbound.items():
+    for (file_index, agent), count in outbound.items():
         budget = limits.get("max_outbound")
         if budget is not None and count > int(budget):
-            last = last_outbound[agent]
+            last = last_outbound[(file_index, agent)]
             violations.append(
                 {
                     "check": "PRM-007",
@@ -798,7 +801,7 @@ def ingest_path(path: str, fmt: str = "auto"):
     for full in session_files(path):
         label = os.path.relpath(full, path) if directory else os.path.basename(full)
         try:
-            with open(full, "r", encoding="utf-8", errors="replace") as fh:
+            with open(full, "r", encoding="utf-8-sig", errors="replace") as fh:
                 text = fh.read()
         except OSError as exc:
             skipped.append({"file": label, "reason": f"unreadable: {exc.strerror or exc}"})
@@ -1016,7 +1019,7 @@ def cmd_verify(args):
         return 1
     if not events and not args.allow_empty:
         return 1
-    if args.fail_on:
+    if args.fail_on and args.fail_on != "none":
         floor = SEV_RANK[args.fail_on]
         if any(SEV_RANK[v["severity"]] >= floor for v in violations):
             return 1
@@ -1267,7 +1270,7 @@ def cmd_diff(args):
     reports = []
     for path in (args.old, args.new):
         try:
-            with open(path, "r", encoding="utf-8") as fh:
+            with open(path, "r", encoding="utf-8-sig") as fh:
                 report = json.load(fh)
         except FileNotFoundError:
             print(f"error: report not found: {path}", file=sys.stderr)
@@ -1312,7 +1315,7 @@ def evidence_lines(path: str) -> dict:
     """
     lines = {}
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+        with open(path, "r", encoding="utf-8-sig", errors="replace") as fh:
             text = fh.read()
     except OSError:
         return lines
@@ -1434,7 +1437,7 @@ def cmd_export(args):
         print(f"error: policy: {exc}", file=sys.stderr)
         return 2
     try:
-        with open(args.report, "r", encoding="utf-8") as fh:
+        with open(args.report, "r", encoding="utf-8-sig") as fh:
             report = json.load(fh)
     except FileNotFoundError:
         print(f"error: report not found: {args.report}", file=sys.stderr)
@@ -1482,7 +1485,8 @@ def main(argv=None) -> int:
     v.add_argument("evidence")
     v.add_argument("--json", action="store_true")
     v.add_argument("--report", default=None, help="write the report JSON here")
-    v.add_argument("--fail-on", default=None, choices=SEVERITIES)
+    v.add_argument("--fail-on", default="informational", choices=SEVERITIES + ["none"],
+                   help="lowest severity that fails the run; none reports without failing")
     v.add_argument("--allow-empty", action="store_true", help="exit 0 when the evidence holds no events")
     v.add_argument("--allow-parse-errors", action="store_true", help="exit 0 when some evidence lines did not parse")
     v.set_defaults(func=cmd_verify)

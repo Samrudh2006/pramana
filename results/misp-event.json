@@ -59,16 +59,8 @@
         "category": "External analysis",
         "to_ids": false,
         "distribution": "0",
-        "comment": "PRM-008 Approval-gated tool used without an approval",
-        "value": "research-agent-v3 | PRM-008 | high | event 29 | write_file"
-      },
-      {
-        "type": "text",
-        "category": "External analysis",
-        "to_ids": false,
-        "distribution": "0",
         "comment": "PRM-006 Tool call budget exceeded",
-        "value": "research-agent-v3 | PRM-006 | medium | event 30 | http_post"
+        "value": "research-agent-v3 | PRM-006 | medium | event 24 | web_fetch"
       },
       {
         "type": "text",
@@ -76,7 +68,15 @@
         "to_ids": false,
         "distribution": "0",
         "comment": "PRM-007 Outbound call budget exceeded",
-        "value": "research-agent-v3 | PRM-007 | medium | event 30 | http_post"
+        "value": "research-agent-v3 | PRM-007 | medium | event 28 | http_post"
+      },
+      {
+        "type": "text",
+        "category": "External analysis",
+        "to_ids": false,
+        "distribution": "0",
+        "comment": "PRM-008 Approval-gated tool used without an approval",
+        "value": "research-agent-v3 | PRM-008 | high | event 29 | write_file"
       },
       {
         "type": "text",

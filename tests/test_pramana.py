@@ -124,6 +124,29 @@ class Budgets(unittest.TestCase):
         self.assertIn("this agent", violations[0]["detail"])
 
 
+class BudgetScope(unittest.TestCase):
+    """A budget is per agent per session, the same scope an approval has."""
+
+    def test_two_sessions_of_one_agent_do_not_share_a_budget(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["read_file"]}, "limits": {"max_tool_calls": 2}}}
+        root = tempfile.mkdtemp()
+        try:
+            for name in ("monday.jsonl", "tuesday.jsonl"):
+                with open(os.path.join(root, name), "w", encoding="utf-8") as fh:
+                    for _ in range(2):
+                        fh.write(json.dumps({"type": "tool_call", "agent": "A", "tool": "read_file"}) + "\n")
+            files, events, errors = pramana.load_evidence(root)
+            self.assertEqual(errors, [])
+            self.assertEqual(pramana.verify(policy, events), [])
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_one_session_over_the_budget_is_still_caught(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["read_file"]}, "limits": {"max_tool_calls": 2}}}
+        events, _errors = events_from(*[{"type": "tool_call", "agent": "A", "tool": "read_file"}] * 3)
+        self.assertEqual(checks(pramana.verify(policy, events)), ["PRM-006"])
+
+
 class EvidenceIntegrity(unittest.TestCase):
     def test_broken_line_is_recorded_not_dropped(self):
         events, errors = events_from(
@@ -827,6 +850,96 @@ class Figures(unittest.TestCase):
         expected = json.dumps(self.render.build(), indent=2) + "\n"
         with open(self.path, encoding="utf-8") as fh:
             self.assertEqual(fh.read(), expected)
+
+
+class ExitCodes(unittest.TestCase):
+    """The gate is closed by default: a plain verify fails on a violation."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.policy = self.write("policy.json", json.dumps(POLICY))
+        self.high = self.write("high.jsonl", json.dumps({"type": "tool_call", "agent": "A", "tool": "not_allowed"}) + "\n")
+        self.critical = self.write("critical.jsonl", json.dumps({"type": "tool_call", "agent": "A", "tool": "shell"}) + "\n")
+        self.clean = self.write("clean.jsonl", json.dumps({"type": "tool_call", "agent": "A", "tool": "read_file",
+                                                           "args": {"path": "/tmp/work/a.md"}}) + "\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def write(self, name, text, encoding="utf-8"):
+        path = os.path.join(self.root, name)
+        with open(path, "w", encoding=encoding) as fh:
+            fh.write(text)
+        return path
+
+    def code(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return pramana.main(["verify"] + list(args))
+
+    def test_a_high_violation_fails_without_asking_for_a_threshold(self):
+        self.assertEqual(self.code(self.policy, self.high), 1)
+
+    def test_a_critical_violation_fails_too(self):
+        self.assertEqual(self.code(self.policy, self.critical), 1)
+
+    def test_a_clean_trace_passes(self):
+        self.assertEqual(self.code(self.policy, self.clean), 0)
+
+    def test_a_threshold_above_the_finding_passes(self):
+        self.assertEqual(self.code(self.policy, self.high, "--fail-on", "critical"), 0)
+
+    def test_none_is_the_way_to_ask_for_a_report_only(self):
+        self.assertEqual(self.code(self.policy, self.critical, "--fail-on", "none"), 0)
+
+
+class ByteOrderMark(unittest.TestCase):
+    """A file saved by a Windows editor starts with a BOM; it is the same JSON."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def write_bom(self, name, text):
+        path = os.path.join(self.root, name)
+        with open(path, "w", encoding="utf-8-sig") as fh:
+            fh.write(text)
+        return path
+
+    def test_a_policy_with_a_bom_loads(self):
+        path = self.write_bom("policy.json", json.dumps(POLICY))
+        policy = pramana.load_policy(path)
+        self.assertEqual(policy["id"], "test-agent")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(pramana.main(["lint", path]), 0)
+
+    def test_evidence_with_a_bom_parses(self):
+        path = self.write_bom("trace.jsonl", json.dumps({"type": "tool_call", "agent": "A", "tool": "shell"}) + "\n")
+        files, events, errors = pramana.load_evidence(path)
+        self.assertEqual(errors, [])
+        self.assertEqual([e["tool"] for e in events], ["shell"])
+
+    def test_ingest_reads_a_session_file_with_a_bom(self):
+        path = self.write_bom("session.jsonl", json.dumps({"agent": "A", "tool": "shell"}) + "\n")
+        events, per_file, skipped = pramana.ingest_path(path)
+        self.assertEqual(skipped, [])
+        self.assertEqual([e["tool"] for e in events], ["shell"])
+
+    def test_a_report_with_a_bom_exports(self):
+        report = {"verdict": "drift", "violations": [{"check": "PRM-002", "agent": "A", "event": 0, "tool": "shell",
+                                                      "detail": "shell is denied", "title": "denied", "severity": "critical"}],
+                  "report_sha256": "x", "evidence": {"events": 1, "files": 1, "complete": True},
+                  "policy": {"id": "p", "sha256": "y"}}
+        report_path = self.write_bom("report.json", json.dumps(report))
+        policy_path = os.path.join(self.root, "policy.json")
+        with open(policy_path, "w", encoding="utf-8") as fh:
+            json.dump(POLICY, fh)
+        out = os.path.join(self.root, "out.sarif")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(pramana.main(["export", policy_path, report_path, "--format", "sarif", "--out", out]), 0)
+        with open(out, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["runs"][0]["results"][0]["ruleId"], "PRM-002")
 
 
 class Interop(unittest.TestCase):

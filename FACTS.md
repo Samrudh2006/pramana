@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.6.1.
+Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.6.2.
 
 ## 1. Checks
 
@@ -75,15 +75,15 @@ where it is measured instead of being left out.
 `tests/test_pramana.py::Figures` applies the citation reader's own rule: resolve the keys, add up the numbers, require
 the published value to state the total, and require the file on disk to be exactly what the generator writes.
 
-## 4. Load: 20,000 events in 61.5 ms, 100,000 in 305.9 ms
+## 4. Load: 20,000 events in 61.9 ms, 100,000 in 306.2 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 61.5 ms
-# load: 100000 generated events, 0 violations, 305.9 ms
+# load: 20000 generated events, 0 violations, 61.9 ms
+# load: 100000 generated events, 0 violations, 306.2 ms
 ```
 
 A second run uses a trace five times larger (seed 99). Both land at about 344,000 events per second, so the cost
@@ -166,7 +166,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 86 tests ... OK
+# Ran 97 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling
