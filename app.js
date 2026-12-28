@@ -337,6 +337,7 @@
     activeId = id;
     policyInput.value = r.policyText;
     traceInput.value = r.traceText;
+    if (examples) examples.value = "";
     paintReport(r.report);
     paintRail();
     status("showing a run from " + r.time);
@@ -348,6 +349,7 @@
       policyInput.value = runs[0].policyText;
       traceInput.value = runs[0].traceText;
       activeId = runs[0].id;
+      if (examples) examples.value = "";
       paintReport(runs[0].report);
     } else {
       policyInput.value = EXAMPLE_POLICY;
@@ -369,6 +371,7 @@
     });
 
     examples.addEventListener("change", function () {
+      if (!examples.value) return;              // "your own trace": leave the box alone
       traceInput.value = EXAMPLES[examples.value] || EXAMPLES.denied;
       status("example loaded, press run");
     });
