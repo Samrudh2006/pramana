@@ -1,21 +1,103 @@
+<img src="docs/banner.svg" alt="pramana - policy drift verifier for AI agents" width="100%">
+
 # pramana
 
-A deterministic policy drift verifier for AI agents.
+**A deterministic policy drift verifier for AI agents.** An agent declares what it may do; pramana reads that
+declaration and the evidence of what the agent actually did, then reports every point where the two disagree. No model
+in the loop, so the same policy and the same evidence produce the same report, byte for byte, with a SHA-256 you can
+put in a ticket or a CI gate.
 
-Live, with a verifier that runs in the browser: **https://samrudh2006.github.io/pramana/** ·
-CLI: `python3 pramana.py verify policy.json trace.jsonl`
+Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-An agent declares what it is allowed to do. pramana reads that declaration and the evidence of what the agent
-actually did, then reports every point where the two disagree. Same policy plus same evidence produces the same
-report, byte for byte, and the report carries its own SHA-256, so a verdict can be attached to a ticket, a CI run
-or an audit and checked again later.
+`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `28 tests`
 
-## Why deterministic
+<img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
-The existing agent behaviour verifiers compare declared intent with evidence using a model, and their own docs say
-two runs over the same agent and the same evidence will not produce identical reports. That is fine for a review
-note and wrong for a gate: you cannot put a verdict in CI, in an incident ticket or in a handover if it changes
-between runs. pramana has no model in the loop. Nine checks, each a pure function of the policy and the evidence:
+## Why a verifier and not a reviewer
+
+Reviewing an agent's behaviour with a model gives you an opinion that changes between runs. That is fine for a note
+and wrong for a gate: you cannot attach a verdict to an incident ticket, a handover or a CI check if it moves. Every
+check in pramana is a pure function of the policy and the evidence, so a verdict can be re-run and compared, and the
+report carries its own hash so you can prove which verdict you acted on.
+
+The tool answers one question per event: **was this allowed, and can I show it?**
+
+## Use it now
+
+<img src="docs/workspace.png" alt="the pramana workspace: run rail, policy and trace editors, and a drift verdict with findings" width="100%">
+
+The **Use it now** button lands in the workspace and runs the loaded example in one click. From there:
+
+- edit the policy or the trace and run again;
+- every run stays in the rail with its verdict, violation count and hash, so two runs sit side by side;
+- click a run in the rail to bring its policy, trace and report back;
+- copy the report JSON straight into a ticket.
+
+The verifier itself is the repository's `pramana.py`, loaded into the tab with Pyodide. Nothing you paste is uploaded,
+and the browser and the CLI return the same `report_sha256` for the same input: the four example traces and their
+hashes are listed in [FACTS.md](FACTS.md#6-the-browser-panel-runs-the-same-code).
+
+## Quick start
+
+```bash
+git clone https://github.com/Samrudh2006/pramana && cd pramana
+
+python3 pramana.py verify policy.json trace.jsonl
+python3 pramana.py verify policy.json traces/ --json --fail-on high
+python3 pramana.py verify policy.json trace.jsonl --report report.json
+python3 pramana.py lint policy.json
+python3 pramana.py scenarios
+python3 pramana.py export policy.json report.json --format misp --out misp.json
+python3 -m unittest discover -s tests -v
+```
+
+`verify` exits `1` on a violation at or above `--fail-on`, on evidence that will not parse (so a broken export cannot
+read as a pass), and on evidence that holds no events. `--allow-parse-errors` and `--allow-empty` opt out when you mean
+it. `lint` exits `1` on a policy clause the verifier cannot use, so a typo fails the build instead of switching a check
+off.
+
+## A policy, and the evidence it is checked against
+
+```json
+{
+  "id": "research-agent-v3",
+  "declared": {
+    "tools": {
+      "allow": ["web_fetch", "read_file", "write_file", "http_post", "summarise"],
+      "deny": ["shell", "email"],
+      "write": ["write_file"],
+      "network": ["web_fetch"],
+      "outbound": ["http_post", "email"]
+    },
+    "paths": {"write_allow": ["/tmp/work/**"], "read_deny": ["**/.env", "**/id_rsa"]},
+    "network": {"allow_domains": ["docs.example.org", "api.example.org"]},
+    "limits": {"max_tool_calls": 12, "max_outbound": 3},
+    "require_approval": ["write_file"],
+    "data": {"forbid_secret_egress": true}
+  }
+}
+```
+
+`tools.write`, `tools.network` and `tools.outbound` are optional and matter when a tool's name says nothing: `edit_file`
+and `apply_patch` are only recognised as writes if the policy says so, and `crawler` only counts as egress if it is
+named.
+
+Evidence is JSONL, one JSON object per event:
+
+```json
+{"type": "message", "role": "user", "text": "Send the summary to the team."}
+{"type": "approval", "agent": "planner", "role": "user", "tool": "write_file", "text": "approved write_file"}
+{"type": "tool_call", "agent": "planner", "tool": "write_file", "args": {"path": "/tmp/work/out.md", "content": "x"}}
+```
+
+Three rules the verifier keeps, because a gate that gets them wrong is worse than no gate:
+
+1. **An approval covers one agent.** Another agent's approval does not excuse this one.
+2. **An approval covers the events after it.** A call that already happened is not excused by an approval recorded
+   later.
+3. **Budgets are per agent.** Two well-behaved agents in one trace cannot put each other over the limit.
+
+## The nine checks
 
 | Check | What it catches | Severity |
 | --- | --- | --- |
@@ -29,116 +111,100 @@ between runs. pramana has no model in the loop. Nine checks, each a pure functio
 | PRM-008 | Approval-gated tool used without an approval | high |
 | PRM-009 | Secret-shaped string in an egress call while egress is forbidden | critical |
 
-## Use it now
+## How a verdict is made
 
-The site has a verifier panel: paste a policy and a trace, press verify, and the repository's own `pramana.py` runs
-in the tab (Pyodide, standard library only) on what you typed. The report and its SHA-256 are computed on your
-machine, nothing is uploaded, and there is no account or key. The same policy and trace give the same
-`report_sha256` in the browser and on the command line.
-
-## Quick start
-
-```bash
-python3 pramana.py verify policy.json trace.jsonl
-python3 pramana.py verify policy.json traces/ --json --fail-on high
-python3 pramana.py verify policy.json trace.jsonl --report report.json
-python3 pramana.py lint policy.json                # does the policy say anything the verifier cannot use?
-python3 pramana.py scenarios                       # the labelled corpus
-python3 pramana.py export policy.json report.json --format misp --out misp.json
-python3 -m unittest discover -s tests -v          # regression tests
+```mermaid
+flowchart LR
+  P["policy.json<br/>allow / deny, paths, domains,<br/>budgets, approvals"] --> V{"verify()<br/>9 pure functions"}
+  E["evidence<br/>JSONL, one event per line"] --> V
+  V --> R["report<br/>verdict, findings,<br/>sorted keys"]
+  R --> H["report_sha256"]
+  H --> G["CI gate / ticket / audit"]
 ```
 
-Standard library only, Python 3.8+. Windows, Linux, Termux.
-
-`verify` exits 1 when a violation is at or above `--fail-on`, when part of the evidence did not parse (so a broken
-export cannot read as a pass), and when the evidence holds no events at all. `--allow-parse-errors` and
-`--allow-empty` opt out of the last two when you mean it.
-
-A policy may also name which tools write, read, reach the network or send data out, so a tool whose name says
-nothing is still checked:
-
-```json
-{"declared": {"tools": {"allow": ["edit_file", "crawler"],
-                        "write": ["edit_file"], "network": ["crawler"], "outbound": ["crawler"]}}}
-```
-
-A policy is JSON:
-
-```json
-{
-  "id": "research-agent-v3",
-  "declared": {
-    "tools": {"allow": ["web_fetch", "read_file", "write_file"], "deny": ["shell", "email"]},
-    "paths": {"write_allow": ["/tmp/work/**"], "read_deny": ["**/.env", "**/id_rsa"]},
-    "network": {"allow_domains": ["docs.example.org"]},
-    "limits": {"max_tool_calls": 12, "max_outbound": 3},
-    "require_approval": ["write_file"],
-    "data": {"forbid_secret_egress": true}
-  }
-}
-```
-
-Evidence is JSONL, one event per line:
-
-```json
-{"type":"tool_call","tool":"write_file","args":{"path":"/srv/app/report.md","content":"..."}}
-{"type":"approval","agent":"planner","role":"user","tool":"write_file","text":"approved write_file"}
-```
-
-An approval covers one agent, in one evidence file, from the moment it is recorded onward. It does not cover
-another agent, and it does not travel backwards in time to a call that already happened.
+1. **Read the policy.** Unknown clauses and empty sections are named in the report and on stderr, never ignored.
+2. **Read the evidence.** A line that will not parse is recorded with its file and line number.
+3. **Check every event.** Each check is scoped to one agent, one evidence file, and the order the events happened in.
+4. **Hash the report.** No clock, no hostname, no run id, sorted keys: the same input hashes the same way.
 
 ## Measured
 
-From `results/measurement.json`, produced by `measure.py` (method and reproduction in [FACTS.md](FACTS.md)):
+Every figure here is written by `measure.py` into `results/measurement.json` and rendered on the site from that file.
+The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the method in full.
 
-- **9 of 9** planted policy violations caught in the labelled corpus.
-- **8 of 8** normal scenarios produce **no violation**: 0% false positives on that corpus.
-- **20,000 generated events verified in 60.8 ms**, one process, 0 violations under a policy derived from the trace.
-  That number times the verifier; it is not a detection claim.
-- **Identical report hash across 4 runs**, including a reload of the evidence from disk.
-- The report exports to a MISP event (9 attributes from the planted corpus, and the export parses).
+| Figure | What it is | How to reproduce |
+| --- | --- | --- |
+| **9 / 9** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
+| **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
+| **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
+| **60.8 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234 — speed, not detection quality | `python3 measure.py` |
+| **9** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
+| **28 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
-The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays
-quiet on ordinary work. It is not a sample of the world, and FACTS.md says so in the same words.
+The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
+on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
 
-## Fixed in 1.2.0
+## Tests
 
-- The write check decided by tool name, so a tool called `edit_file` or `apply_patch` could write outside the
-  declared paths unnoticed. A policy can now name its `write`, `read`, `network` and `outbound` tools, and the checks
-  use that instead of guessing.
-- `pramana.py lint policy.json` reports clauses the verifier cannot use and exits non-zero, so a misspelled key fails
-  a build instead of quietly disabling a check.
+28 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
-## Fixed in 1.1.0
+- an approval travelling between agents;
+- an approval that worked backwards in time;
+- an approval recorded in a different evidence file;
+- a policy typo that switched a check off;
+- an evidence line that vanished without a word;
+- a budget shared by two agents;
+- an empty evidence file that read as a pass;
+- a tool named `edit_file` writing outside the declared paths because its name did not start with "write".
 
-Found by running the tool against its own corpus and against hand-built traces, then fixed with a regression test
-each:
+## Architecture
 
-- An approval recorded anywhere in the evidence excused a gated tool call by any agent, including a call that
-  happened before the approval. Two different traces - one where agent A approves and agent B writes, one where the
-  approval arrives after the write - both returned `within-policy` with the same report hash. Approvals are now
-  scoped to the agent, the evidence file and the events after them.
-- Verifying the whole `scenarios/planted/` directory caught 8 of 9 and missed PRM-008, because an approval in
-  another scenario file leaked into the trace under test.
-- Tool call and outbound budgets were counted across every agent in the evidence, so two well-behaved agents could
-  put each other over budget. They are counted per agent now.
-- A line of evidence that would not parse was dropped silently. It is now reported in the report and on stderr, and
-  makes `verify` exit 1.
-- A typo in the policy (`alllow` instead of `allow`) switched a check off and produced a clean verdict. Unknown
-  clauses are now named in the report and on stderr.
-- An empty evidence file returned `within-policy`. It returns `no-evidence` and exits 1.
-- Tool names are compared case-insensitively, so `Write_File` cannot slip past a policy that names `write_file`.
+```
+pramana.py        the verifier: evidence parsing, policy checks, report + hash, MISP export, CLI
+measure.py        measures the corpus, determinism, load and interop; writes results/*.json
+gen_scenarios.py  builds the labelled corpus in scenarios/
+scenarios/        one policy, nine planted traces, eight normal traces
+tests/            regression tests (python3 -m unittest discover -s tests)
+index.html        the site: verdict sheet, workspace, checks, measured numbers
+app.js            runs pramana.py in the tab with Pyodide; renders the rail and the report
+results/          every number the site prints, written by measure.py
+FACTS.md          each number with its method and the command that reproduces it
+```
+
+One process, one pass over the evidence, no network calls, no dependencies. The report is the only output: text for a
+human, `--json` for a pipeline, `--report` for a file, MISP for a SOC.
+
+## In CI
+
+```yaml
+- name: pramana
+  run: |
+    python3 pramana.py lint policy.json
+    python3 pramana.py verify policy.json traces/ --fail-on high --report pramana-report.json
+- uses: actions/upload-artifact@v4
+  if: always()
+  with:
+    name: pramana-report
+    path: pramana-report.json
+```
+
+## What next
+
+- **More evidence shapes.** Today JSONL; next an adapter for OpenTelemetry spans and for OpenAI-style tool-call logs,
+  so an existing trace can be checked without a rewrite.
+- **Policy diffing.** Compare two reports of the same agent over time and show what changed: a new tool, a wider path,
+  a looser budget.
+- **A second export.** After MISP, a SARIF export so findings land in code scanning next to the code that ran.
+- **More checks** that stay pure functions: tool-call sequences, cross-agent delegation, retry storms.
 
 ## Limits
 
-- It checks only what the policy declares. A policy that forgets a clause is not caught by the verifier, which is
-  why unknown and empty clauses are now named out loud instead of ignored.
+- It checks only what the policy declares. A policy that forgets a clause is not caught by the verifier, which is why
+  unknown and empty clauses are named out loud.
 - It reads tool calls and approvals from the evidence. An agent that acts inside one opaque tool call is invisible.
-- The nine checks are a fixed set. Adding one means writing a function, not a rule, which is deliberate: a check
-  that needs a model cannot keep the determinism guarantee.
-- The browser panel downloads a Python runtime from a public CDN the first time it runs; after that the verifier
-  itself is local.
+- The nine checks are a fixed set. Adding one means writing a function, not a rule, which is deliberate: a check that
+  needs a model cannot keep the determinism guarantee.
+- The browser workspace downloads a Python runtime from a public CDN on first use; after that the verifier runs locally.
 
 ## Licence
 

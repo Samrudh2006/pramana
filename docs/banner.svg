@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="pramana - policy drift verifier for AI agents">
+  <rect width="1200" height="300" fill="#f7f5ef"/>
+  <rect x="0" y="0" width="1200" height="6" fill="#14140f"/>
+  <line x1="60" y1="232" x2="1140" y2="232" stroke="#ddd7c6" stroke-width="1"/>
+
+  <text x="60" y="120" font-family="Georgia, 'Times New Roman', serif" font-size="72" fill="#14140f" letter-spacing="2">pramana.</text>
+  <text x="60" y="166" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="15" fill="#6f6a58" letter-spacing="4">POLICY DRIFT VERIFIER FOR AI AGENTS</text>
+
+  <text x="60" y="205" font-family="Georgia, 'Times New Roman', serif" font-size="19" fill="#3a392f">Declared policy in, agent evidence in, a hashed verdict out.</text>
+
+  <g transform="translate(880 74) rotate(-2)">
+    <rect x="0" y="0" width="228" height="44" fill="#f0c200" stroke="#b89600"/>
+    <text x="114" y="29" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="16" fill="#14140f" letter-spacing="4">DETERMINISTIC</text>
+  </g>
+
+  <text x="880" y="152" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6f6a58" letter-spacing="1">9 checks</text>
+  <text x="880" y="174" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6f6a58" letter-spacing="1">no model in the loop</text>
+  <text x="880" y="196" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6f6a58" letter-spacing="1">sha256 in every report</text>
+
+  <text x="60" y="268" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6f6a58" letter-spacing="1">python3 pramana.py verify policy.json trace.jsonl</text>
+  <text x="1140" y="268" text-anchor="end" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6f6a58" letter-spacing="1">MIT</text>
+</svg>
