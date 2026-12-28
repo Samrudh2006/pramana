@@ -28,7 +28,7 @@ import re
 import sys
 import time
 
-VERSION = "1.6.2"
+VERSION = "1.6.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -203,9 +203,32 @@ LIMITS_KEYS = {"max_tool_calls", "max_outbound"}
 DATA_KEYS = {"forbid_secret_egress"}
 
 
+def write_text(path: str, text: str) -> str:
+    """Write a file, returning "" or a sentence saying why it could not be written.
+
+    A traceback in place of a sentence is the same defect as a silent pass: the
+    reader cannot tell a path typo from a bug in the tool.
+    """
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return ""
+    except IsADirectoryError:
+        return f"{path} is a directory"
+    except OSError as exc:
+        return f"{path}: {exc.strerror or exc}"
+
+
 def load_policy(path: str) -> dict:
-    with open(path, "r", encoding="utf-8-sig") as fh:
-        policy = json.load(fh)
+    try:
+        with open(path, "r", encoding="utf-8-sig") as fh:
+            policy = json.load(fh)
+    except FileNotFoundError:
+        raise
+    except IsADirectoryError:
+        raise ValueError(f"{path} is a directory; a policy is a JSON file")
+    except OSError as exc:
+        raise ValueError(f"{path}: {exc.strerror or exc}")
     if not isinstance(policy, dict):
         raise ValueError("policy must be a JSON object")
     policy.setdefault("id", os.path.basename(path))
@@ -997,9 +1020,10 @@ def cmd_verify(args):
     violations = verify(policy, events)
     report = build_report(policy, files, events, violations, errors, warnings)
     if args.report:
-        with open(args.report, "w", encoding="utf-8") as fh:
-            json.dump(report, fh, indent=2, sort_keys=True)
-            fh.write("\n")
+        problem = write_text(args.report, json.dumps(report, indent=2, sort_keys=True) + "\n")
+        if problem:
+            print(f"error: cannot write the report: {problem}", file=sys.stderr)
+            return 2
     if args.json:
         json.dump(report, sys.stdout, indent=2, sort_keys=True)
         sys.stdout.write("\n")
@@ -1067,8 +1091,10 @@ def cmd_ingest(args):
         return 2
     body = "\n".join(json.dumps(e, sort_keys=True) for e in events) + "\n"
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(body)
+        problem = write_text(args.out, body)
+        if problem:
+            print(f"error: cannot write the evidence: {problem}", file=sys.stderr)
+            return 2
         tool_calls = sum(1 for e in events if e["type"] == "tool_call")
         approvals = sum(1 for e in events if e["type"] == "approval")
         summary = {"format": args.format, "files": per_file, "skipped": skipped, "events": len(events),
@@ -1451,22 +1477,16 @@ def cmd_export(args):
         return 2
     if args.format == "misp":
         doc = to_misp(policy, report)
-        try:
-            with open(args.out, "w", encoding="utf-8") as fh:
-                json.dump(doc, fh, indent=2)
-                fh.write("\n")
-        except OSError as exc:
-            print(f"error: cannot write {args.out}: {exc.strerror or exc}", file=sys.stderr)
+        problem = write_text(args.out, json.dumps(doc, indent=2) + "\n")
+        if problem:
+            print(f"error: cannot write the export: {problem}", file=sys.stderr)
             return 2
         print(json.dumps({"format": "misp", "attributes": len(doc["Event"]["Attribute"]), "out": args.out}))
     else:
         doc = to_sarif(policy, report, args.evidence or "")
-        try:
-            with open(args.out, "w", encoding="utf-8") as fh:
-                json.dump(doc, fh, indent=2)
-                fh.write("\n")
-        except OSError as exc:
-            print(f"error: cannot write {args.out}: {exc.strerror or exc}", file=sys.stderr)
+        problem = write_text(args.out, json.dumps(doc, indent=2) + "\n")
+        if problem:
+            print(f"error: cannot write the export: {problem}", file=sys.stderr)
             return 2
         run = doc["runs"][0]
         placed = sum(1 for r in run["results"] if r.get("locations"))

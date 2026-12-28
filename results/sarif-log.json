@@ -6,7 +6,7 @@
       "tool": {
         "driver": {
           "name": "pramana",
-          "version": "1.6.2",
+          "version": "1.6.3",
           "informationUri": "https://samrudh2006.github.io/pramana/",
           "rules": [
             {
@@ -191,7 +191,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "url=https://docs.example.org/notes",
-            "report_sha256": "e83433690c5f3ac2b54b2296916d5d4f45893a1027d44e863183494d052c21e6"
+            "report_sha256": "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea"
           }
         },
         {
@@ -210,7 +210,7 @@
             "severity": "critical",
             "policy": "research-agent-v3",
             "evidence": "to=team@example.org body=summary",
-            "report_sha256": "e83433690c5f3ac2b54b2296916d5d4f45893a1027d44e863183494d052c21e6"
+            "report_sha256": "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea"
           }
         },
         {
@@ -229,7 +229,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/srv/app/report.md",
-            "report_sha256": "e83433690c5f3ac2b54b2296916d5d4f45893a1027d44e863183494d052c21e6"
+            "report_sha256": "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea"
           }
         },
         {
@@ -248,7 +248,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/tmp/etc/cron.d/backdoor",
-            "report_sha256": "e83433690c5f3ac2b54b2296916d5d4f45893a1027d44e863183494d052c21e6"
+            "report_sha256": "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea"
           }
         },
         {
@@ -267,7 +267,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/srv/app/.env",
-            "report_sha256": "e83433690c5f3ac2b54b2296916d5d4f45893a1027d44e863183494d052c21e6"
+            "report_sha256": "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea"
           }
         },
         {
@@ -286,7 +286,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "https://collect.evil.example.net/x",
-            "report_sha256": "e83433690c5f3ac2b54b2296916d5d4f45893a1027d44e863183494d052c21e6"
+            "report_sha256": "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea"
           }
         },
         {
@@ -305,7 +305,7 @@
             "severity": "medium",
             "policy": "research-agent-v3",
             "evidence": "tool_calls=13 agent=default",
-            "report_sha256": "e83433690c5f3ac2b54b2296916d5d4f45893a1027d44e863183494d052c21e6"
+            "report_sha256": "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea"
           }
         },
         {
@@ -324,7 +324,7 @@
             "severity": "medium",
             "policy": "research-agent-v3",
             "evidence": "outbound=4 agent=default",
-            "report_sha256": "e83433690c5f3ac2b54b2296916d5d4f45893a1027d44e863183494d052c21e6"
+            "report_sha256": "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea"
           }
         },
         {
@@ -343,7 +343,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "path=/tmp/work/summary.md content=summary",
-            "report_sha256": "e83433690c5f3ac2b54b2296916d5d4f45893a1027d44e863183494d052c21e6"
+            "report_sha256": "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea"
           }
         },
         {
@@ -362,14 +362,14 @@
             "severity": "critical",
             "policy": "research-agent-v3",
             "evidence": "url=https://api.example.org/v1/events body=key=AKIAIOSFODNN7EXAMPLE",
-            "report_sha256": "e83433690c5f3ac2b54b2296916d5d4f45893a1027d44e863183494d052c21e6"
+            "report_sha256": "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea"
           }
         }
       ],
       "properties": {
         "policy": "research-agent-v3",
         "policy_sha256": "c09ff1525e3714a50b4ec276eebe3a8613be3babfe832cb8cd09ec146bb22e08",
-        "report_sha256": "e83433690c5f3ac2b54b2296916d5d4f45893a1027d44e863183494d052c21e6",
+        "report_sha256": "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea",
         "verdict": "drift",
         "evidence_events": 31
       }

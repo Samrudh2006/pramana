@@ -11,7 +11,7 @@ put in a ticket or a CI gate.
 
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `97 tests`
+`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `102 tests`
 
 <img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
@@ -252,10 +252,10 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
 | **61.9 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 323,224 events/s | `python3 measure.py` |
-| **306.2 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **303.8 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **10** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
 | **10** SARIF results, 9 rules | one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema | `python3 measure.py`, then see FACTS §5b |
-| **97 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **102 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -266,7 +266,7 @@ file that recompute it, so a reader can check the number instead of trusting the
 
 ## Tests
 
-97 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
+102 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
 - an approval travelling between agents;
 - an approval that worked backwards in time;
@@ -282,7 +282,8 @@ file that recompute it, so a reader can check the number instead of trusting the
 - a SARIF location one line off because a blank line and a broken line sat above the finding;
 - an export that wrote a tidy, empty SARIF log with exit 0 because the file handed to it was not a report;
 - a high-severity drift that exited 0 because no threshold was given;
-- a file saved with a byte order mark, which read as no evidence at all.
+- a file saved with a byte order mark, which read as no evidence at all;
+- a wrong output path, which raised a traceback instead of saying the directory was missing.
 
 ## Architecture
 
@@ -388,6 +389,9 @@ Found by running the tool against its own corpus and against hand-built traces, 
 - **A path escaped the declared directory.** `/tmp/work/../etc/cron.d/x` matched the pattern `/tmp/work/**`, so a write
   that climbed out of the allowed directory was never reported. Every path is resolved before it is matched now, and
   the PRM-003 trace carries that escape as a second case.
+- **A wrong path was a traceback.** A report or evidence path in a directory that does not exist, or a directory
+  where a policy belongs, raised FileNotFoundError or IsADirectoryError. Every one of those is now a sentence and
+  exit 2, and the writes go through one helper so the next command cannot forget.
 - **The gate was open by default.** `verify` exited 0 on a violation unless `--fail-on` was given, so the plain command
   in this README - the one a reader would wire into CI - reported drift and passed the build. Any violation now fails
   the run, `--fail-on high` raises the bar, and `--fail-on none` is the explicit way to ask for a report only.

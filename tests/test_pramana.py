@@ -942,6 +942,63 @@ class ByteOrderMark(unittest.TestCase):
             self.assertEqual(json.load(fh)["runs"][0]["results"][0]["ruleId"], "PRM-002")
 
 
+class UnreadablePaths(unittest.TestCase):
+    """A path that is wrong is a sentence and exit 2, never a traceback."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.policy = os.path.join(self.root, "policy.json")
+        with open(self.policy, "w", encoding="utf-8") as fh:
+            json.dump(POLICY, fh)
+        self.trace = os.path.join(self.root, "trace.jsonl")
+        with open(self.trace, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "tool_call", "agent": "A", "tool": "read_file"}) + "\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def run_cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = pramana.main(list(args))
+            except SystemExit as exc:                      # argparse
+                code = exc.code
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_report_path_in_a_missing_directory(self):
+        code, _out, err = self.run_cli("verify", self.policy, self.trace,
+                                       "--report", os.path.join(self.root, "nope", "r.json"))
+        self.assertEqual(code, 2)
+        self.assertIn("cannot write the report", err)
+
+    def test_an_ingest_output_path_in_a_missing_directory(self):
+        code, _out, err = self.run_cli("ingest", self.trace, "--out", os.path.join(self.root, "nope", "e.jsonl"))
+        self.assertEqual(code, 2)
+        self.assertIn("cannot write the evidence", err)
+
+    def test_a_directory_where_a_policy_belongs(self):
+        for command in (("lint", self.root), ("verify", self.root, self.trace), ("policy-diff", self.root, self.policy)):
+            code, _out, err = self.run_cli(*command)
+            self.assertEqual(code, 2, command)
+            self.assertIn("is a directory", err, command)
+
+    def test_an_export_path_in_a_missing_directory(self):
+        report = os.path.join(self.root, "report.json")
+        with open(report, "w", encoding="utf-8") as fh:
+            json.dump({"verdict": "within-policy", "violations": [], "report_sha256": "x",
+                       "evidence": {"events": 1, "files": 1, "complete": True}, "policy": {"id": "p"}}, fh)
+        code, _out, err = self.run_cli("export", self.policy, report, "--format", "sarif",
+                                       "--out", os.path.join(self.root, "nope", "x.sarif"))
+        self.assertEqual(code, 2)
+        self.assertIn("cannot write the export", err)
+
+    def test_write_text_says_why(self):
+        self.assertEqual(pramana.write_text(os.path.join(self.root, "ok.txt"), "x"), "")
+        self.assertIn("is a directory", pramana.write_text(self.root, "x"))
+        self.assertIn("No such file", pramana.write_text(os.path.join(self.root, "nope", "x"), "x"))
+
+
 class Interop(unittest.TestCase):
     def test_misp_export_round_trip(self):
         events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})
