@@ -138,18 +138,19 @@ not exist.
 
 `index.html` loads `pramana.py` into Pyodide and calls `parse_trace_text`, `validate_policy`, `verify` and
 `build_report` in the tab. For the five example traces shipped in the panel, the browser's `report_sha256` and the
-CLI's are identical (measured 2026-12-29, pramana 1.5.0, headless Chrome against the local copy of the site):
+CLI's are identical (measured 2026-12-29, pramana 1.6.3, headless Chrome against the local copy of the site):
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `de065df7a08d5f020c8e41ab330f1a5b9797370cd4228ad2881d0b133d5d9260` |
-| a key leaves the agent | `2426a479c4fcad7d19c275638017e61baa1a1e02e6e720feee0ada9eda16524d` |
-| a write with no approval | `d178cc963dfec685cd511562202a314723450ec9fdad9391f6f2b4022b3f97a8` |
-| a clean run | `65bc7e0f0f03f959ff79ad956101811f294789fdb93b1a4babc20ce4e22c2237` |
-| a trace with a broken line | `210da2a595ffa562ae98df5ba23c3364a456a06ca439c9ecb01f817bdd183fc9` (partial evidence) |
+| a denied tool is used | `f344746e874766b71357d37bf9370ae8985a16c6c1a04e7524ddb76bd21f0c96` |
+| a key leaves the agent | `18436bf5d5d0f90820de2979a97fb7bc1dde4466bded72a00c5912b935c1ef02` |
+| a write with no approval | `9e3961bfe68ea86b9adc1121a92e653929be89be9504f821dd72069bcb70c508` |
+| a clean run | `e85f73f8ffd9bff0fb548683ecab1326e2fdc8e07353b70355059c391530d69e` |
+| a trace with a broken line | `2c187a5ba40d3ededec813888c640b32858cf6cdc2091c22cb8535cbd9677519` (partial evidence) |
 
-Reproduce a row by pasting the policy and trace from `app.js` into the panel, pressing Verify, and running
-`python3 pramana.py verify policy.json trace.jsonl --json`.
+The hash carries the tool version, so these values move with every release. What must not move is the equality, and the
+reproduction is the check: paste the policy and trace from `app.js` into the panel, press Verify, and run
+`python3 pramana.py verify policy.json trace.jsonl --json --fail-on none`. The two hashes must be the same string.
 
 The workspace's "what changed" panel uses the same `pramana.py`: it calls `diff_policies` and `gap_attribution` in the
 tab. Running the panel twice over one trace, first with `research-agent-v3` then with `research-agent-v4`, named

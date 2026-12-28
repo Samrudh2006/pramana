@@ -342,6 +342,11 @@ Without the action, the same thing by hand:
 
 ## Releasing
 
+Before tagging, in this order: bump `VERSION`, run `python3 -m unittest discover -s tests`, `python3 pramana.py scenarios`,
+then `python3 measure.py` and `python3 scripts/render_figures.py`, so every published number is regenerated in the same
+commit; re-run the browser parity check in [FACTS.md](FACTS.md#6-the-browser-panel-runs-the-same-code) if the report
+format or the version string changed; then tag.
+
 Two tags per release, and the CI tests both:
 
 ```bash
