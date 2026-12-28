@@ -142,9 +142,9 @@ jobs:
           PY
 
       - name: The published figures still match the file that owns them
-        run: |
-          python3 measure.py
-          python3 scripts/render_figures.py --check
+        # against the committed measurement.json, not a fresh one: timings differ
+        # run to run, so re-measuring here would make every build look stale
+        run: python3 scripts/render_figures.py --check
 
       - name: Keep the reports for the run
         if: always()
