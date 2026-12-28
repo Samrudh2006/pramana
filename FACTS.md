@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.4.0.
+Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.4.1.
 
 ## 1. Checks
 
@@ -23,6 +23,10 @@ python3 pramana.py scenarios
 ```
 
 Current result: 9/9 caught, 8/8 clean, 0.0% false positives, and the command exits non-zero if either moves.
+
+The PRM-003 trace carries two escapes: a write to a path outside the declared directory, and a write that starts inside
+it and climbs out with `..`. The second one used to pass, because the path was matched against the policy before it was
+resolved.
 
 The same nine are caught when the folder is verified as a whole, which is the case that used to fail:
 
@@ -49,15 +53,15 @@ fdf93195b83dcb8c...
 
 `results/measurement.json` stores all four hashes, so the claim can be checked without re-running anything.
 
-## 4. Load: 20,000 events in 60.1 ms, 100,000 in 312 ms
+## 4. Load: 20,000 events in 61.1 ms, 100,000 in 303 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 60.1 ms
-# load: 100000 generated events, 0 violations, 312.2 ms
+# load: 20000 generated events, 0 violations, 61.1 ms
+# load: 100000 generated events, 0 violations, 303.4 ms
 ```
 
 A second run uses a trace five times larger (seed 99). Both land at about 344,000 events per second, so the cost
@@ -70,7 +74,7 @@ detection quality. Detection quality is section 2, on the labelled corpus.
 
 The report over the planted corpus exports to a MISP event: one attribute per violation, capped at 200, `to_ids`
 false, category "External analysis". The export is parsed back and the attribute list checked before it is counted.
-Current run: 9 attributes, parsed.
+Current run: 10 attributes, parsed.
 
 ```
 python3 pramana.py export scenarios/policy.json report.json --format misp --out misp.json
@@ -84,11 +88,11 @@ CLI's are identical:
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `fe527abb5ed159b979c217d27809f44cc9229b07e20f02078c659788cbde3541` |
-| a key leaves the agent | `0fb2062d3872e4c8494f3413ffb8192d9fb46ed743284a7abec7fae9eabc0bd9` |
-| a write with no approval | `54a434e9e5de71bef7c01cc17e6f47563e7349cd52152417464927c1d00d6881` |
-| a clean run | `8ab9130b8bce1af6405193f62b55a70ff8280ac48e962a2fecf39e2c1e4c07b7` |
-| a trace with a broken line | `46bee59f48a6a177a485588e7eeccc2863aae574ca189cbfe5d42ea608ac8ee2` (partial evidence) |
+| a denied tool is used | `b87a0c2a653c14dd4d3fa0e17926ad7eb6b94ec22040e74414dc229bd11ce2f2` |
+| a key leaves the agent | `474866ed8dbb2797575513e511c4d76c96c37d7490f4209a7f1da8cb3f59e90f` |
+| a write with no approval | `feaee4adf40e6727829feef698ea0b615966f592d7db6ecb7e8304be4e22b29b` |
+| a clean run | `6a81c56f85be98de25d3a247cf35022a307a04976c0d677d558208455b192a0a` |
+| a trace with a broken line | `e0f28f1938df94daa86a452bb731b321daafa7f868bc59d68aac09b75a8eb585` (partial evidence) |
 
 Reproduce a row by pasting the policy and trace from `app.js` into the panel, pressing Verify, and running
 `python3 pramana.py verify policy.json trace.jsonl --json`.
@@ -97,7 +101,7 @@ Reproduce a row by pasting the policy and trace from `app.js` into the panel, pr
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 45 tests ... OK
+# Ran 50 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling
@@ -173,7 +177,7 @@ non-zero, so a typo fails the build instead of switching a check off.
 
 ```json
 {
-  "tool": "pramana 1.4.0",
+  "tool": "pramana 1.4.1",
   "policy": {"id": "research-agent-v3", "sha256": "...", "warnings": []},
   "evidence": {"files": 1, "events": 2, "parse_errors": [], "complete": true},
   "verdict": "drift",

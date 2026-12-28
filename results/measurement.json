@@ -1,8 +1,8 @@
 {
-  "generated": "2026-12-28T19:10:14Z",
+  "generated": "2026-12-28T19:55:58Z",
   "tool": {
     "name": "pramana",
-    "version": "1.4.0"
+    "version": "1.4.1"
   },
   "checks": 9,
   "labelled_corpus": {
@@ -33,7 +33,7 @@
         "found": [
           "PRM-003"
         ],
-        "violations": 1,
+        "violations": 2,
         "parse_errors": 0,
         "pass": true
       },
@@ -177,33 +177,33 @@
   "determinism": {
     "runs": 4,
     "hashes": [
-      "0c6277a2ef0aa5abf3433184c2124edee4b9b015a40f1d95cf28514b03b5cf47",
-      "0c6277a2ef0aa5abf3433184c2124edee4b9b015a40f1d95cf28514b03b5cf47",
-      "0c6277a2ef0aa5abf3433184c2124edee4b9b015a40f1d95cf28514b03b5cf47",
-      "0c6277a2ef0aa5abf3433184c2124edee4b9b015a40f1d95cf28514b03b5cf47"
+      "654693d89a44c242e7e0aebb09796c85268b4ed486e93006b9248fcbd2f5657d",
+      "654693d89a44c242e7e0aebb09796c85268b4ed486e93006b9248fcbd2f5657d",
+      "654693d89a44c242e7e0aebb09796c85268b4ed486e93006b9248fcbd2f5657d",
+      "654693d89a44c242e7e0aebb09796c85268b4ed486e93006b9248fcbd2f5657d"
     ],
     "identical": true
   },
   "load": {
     "events": 20000,
     "agents": 12,
-    "seconds": 0.0601,
-    "milliseconds": 60.1,
+    "seconds": 0.0611,
+    "milliseconds": 61.1,
     "violations": 0,
     "generated": true,
     "seed": 1234,
     "note": "generated so the timing can be reproduced; it measures speed, not detection quality",
-    "events_per_second": 332590,
+    "events_per_second": 327150,
     "larger": {
       "events": 100000,
-      "seconds": 0.3122,
-      "milliseconds": 312.2,
+      "seconds": 0.3034,
+      "milliseconds": 303.4,
       "violations": 0,
-      "events_per_second": 320351
+      "events_per_second": 329579
     }
   },
   "interop": {
-    "misp_attributes": 9,
+    "misp_attributes": 10,
     "misp_parsed": true
   }
 }

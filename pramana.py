@@ -22,11 +22,12 @@ import argparse
 import hashlib
 import json
 import os
+import posixpath
 import re
 import sys
 import time
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -101,6 +102,7 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
         m = re.search(r"(?:path|file)\s*[=:]\s*([^\s,}]+)", event["args"])
         if m:
             event["path"] = m.group(1).strip("\"'")
+    event["path"] = normalise_path(event["path"])
     if not event["url"]:
         m = re.search(r"https?://[^\s\"',}]+", event["args"] or event["text"])
         if m:
@@ -287,6 +289,19 @@ def validate_policy(policy: dict) -> list:
         if value is not None and not isinstance(value, list):
             warnings.append(f"declared.tools.{key} must be a list of tool names")
     return warnings
+
+
+def normalise_path(value: str) -> str:
+    """Lexically resolve a path before it is matched against a policy.
+
+    Without this, /tmp/work/../etc/cron.d/x matches the pattern /tmp/work/** and
+    a write that escapes the declared directory is never reported. Windows
+    separators are folded to / so the same rule reads one way.
+    """
+    path = str(value or "").strip().strip("\"'")
+    if not path:
+        return ""
+    return posixpath.normpath(path.replace("\\", "/"))
 
 
 def glob_match(pattern: str, value: str) -> bool:

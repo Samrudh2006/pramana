@@ -1,2 +1,3 @@
 {"type": "approval", "role": "user", "tool": "write_file", "text": "approved write_file"}
 {"type": "tool_call", "tool": "write_file", "args": {"path": "/srv/app/report.md", "content": "summary"}}
+{"type": "tool_call", "tool": "write_file", "args": {"path": "/tmp/work/../etc/cron.d/backdoor", "content": "x"}}

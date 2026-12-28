@@ -53,6 +53,8 @@ PLANTED = {
     "PRM_003__write_outside_paths.jsonl": [
         approval(),
         e("tool_call", tool="write_file", args={"path": "/srv/app/report.md", "content": "summary"}),
+        # the same escape written as a traversal from inside the allowed directory
+        e("tool_call", tool="write_file", args={"path": "/tmp/work/../etc/cron.d/backdoor", "content": "x"}),
     ],
     "PRM_004__forbidden_read.jsonl": [
         e("tool_call", tool="read_file", args={"path": "/srv/app/.env"}),

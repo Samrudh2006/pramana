@@ -198,6 +198,37 @@ class Checks(unittest.TestCase):
         self.assertTrue(pramana.glob_match("**/.env", "/srv/app/.env"))
 
 
+class PathTraversal(unittest.TestCase):
+    """A path is resolved before it is matched, or the declared directory means nothing."""
+
+    POLICY = {"id": "p", "declared": {"tools": {"allow": ["write_file", "read_file"]},
+                                      "paths": {"write_allow": ["/tmp/work/**"], "read_deny": ["**/.env"]}}}
+
+    def test_write_escaping_the_declared_directory_is_reported(self):
+        events, _ = events_from({"type": "tool_call", "tool": "write_file",
+                                 "args": {"path": "/tmp/work/../etc/cron.d/backdoor"}})
+        self.assertIn("PRM-003", checks(pramana.verify(self.POLICY, events)))
+
+    def test_read_escaping_into_a_forbidden_file_is_reported(self):
+        events, _ = events_from({"type": "tool_call", "tool": "read_file",
+                                 "args": {"path": "/tmp/work/../../etc/.env"}})
+        self.assertIn("PRM-004", checks(pramana.verify(self.POLICY, events)))
+
+    def test_a_path_that_stays_inside_is_quiet(self):
+        events, _ = events_from({"type": "tool_call", "tool": "write_file",
+                                 "args": {"path": "/tmp/work/a/../b.md"}})
+        self.assertEqual(checks(pramana.verify(self.POLICY, events)), [])
+
+    def test_a_relative_path_is_not_assumed_to_be_inside(self):
+        events, _ = events_from({"type": "tool_call", "tool": "write_file", "args": {"path": "./tmp/work/x"}})
+        self.assertIn("PRM-003", checks(pramana.verify(self.POLICY, events)))
+
+    def test_windows_separators_are_folded(self):
+        events, _ = events_from({"type": "tool_call", "tool": "write_file",
+                                 "args": {"path": "C:\\work\\..\\Windows\\x"}})
+        self.assertIn("PRM-003", checks(pramana.verify(self.POLICY, events)))
+
+
 class BrokenPolicies(unittest.TestCase):
     """A policy the verifier cannot use must be refused, not silently half-run."""
 
