@@ -103,6 +103,13 @@ def main():
     scale_seconds = time.perf_counter() - t0
     scale_report = pramana.build_report(scale_policy, ["generated.jsonl"], scale_events, scale_violations)
 
+    # the same trace five times over, to show how the cost grows
+    bigger_events = generate_trace(args.scale * 5, seed=99)
+    bigger_policy = derived_policy(bigger_events)
+    t2 = time.perf_counter()
+    bigger_violations = pramana.verify(bigger_policy, bigger_events)
+    bigger_seconds = time.perf_counter() - t2
+
     # interop, on a report that actually has violations in it
     misp = pramana.to_misp(shipped, pramana.build_report(shipped, files, events, pramana.verify(shipped, events), errors))
     misp_path = os.path.join(HERE, "results", "misp-event.json")
@@ -145,6 +152,14 @@ def main():
             "generated": True,
             "seed": 1234,
             "note": "generated so the timing can be reproduced; it measures speed, not detection quality",
+            "events_per_second": round(len(scale_events) / scale_seconds) if scale_seconds else None,
+            "larger": {
+                "events": len(bigger_events),
+                "seconds": round(bigger_seconds, 4),
+                "milliseconds": round(bigger_seconds * 1000, 1),
+                "violations": len(bigger_violations),
+                "events_per_second": round(len(bigger_events) / bigger_seconds) if bigger_seconds else None,
+            },
         },
         "interop": {
             "misp_attributes": len(misp_back.get("Event", {}).get("Attribute", [])),
@@ -176,6 +191,7 @@ def main():
     print(f"labelled corpus: {s['caught']}/{s['planted']} planted caught, {s['clean']}/{s['normal']} normal clean")
     print(f"determinism: {out['determinism']['identical']} across {len(hashes)} runs ({hashes[0][:16]}...)")
     print(f"load: {len(scale_events)} generated events, {len(scale_violations)} violations, {out['load']['milliseconds']} ms")
+    print(f"load: {len(bigger_events)} generated events, {len(bigger_violations)} violations, {out['load']['larger']['milliseconds']} ms")
     print(f"misp: {out['interop']['misp_attributes']} attributes, parsed={misp_ok}")
     if "real_evidence" in out:
         print(f"real evidence: {out['real_evidence']['events']} events, {out['real_evidence']['violations']} violations")

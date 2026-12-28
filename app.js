@@ -135,7 +135,8 @@
       [s.caught + " / " + s.planted, "planted violations caught", "labelled corpus, one trace per check", "python3 pramana.py scenarios"],
       [s.false_positive_pct + "%", "false positives", s.clean + " of " + s.normal + " normal traces clean", "python3 pramana.py scenarios"],
       [m.determinism.identical ? "identical" : "differing", "report hash across " + m.determinism.runs + " runs", "three in memory, one after a reload from disk", "python3 measure.py"],
-      [m.load.milliseconds + " ms", m.load.events.toLocaleString() + " events verified", "generated timing trace, " + m.load.agents + " agents, seed " + m.load.seed, "python3 measure.py"],
+      [m.load.milliseconds + " ms", m.load.events.toLocaleString() + " events verified", "generated timing trace, " + m.load.agents + " agents, seed " + m.load.seed + ", " + m.load.events_per_second.toLocaleString() + " events/s", "python3 measure.py"],
+      [m.load.larger.milliseconds + " ms", m.load.larger.events.toLocaleString() + " events verified", "the same shape five times larger, " + m.load.larger.events_per_second.toLocaleString() + " events/s, so the cost grows with the evidence", "python3 measure.py"],
       [m.interop.misp_attributes, "MISP attributes exported", "one per violation, capped at 200, parsed back", "python3 pramana.py export policy.json report.json --format misp --out misp.json"]
     ];
     $("measured-table").innerHTML =
@@ -283,6 +284,9 @@
         }).join("") + "</table>";
     } else if (report.verdict === "no-evidence") {
       html += '<p class="idle">No events in that evidence. An empty trace is not a pass, and the command line exits 1 here.</p>';
+    } else if (report.evidence.parse_errors.length) {
+      html += '<p class="idle"><b>Within policy on the events that parsed.</b> ' + report.evidence.parse_errors.length +
+        " line(s) of evidence could not be read, so this is not a clean run: the command line exits 1 here.</p>";
     } else {
       html += '<p class="idle"><b>Within policy.</b> Nothing in this evidence breaks a declared clause.</p>';
     }

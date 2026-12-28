@@ -49,17 +49,21 @@ fdf93195b83dcb8c...
 
 `results/measurement.json` stores all four hashes, so the claim can be checked without re-running anything.
 
-## 4. Load: 20,000 generated events in 60.8 ms
+## 4. Load: 20,000 events in 58.2 ms, 100,000 in 291 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 60.8 ms
+# load: 20000 generated events, 0 violations, 58.2 ms
+# load: 100000 generated events, 0 violations, 291.0 ms
 ```
 
-This is a timing run. The trace is generated so that anyone can reproduce the number, and it says nothing about
+A second run uses a trace five times larger (seed 99). Both land at about 344,000 events per second, so the cost
+grows with the evidence and nothing in the verifier is quadratic.
+
+This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
 detection quality. Detection quality is section 2, on the labelled corpus.
 
 ## 5. Interop: MISP event

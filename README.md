@@ -137,7 +137,8 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **9 / 9** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **60.8 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234 — speed, not detection quality | `python3 measure.py` |
+| **58.2 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 344,000 events/s | `python3 measure.py` |
+| **291 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **9** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
 | **28 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
