@@ -110,9 +110,10 @@ h1 {
 
 .panel-head .spacer { margin-left: auto; }
 
-textarea#rules {
+textarea#policy-input,
+textarea#trace-input {
   width: 100%;
-  min-height: 460px;
+  min-height: 430px;
   border: 0;
   outline: none;
   resize: vertical;
@@ -180,9 +181,13 @@ button.primary:hover { filter: brightness(1.08); }
   border: 1px solid currentColor;
 }
 .band.severe { color: var(--severe); }
+.band.critical { color: var(--severe); }
 .band.high { color: var(--high); }
+.band.medium { color: var(--medium); }
 .band.moderate { color: var(--medium); }
 .band.low { color: var(--low); }
+.band.informational { color: var(--muted); }
+.band.ok { color: var(--ok); }
 
 .bar {
   height: 4px;
@@ -206,9 +211,11 @@ button.primary:hover { filter: brightness(1.08); }
   background: #0e1116;
 }
 .finding.severe { border-left-color: var(--severe); }
+.finding.critical { border-left-color: var(--severe); }
 .finding.high { border-left-color: var(--high); }
 .finding.medium { border-left-color: var(--medium); }
 .finding.low { border-left-color: var(--low); }
+.finding.informational { border-left-color: var(--low); }
 
 .finding .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .finding .id { font-family: var(--mono); font-size: 11px; color: var(--muted-2); }
@@ -321,3 +328,65 @@ pre.code {
   overflow-x: auto;
 }
 section { margin-top: 44px; }
+
+/* use-it-now panel ------------------------------------------------------- */
+
+button.ghost {
+  font-size: 11px;
+  padding: 3px 8px;
+  background: transparent;
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
+button.ghost:hover { color: var(--text); }
+
+select {
+  font-family: var(--sans);
+  font-size: 12px;
+  background: #0c0e12;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.actions .hint { color: var(--muted-2); }
+
+#result { margin-top: 14px; }
+
+.summary .band { align-self: center; }
+
+.notice {
+  margin: 10px 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.notice b { display: block; margin-bottom: 4px; }
+.notice ul { margin: 0; padding-left: 18px; }
+.notice.warn {
+  border: 1px solid #4a3a12;
+  background: #1a1508;
+  color: #e8c26a;
+}
+.notice.warn code { color: #f0d9a0; }
+
+.report-foot {
+  border-top: 1px solid var(--line);
+  padding: 12px 14px;
+  color: var(--muted);
+  font-size: 12px;
+  font-family: var(--mono);
+  word-break: break-all;
+}
+.report-foot code { color: #dfe3e8; }
+
+@media (max-width: 900px) {
+  textarea#policy-input,
+  textarea#trace-input { min-height: 220px; }
+  .actions { gap: 6px; }
+}
