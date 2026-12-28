@@ -1,10 +1,17 @@
-/* pramana site: the checks, the measurement, a sample report, and the in-browser
- * verifier. Every number in the measured section comes from a file in results/,
- * written by measure.py. The Use-now panel runs the repository's own pramana.py
- * inside this tab (Pyodide), so the report a visitor gets is the report the CLI
- * would print for the same policy and trace. */
+/* pramana site.
+ *
+ * Two jobs:
+ *   1. print the checks and the measured numbers, both read from files that
+ *      measure.py writes, so nothing on the page is typed in by hand;
+ *   2. run the repository's own pramana.py inside the tab (Pyodide) on a policy
+ *      and trace the visitor supplies, and keep every run in the rail with its
+ *      hash so two runs can be compared.
+ */
 (function () {
   "use strict";
+
+  var STORE = "pramana.runs.v1";
+  var MAX_RUNS = 12;
 
   var EXAMPLE_POLICY = [
     "{",
@@ -42,90 +49,13 @@
       '{"type": "approval", "agent": "planner", "role": "user", "tool": "write_file", "text": "approved write_file"}',
       '{"type": "tool_call", "agent": "planner", "tool": "write_file", "args": {"path": "/tmp/work/deep/out.md", "content": "x"}}',
       '{"type": "tool_call", "agent": "planner", "tool": "web_fetch", "args": {"url": "https://docs.example.org/guide"}}'
+    ].join("\n"),
+    broken: [
+      '{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/guide"}}',
+      '{"type": "tool_call", "tool": "email", "args": {"to": "team@example.org"',
+      '{"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/work/notes.md"}}'
     ].join("\n")
   };
-
-  function esc(s) {
-    return String(s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  }
-
-  function stat(n, label) {
-    return '<div class="stat"><div class="n">' + n + '</div><div class="l">' + esc(label) + "</div></div>";
-  }
-
-  function load(url) {
-    return fetch(url).then(function (r) {
-      if (!r.ok) throw new Error(url);
-      return r.json();
-    });
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* measured section                                                    */
-  /* ------------------------------------------------------------------ */
-
-  function renderStats(m) {
-    var s = m.labelled_corpus.summary;
-    var load_ = m.load;
-    document.getElementById("stats").innerHTML = [
-      stat(s.caught + "/" + s.planted, "planted policy violations caught"),
-      stat(s.false_positive_pct + "%", "false positives on " + s.normal + " normal traces"),
-      stat(load_.events.toLocaleString(), "events verified in " + load_.milliseconds + " ms, one process"),
-      stat(m.determinism.identical ? "1" : "0", "distinct report hash across " + m.determinism.runs + " runs")
-    ].join("");
-
-    document.getElementById("method").innerHTML =
-      "Run " + esc(m.generated) + ", pramana " + esc(m.tool.version) + ". " + m.checks + " checks. Labelled corpus: " +
-      s.caught + " of " + s.planted + " planted violations caught, " + s.clean + " of " + s.normal +
-      " normal traces clean. Load: " + load_.events.toLocaleString() + " generated events from " + load_.agents +
-      " agents verified in " + load_.milliseconds + " ms with " + load_.violations +
-      " violations, which times the verifier and says nothing about detection. Report hash: <code>" +
-      esc(m.determinism.hashes[0].slice(0, 32)) + "…</code>";
-  }
-
-  function renderChecks(checks) {
-    var rows = checks.map(function (c) {
-      return "<tr><td class='id'>" + esc(c.id) + "</td><td>" + esc(c.title) + "</td><td class='num'>" +
-        esc(c.severity) + "</td></tr>";
-    }).join("");
-    document.getElementById("checks-table").innerHTML =
-      "<tr><th>Check</th><th>What it catches</th><th class='num'>Severity</th></tr>" + rows;
-  }
-
-  function findingHtml(v) {
-    return '<div class="finding ' + esc(v.severity) + '">' +
-      '<div class="head"><span class="id">' + esc(v.check) + '</span><span class="title">' + esc(v.title) + "</span>" +
-      '<span class="sev">' + esc(v.severity) + "</span></div>" +
-      '<div class="detail">agent ' + esc(v.agent) + " · event " + v.event + " · tool " + esc(v.tool || "-") + " · " +
-      esc(v.detail) + "</div></div>";
-  }
-
-  function renderSample(report) {
-    var host = document.getElementById("sample");
-    if (!report) {
-      host.innerHTML = '<p class="sub">Sample report unavailable.</p>';
-      return;
-    }
-    host.innerHTML = report.violations.map(findingHtml).join("") +
-      '<p class="sub">verdict: <strong>' + esc(report.verdict) + "</strong> · " + report.counts.violations +
-      " violation(s) · report sha256 <code>" + esc(report.report_sha256) + "</code></p>";
-  }
-
-  Promise.all([
-    load("results/measurement.json").catch(function () { return null; }),
-    load("results/checks-index.json").catch(function () { return null; }),
-    load("results/sample-report.json").catch(function () { return null; })
-  ]).then(function (data) {
-    if (data[0]) renderStats(data[0]);
-    if (data[1]) renderChecks(data[1]);
-    renderSample(data[2]);
-  });
-
-  /* ------------------------------------------------------------------ */
-  /* use it now                                                          */
-  /* ------------------------------------------------------------------ */
 
   var PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
   var BOOTSTRAP = [
@@ -150,23 +80,102 @@
   ].join("\n");
 
   var pyodidePromise = null;
-  var lastReport = null;
+  var runs = [];
+  var activeId = null;
 
-  var policyInput = document.getElementById("policy-input");
-  var traceInput = document.getElementById("trace-input");
-  var statusEl = document.getElementById("status");
-  var resultEl = document.getElementById("result");
-  var verifyBtn = document.getElementById("verify");
-  var copyBtn = document.getElementById("copy-report");
-  var examples = document.getElementById("examples");
-
-  function status(text) {
-    statusEl.textContent = text;
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
   }
+
+  function $(id) { return document.getElementById(id); }
+
+  function loadJson(url) {
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error(url);
+      return r.json();
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* the sheet in the hero                                               */
+  /* ------------------------------------------------------------------ */
+
+  function paintSheet(report) {
+    if (!report || !report.violations || !report.violations.length) return;
+    var first = report.violations[0];
+    $("sheet-policy").textContent = report.policy.id;
+    $("sheet-stamp").textContent = report.verdict;
+    $("sheet-count").textContent = report.counts.violations;
+    $("sheet-rows").innerHTML = [
+      "<div><dt>check</dt><dd>" + esc(first.check) + " &middot; " + esc(first.title.toLowerCase()) + "</dd></div>",
+      "<div><dt>evidence</dt><dd>" + report.evidence.events + " events &middot; " + report.evidence.files + " file</dd></div>",
+      "<div><dt>agent</dt><dd>" + esc(first.agent) + "</dd></div>",
+      "<div><dt>event</dt><dd>" + first.event + " &middot; tool " + esc(first.tool || "-") + "</dd></div>"
+    ].join("");
+    $("sheet-hash").textContent = report.report_sha256;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* checks and measured numbers                                         */
+  /* ------------------------------------------------------------------ */
+
+  function paintChecks(checks) {
+    var rows = checks.map(function (c) {
+      return "<tr><td class='id'>" + esc(c.id) + "</td><td>" + esc(c.title) +
+        "</td><td class='sev'>" + esc(c.severity) + "</td></tr>";
+    }).join("");
+    $("checks-table").innerHTML = "<tr><th>check</th><th>what it catches</th><th class='sev'>severity</th></tr>" + rows;
+  }
+
+  function paintMeasured(m) {
+    var s = m.labelled_corpus.summary;
+    var rows = [
+      [s.caught + " / " + s.planted, "planted violations caught", "labelled corpus, one trace per check", "python3 pramana.py scenarios"],
+      [s.false_positive_pct + "%", "false positives", s.clean + " of " + s.normal + " normal traces clean", "python3 pramana.py scenarios"],
+      [m.determinism.identical ? "identical" : "differing", "report hash across " + m.determinism.runs + " runs", "three in memory, one after a reload from disk", "python3 measure.py"],
+      [m.load.milliseconds + " ms", m.load.events.toLocaleString() + " events verified", "generated timing trace, " + m.load.agents + " agents, seed " + m.load.seed, "python3 measure.py"],
+      [m.interop.misp_attributes, "MISP attributes exported", "one per violation, capped at 200, parsed back", "python3 pramana.py export policy.json report.json --format misp --out misp.json"]
+    ];
+    $("measured-table").innerHTML =
+      "<tr><th>figure</th><th>what it is</th><th class='sev'>method</th></tr>" +
+      rows.map(function (r) {
+        return "<tr><td class='num'>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td><td class='method'>" +
+          esc(r[2]) + "<br><code>" + esc(r[3]) + "</code></td></tr>";
+      }).join("");
+    if (m.tool && m.tool.version) $("version").textContent = m.tool.version;
+  }
+
+  Promise.all([
+    loadJson("results/measurement.json").catch(function () { return null; }),
+    loadJson("results/checks-index.json").catch(function () { return null; }),
+    loadJson("results/sample-report.json").catch(function () { return null; })
+  ]).then(function (data) {
+    if (data[0]) paintMeasured(data[0]);
+    if (data[1]) paintChecks(data[1]);
+    paintSheet(data[2]);
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* the verifier, in this tab                                           */
+  /* ------------------------------------------------------------------ */
+
+  var policyInput = $("policy-input");
+  var traceInput = $("trace-input");
+  var statusEl = $("status");
+  var resultEl = $("result");
+  var verifyBtn = $("verify");
+  var copyBtn = $("copy-report");
+  var examples = $("examples");
+  var runList = $("run-list");
+  var railEmpty = $("rail-empty");
+
+  function status(text) { statusEl.textContent = text; }
 
   function bootVerifier() {
     if (pyodidePromise) return pyodidePromise;
-    status("loading the verifier, about 10 MB, once");
+    status("loading the verifier, once");
     pyodidePromise = new Promise(function (resolve, reject) {
       var script = document.createElement("script");
       script.src = PYODIDE_URL + "pyodide.js";
@@ -179,7 +188,7 @@
           }).then(function (src) {
             py.FS.writeFile("/pramana.py", src, { encoding: "utf8" });
             py.runPython(BOOTSTRAP);
-            status("verifier ready, runs locally");
+            status("ready, runs locally");
             resolve(py);
           });
         }).catch(reject);
@@ -193,54 +202,99 @@
     return pyodidePromise;
   }
 
-  function verdictBand(report) {
-    if (report.verdict === "no-evidence") return '<span class="band low">no evidence</span>';
-    if (report.verdict === "drift") {
-      var worst = "informational";
-      var rank = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
-      report.violations.forEach(function (v) {
-        if (rank[v.severity] > rank[worst]) worst = v.severity;
-      });
-      return '<span class="band ' + worst + '">drift</span>';
-    }
-    return '<span class="band ok">within-policy</span>';
+  /* ------------------------------------------------------------------ */
+  /* runs and the rail                                                   */
+  /* ------------------------------------------------------------------ */
+
+  function readStore() {
+    try {
+      var raw = window.localStorage.getItem(STORE);
+      var parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.slice(0, MAX_RUNS) : [];
+    } catch (e) { return []; }
   }
 
-  function renderReport(report) {
-    var html = "";
+  function writeStore() {
+    try { window.localStorage.setItem(STORE, JSON.stringify(runs.slice(0, MAX_RUNS))); } catch (e) { /* private mode */ }
+  }
+
+  function verdictClass(report) {
+    if (!report || report.error) return "none";
+    if (report.evidence && report.evidence.parse_errors && report.evidence.parse_errors.length) return "none";
+    if (report.verdict === "drift") return "drift";
+    if (report.verdict === "within-policy") return "clean";
+    return "none";
+  }
+
+  // a run whose evidence did not fully parse must not wear a clean verdict
+  function verdictWord(report) {
+    if (report.error) return "could not run";
+    if (report.evidence && report.evidence.parse_errors && report.evidence.parse_errors.length) return "partial evidence";
+    return report.verdict;
+  }
+
+  function paintRail() {
+    railEmpty.hidden = runs.length > 0;
+    runList.innerHTML = runs.map(function (r) {
+      var cls = verdictClass(r.report);
+      var label = r.report ? verdictWord(r.report) : "error";
+      var count = r.report && r.report.counts ? r.report.counts.violations : 0;
+      return '<li><button class="run-item' + (r.id === activeId ? " active" : "") + '" data-run="' + esc(r.id) + '" type="button">' +
+        '<span class="run-line"><span>' + esc(r.time) + '</span><span class="run-verdict ' + cls + '">' + esc(label) + "</span></span>" +
+        '<span class="run-meta">' + esc(r.policyId || "policy") + " &middot; " + count + " &middot; " +
+        esc((r.report && r.report.report_sha256 ? r.report.report_sha256.slice(0, 10) : "no hash")) + "</span></button></li>";
+    }).join("");
+  }
+
+  function paintReport(report) {
     if (report.error) {
-      resultEl.innerHTML = '<div class="clean"><strong>Could not verify.</strong> ' + esc(report.error) + "</div>";
+      resultEl.innerHTML = '<div class="verdict-top"><span class="verdict-word none">could not run</span></div>' +
+        '<p class="idle">' + esc(report.error) + "</p>";
       copyBtn.hidden = true;
       return;
     }
+    var cls = verdictClass(report);
     var n = report.counts.violations;
-    html += '<div class="summary"><div class="score-row"><div class="score">' + n +
-      "<small> violation" + (n === 1 ? "" : "s") + "</small></div>" + verdictBand(report) + "</div>" +
-      '<div class="counts">' + report.evidence.events + " event(s) in " + report.evidence.files +
-      " file(s) · " + report.tool + "</div></div>";
+    var html = '<div class="verdict-top"><span class="verdict-word ' + cls + '">' + esc(verdictWord(report)) + "</span>" +
+      '<span class="verdict-count">' + n + " violation" + (n === 1 ? "" : "s") + " &middot; " + report.evidence.events +
+      " events &middot; " + report.evidence.files + " file(s) &middot; " + esc(report.tool) + "</span></div>";
 
-    if (report.policy.warnings.length) {
-      html += '<div class="notice warn"><b>Policy warnings</b><ul>' +
-        report.policy.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul></div>";
-    }
-    if (report.evidence.parse_errors.length) {
-      html += '<div class="notice warn"><b>Evidence errors</b><ul>' +
-        report.evidence.parse_errors.map(function (e) {
-          return "<li>" + esc(e.source) + " line " + e.line + ": " + esc(e.error) + "</li>";
-        }).join("") + "</ul></div>";
+    if (report.policy.warnings.length || report.evidence.parse_errors.length) {
+      html += '<div class="verdict-notes">';
+      if (report.policy.warnings.length) {
+        html += '<div class="note"><b>policy warnings</b><ul>' +
+          report.policy.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul></div>";
+      }
+      if (report.evidence.parse_errors.length) {
+        html += '<div class="note"><b>evidence errors</b><ul>' +
+          report.evidence.parse_errors.map(function (e) {
+            return "<li>" + esc(e.source) + " line " + e.line + ": " + esc(e.error) + "</li>";
+          }).join("") + "</ul></div>";
+      }
+      html += "</div>";
     }
 
     if (n) {
-      html += '<div class="findings">' + report.violations.map(findingHtml).join("") + "</div>";
+      html += "<table class='findings'><tr><th>check</th><th>finding</th><th class='sev'>severity</th></tr>" +
+        report.violations.map(function (v) {
+          return "<tr class='" + esc(v.severity) + "'><td class='id'>" + esc(v.check) + "</td><td class='what'><b>" +
+            esc(v.title) + "</b><span>agent " + esc(v.agent) + " &middot; event " + v.event + " &middot; " +
+            esc(v.detail) + "</span></td><td class='sev'>" + esc(v.severity) + "</td></tr>";
+        }).join("") + "</table>";
     } else if (report.verdict === "no-evidence") {
-      html += '<div class="clean">No events in that evidence. An empty trace is not a pass, so the CLI exits 1 here.</div>';
+      html += '<p class="idle">No events in that evidence. An empty trace is not a pass, and the command line exits 1 here.</p>';
     } else {
-      html += '<div class="clean"><strong>Within policy.</strong> Nothing in this evidence breaks a declared clause.</div>';
+      html += '<p class="idle"><b>Within policy.</b> Nothing in this evidence breaks a declared clause.</p>';
     }
 
-    html += '<div class="report-foot">report sha256 <code>' + esc(report.report_sha256) + "</code></div>";
+    html += '<div class="verdict-foot"><span>report sha256</span><code>' + esc(report.report_sha256) + "</code></div>";
     resultEl.innerHTML = html;
     copyBtn.hidden = false;
+  }
+
+  function stamp() {
+    var d = new Date();
+    return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
   }
 
   function run() {
@@ -252,69 +306,117 @@
       try {
         out = fn(policyInput.value, traceInput.value);
       } catch (err) {
-        renderReport({ error: String(err.message || err) });
-        status("failed");
-        return;
+        out = JSON.stringify({ error: String(err.message || err) });
       }
-      lastReport = JSON.parse(out);
-      renderReport(lastReport);
-      status("verified locally");
+      var report = JSON.parse(out);
+      paintReport(report);
+      var entry = {
+        id: "r" + Date.now().toString(36),
+        time: stamp(),
+        policyId: report.policy ? report.policy.id : "policy",
+        policyText: policyInput.value,
+        traceText: traceInput.value,
+        report: report
+      };
+      runs.unshift(entry);
+      runs = runs.slice(0, MAX_RUNS);
+      activeId = entry.id;
+      writeStore();
+      paintRail();
+      status("ran locally, kept in the rail");
     }).catch(function (err) {
-      renderReport({ error: err.message || String(err) });
+      paintReport({ error: err.message || String(err) });
     }).then(function () {
       verifyBtn.disabled = false;
     });
   }
 
+  function openRun(id) {
+    var r = runs.filter(function (x) { return x.id === id; })[0];
+    if (!r) return;
+    activeId = id;
+    policyInput.value = r.policyText;
+    traceInput.value = r.traceText;
+    paintReport(r.report);
+    paintRail();
+    status("showing a run from " + r.time);
+  }
+
   if (policyInput && traceInput) {
-    policyInput.value = EXAMPLE_POLICY;
-    traceInput.value = EXAMPLES.denied;
-    examples.addEventListener("change", function () {
-      traceInput.value = EXAMPLES[examples.value] || EXAMPLES.denied;
-      // the report under the panel belongs to the trace that produced it
-      resultEl.innerHTML = '<div class="clean">Trace changed. Press <strong>Verify</strong> for this one.</div>';
-      copyBtn.hidden = true;
-      lastReport = null;
-    });
-    document.getElementById("reset-policy").addEventListener("click", function () {
+    runs = readStore();
+    if (runs.length) {
+      policyInput.value = runs[0].policyText;
+      traceInput.value = runs[0].traceText;
+      activeId = runs[0].id;
+      paintReport(runs[0].report);
+    } else {
       policyInput.value = EXAMPLE_POLICY;
-      examples.value = "denied";
       traceInput.value = EXAMPLES.denied;
-      resultEl.innerHTML = '<div class="clean">Nothing verified yet. Press <strong>Verify</strong>.</div>';
-      copyBtn.hidden = true;
-      lastReport = null;
-    });
-    verifyBtn.addEventListener("click", run);
-    copyBtn.addEventListener("click", function () {
-      if (!lastReport) return;
-      var text = JSON.stringify(lastReport, null, 2);
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () {
-          status("report copied");
-        }).catch(function () { fallbackCopy(text); });
-      } else {
-        fallbackCopy(text);
-      }
+    }
+    paintRail();
+
+    runList.addEventListener("click", function (ev) {
+      var btn = ev.target.closest ? ev.target.closest("[data-run]") : null;
+      if (btn) openRun(btn.getAttribute("data-run"));
     });
 
-    function fallbackCopy(text) {
-      var box = document.createElement("textarea");
-      box.value = text;
-      box.setAttribute("readonly", "");
-      box.style.position = "fixed";
-      box.style.opacity = "0";
-      document.body.appendChild(box);
-      box.select();
-      var ok = false;
-      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
-      document.body.removeChild(box);
-      status(ok ? "report copied" : "copy blocked by the browser, select the JSON from the report");
-    }
-    // warm the runtime after the page has settled, so Verify is instant
-    window.addEventListener("load", function () {
-      setTimeout(function () {
-        if (!pyodidePromise) bootVerifier().catch(function () {});
-      }, 1200);
+    $("clear-runs").addEventListener("click", function () {
+      runs = [];
+      activeId = null;
+      writeStore();
+      paintRail();
+      status("runs cleared");
     });
+
+    examples.addEventListener("change", function () {
+      traceInput.value = EXAMPLES[examples.value] || EXAMPLES.denied;
+      status("example loaded, press run");
+    });
+
+    $("reset-policy").addEventListener("click", function () {
+      policyInput.value = EXAMPLE_POLICY;
+      status("policy reset");
+    });
+
+    verifyBtn.addEventListener("click", run);
+
+    copyBtn.addEventListener("click", function () {
+      var r = runs.filter(function (x) { return x.id === activeId; })[0];
+      if (!r) return;
+      copyText(JSON.stringify(r.report, null, 2));
+    });
+
+    $("use-now").addEventListener("click", function (ev) {
+      ev.preventDefault();
+      document.getElementById("workspace").scrollIntoView({ behavior: "smooth", block: "start" });
+      if (!runs.length) run();
+    });
+
+    window.addEventListener("load", function () {
+      setTimeout(function () { if (!pyodidePromise) bootVerifier().catch(function () {}); }, 1200);
+    });
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { status("report copied"); })
+        .catch(function () { fallbackCopy(text); });
+      return;
+    }
+    fallbackCopy(text);
+  }
+
+  function fallbackCopy(text) {
+    var box = document.createElement("textarea");
+    box.value = text;
+    box.setAttribute("readonly", "");
+    box.style.position = "fixed";
+    box.style.opacity = "0";
+    document.body.appendChild(box);
+    box.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(box);
+    status(ok ? "report copied" : "copy blocked by the browser, select the hash line instead");
   }
 })();

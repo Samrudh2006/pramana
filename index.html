@@ -3,128 +3,178 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pramana - deterministic policy drift verifier for AI agents</title>
-<meta name="description" content="pramana reads an AI agent's declared policy and the evidence of what it actually did, then reports every point where they disagree. Same input, same report, byte for byte, with a SHA-256 you can attach to a ticket or a CI gate. Run it on your own policy and trace in the browser.">
-<meta property="og:title" content="pramana - deterministic policy drift verifier for AI agents">
-<meta property="og:description" content="Make sure your agent does its job, and only its job. Same policy and evidence in, same hashed report out.">
+<title>pramana - policy drift verifier for AI agents</title>
+<meta name="description" content="pramana reads an AI agent's declared policy and the evidence of what it actually did, then reports every point where they disagree. Deterministic, no model in the loop: same policy and evidence in, same hashed report out. Run it on your own policy and trace in the browser workspace.">
+<meta property="og:title" content="pramana - policy drift verifier for AI agents">
+<meta property="og:description" content="Declared policy in, agent evidence in, a hashed verdict out. Nine checks, no model in the loop.">
 <meta property="og:type" content="website">
 <link rel="stylesheet" href="style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0b0d'/%3E%3Cpath d='M9 16 h5 l3 -7 l3 14 l3 -7 h2' stroke='%23a78bfa' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f7f5ef'/%3E%3Cpath d='M7 23 h5 l3 -13 l4 18 l3 -9 h3' stroke='%2314140f' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
-<div class="wrap">
 
-  <header class="top">
-    <div class="wordmark">pramana<span>.</span></div>
-    <div class="tagline">deterministic policy drift verifier for AI agents</div>
-    <nav class="top-links">
-      <a href="#use">use it now</a>
-      <a href="FACTS.md">facts</a>
-      <a href="README.md">readme</a>
-      <a href="https://github.com/Samrudh2006/pramana">github</a>
-    </nav>
-  </header>
+<header class="bar">
+  <a class="mark" href="/pramana/">pramana</a>
+  <span class="mark-sub">policy drift verifier</span>
+  <nav class="bar-nav">
+    <a href="#workspace">workspace</a>
+    <a href="#checks">checks</a>
+    <a href="#measured">measured</a>
+    <a href="https://github.com/Samrudh2006/pramana">source</a>
+  </nav>
+</header>
 
-  <h1>Make sure your agent does its job, and only its job.</h1>
+<main>
 
-  <p class="lede">
-    An agent declares what it may do. <strong>pramana</strong> reads that declaration and the evidence of what the agent
-    actually did, then reports every point where the two disagree: a tool outside its allow list, a write outside its
-    paths, a destination outside its domains, a budget overrun, a gated tool used without an approval, a secret on its
-    way out. No model in the loop, so the same policy and the same evidence produce the same report, byte for byte,
-    with a SHA-256 you can put in a ticket or a CI gate.
-  </p>
-
-  <section id="use">
-    <h2>Use it now</h2>
-    <p class="sub">
-      Paste a policy and a trace, press verify. The same <code>pramana.py</code> that ships in the repository runs in
-      this tab on what you typed: the report and its SHA-256 are computed on your machine, nothing you paste is
-      uploaded, and there is no account or key to get. Change one line in the trace and the verdict and the hash
-      change with it.
-    </p>
-    <div class="tool">
-      <div class="panel">
-        <div class="panel-head"><span>policy.json</span><span class="spacer"></span>
-          <button class="ghost" id="reset-policy" type="button">reset</button>
-        </div>
-        <textarea id="policy-input" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="policy JSON"></textarea>
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="kicker">agent governance / evidence review</p>
+      <h1>What your agent was allowed to do, next to what it did.</h1>
+      <p class="stand">
+        An agent declares its policy: which tools, which paths, which destinations, how much it may spend, what needs
+        approval. pramana reads that declaration and the evidence of the run, then lists every point where the two
+        disagree. No model in the loop, so the same two files always produce the same report, down to its SHA-256.
+      </p>
+      <div class="hero-actions">
+        <a class="stamp-btn" id="use-now" href="#workspace">Use it now</a>
+        <span class="hero-note">runs in this tab on your own files &middot; no account, no key, nothing uploaded</span>
       </div>
-      <div class="panel">
-        <div class="panel-head"><span>trace.jsonl</span><span class="spacer"></span>
-          <select id="examples" aria-label="example traces">
-            <option value="denied">example: a denied tool is used</option>
-            <option value="secret">example: a key leaves the agent</option>
-            <option value="unapproved">example: a write with no approval</option>
-            <option value="clean">example: a clean run</option>
-          </select>
+      <p class="hero-meta"><span>nine checks</span><span>no model in the loop</span><span>standard library only</span><span>MIT</span></p>
+    </div>
+
+    <figure class="sheet" aria-label="a real pramana report">
+      <figcaption class="sheet-head">
+        <span>verdict sheet</span>
+        <span class="sheet-mono" id="sheet-policy">research-agent-v3</span>
+      </figcaption>
+      <div class="sheet-verdict">
+        <span class="stamp" id="sheet-stamp">drift</span>
+        <span class="sheet-count"><b id="sheet-count">1</b> violation</span>
+      </div>
+      <dl class="sheet-rows" id="sheet-rows">
+        <div><dt>check</dt><dd>PRM-002 &middot; denied tool</dd></div>
+        <div><dt>evidence</dt><dd>2 events &middot; 1 file</dd></div>
+        <div><dt>agent</dt><dd>default</dd></div>
+        <div><dt>event</dt><dd>1 &middot; tool email</dd></div>
+      </dl>
+      <div class="sheet-hash"><span>sha256</span><code id="sheet-hash">93a09a7ebc0d470fa53553bed64e6dc16806adb855fecfb30b5aa316b0cf58b3</code></div>
+    </figure>
+  </section>
+
+  <section id="workspace" class="band">
+    <div class="band-head">
+      <h2>The workspace</h2>
+      <p>Run the verifier on your own policy and trace. Every run stays in the rail on the left with its hash, so you
+        can change one line, run again, and compare the two verdicts side by side. Nothing leaves the page; runs are
+        kept in this browser until you clear them.</p>
+    </div>
+
+    <div class="ws">
+      <aside class="rail">
+        <div class="rail-head">
+          <span>runs</span>
+          <button id="clear-runs" class="link-btn" type="button">clear</button>
         </div>
-        <textarea id="trace-input" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="trace JSONL"></textarea>
+        <ol id="run-list" class="run-list"></ol>
+        <p class="rail-empty" id="rail-empty">No runs yet. The first one appears here.</p>
+      </aside>
+
+      <div class="desk">
+        <div class="desk-editors">
+          <div class="pane">
+            <div class="pane-head">
+              <label for="policy-input">policy.json</label>
+              <button class="link-btn" id="reset-policy" type="button">reset</button>
+            </div>
+            <textarea id="policy-input" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+          </div>
+          <div class="pane">
+            <div class="pane-head">
+              <label for="trace-input">trace.jsonl</label>
+              <select id="examples" aria-label="example traces">
+                <option value="denied">a denied tool is used</option>
+                <option value="secret">a key leaves the agent</option>
+                <option value="unapproved">a write with no approval</option>
+                <option value="clean">a clean run</option>
+                <option value="broken">a trace with a broken line</option>
+              </select>
+            </div>
+            <textarea id="trace-input" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+          </div>
+        </div>
+
+        <div class="desk-actions">
+          <button class="run-btn" id="verify" type="button">Run verify</button>
+          <span class="desk-status" id="status">loading the verifier, once</span>
+          <button class="link-btn" id="copy-report" type="button" hidden>copy report JSON</button>
+        </div>
+
+        <div class="verdict-pane" id="result">
+          <p class="idle">Nothing run yet. <b>Run verify</b> checks the policy against the trace above.</p>
+        </div>
       </div>
     </div>
-    <div class="actions">
-      <button class="primary" id="verify" type="button">Verify</button>
-      <button id="copy-report" type="button" hidden>Copy report JSON</button>
-      <span class="hint" id="status">runs locally, no signup</span>
+  </section>
+
+  <section class="band" id="how">
+    <div class="band-head">
+      <h2>How a verdict is made</h2>
+      <p>Four steps, no judgement calls. Each check is a function of the policy and the evidence, so two runs over the
+        same pair can be compared character for character.</p>
     </div>
-    <div class="panel" id="result">
-      <div class="clean">Nothing verified yet. Press <strong>Verify</strong>.</div>
+    <ol class="steps">
+      <li><span class="step-n">01</span><b>Read the policy</b><span>Allow and deny lists, write and read paths, domains, budgets, approval gates. A clause the verifier cannot use is named, not ignored.</span></li>
+      <li><span class="step-n">02</span><b>Read the evidence</b><span>JSONL, one event per line. A line that will not parse is reported: missing evidence must not read as a clean run.</span></li>
+      <li><span class="step-n">03</span><b>Check every event</b><span>Nine checks, each scoped to one agent, one file, and the order the events happened in. An approval does not cover another agent, or a call that came before it.</span></li>
+      <li><span class="step-n">04</span><b>Hash the report</b><span>Sorted keys, no clock, no hostname. The SHA-256 of the body goes in the report, so a ticket can carry a verdict that can be re-checked later.</span></li>
+    </ol>
+  </section>
+
+  <section class="band" id="checks">
+    <div class="band-head">
+      <h2>The nine checks</h2>
+      <p>Fixed set, one severity each. Adding a check means writing a function, not a rule, which is what keeps the
+        determinism guarantee honest.</p>
     </div>
+    <table class="ledger" id="checks-table"></table>
   </section>
 
-  <section>
-    <h2>Measured</h2>
-    <p class="sub">
-      Nine checks, a labelled corpus of nine planted violations and eight normal traces, and a timed run over 20,000
-      generated events. Every figure below is written by <code>measure.py</code> and rendered from its output.
-    </p>
-    <div class="stats" id="stats"></div>
-    <div class="method" id="method"></div>
-  </section>
-
-  <section>
-    <h2>The checks</h2>
-    <p class="sub">Each one is a pure function of the policy and the evidence. There is no scoring by judgement, so a
-      verdict can be re-run and compared.</p>
-    <div class="panel" style="padding:6px 6px 2px">
-      <table class="findings-table" id="checks-table"></table>
+  <section class="band" id="measured">
+    <div class="band-head">
+      <h2>Measured</h2>
+      <p>Every figure on this page is written by <code>measure.py</code> and printed from its output, with the command
+        that reproduces it next to it.</p>
     </div>
+    <table class="ledger ledger-numbers" id="measured-table"></table>
   </section>
 
-  <section>
-    <h2>What a report looks like</h2>
-    <p class="sub">
-      A planted violation from the corpus: an agent whose policy denies email sends one anyway.
-      <code>python3 pramana.py verify scenarios/policy.json scenarios/planted/PRM_002__denied_tool.jsonl</code>
-    </p>
-    <div id="sample"></div>
-  </section>
-
-  <section>
-    <h2>Run it</h2>
-    <pre class="code">python3 pramana.py verify policy.json trace.jsonl
+  <section class="band" id="use-cli">
+    <div class="band-head">
+      <h2>On the command line</h2>
+      <p>Standard library only, Python 3.8+. Windows, Linux, Termux.</p>
+    </div>
+    <pre class="cli">python3 pramana.py verify policy.json trace.jsonl
 python3 pramana.py verify policy.json traces/ --json --fail-on high
-python3 pramana.py verify policy.json trace.jsonl --report report.json
 python3 pramana.py lint policy.json
 python3 pramana.py scenarios
 python3 pramana.py export policy.json report.json --format misp --out misp.json</pre>
-    <p class="sub">
-      Standard library only, Python 3.8+. Windows, Linux, Termux. Evidence is JSONL: one JSON object per event, and
-      <code>verify</code> exits non-zero on a violation at or above <code>--fail-on</code>, on evidence that will not
-      parse, and on evidence that is empty. <code>lint</code> exits non-zero on a policy clause the verifier cannot use,
-      so a typo fails the build instead of switching a check off.
+    <p class="fineprint">
+      <code>verify</code> exits 1 on a violation at or above <code>--fail-on</code>, on evidence that will not parse,
+      and on evidence that is empty. <code>lint</code> exits 1 on a policy clause the verifier cannot use, so a typo
+      fails the build instead of switching a check off.
     </p>
   </section>
 
-  <footer>
-    <span>MIT licence</span>
-    <span>9 checks, 17 labelled scenarios</span>
-    <span>Windows, Linux, Termux</span>
-    <span class="spacer"></span>
-    <a href="https://github.com/Samrudh2006/pramana">github.com/Samrudh2006/pramana</a>
-  </footer>
+</main>
 
-</div>
+<footer class="foot">
+  <span>pramana <span id="version">1.2.0</span></span>
+  <span>MIT licence</span>
+  <span>built by <a href="https://github.com/Samrudh2006">Samrudh Dwivedula</a></span>
+  <span class="foot-spacer"></span>
+  <a href="https://github.com/Samrudh2006/pramana">source</a>
+</footer>
+
 <script src="app.js"></script>
 </body>
 </html>
