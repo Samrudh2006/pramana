@@ -77,7 +77,31 @@
     "    warnings = pramana.validate_policy(policy)",
     "    violations = pramana.verify(policy, events)",
     '    report = pramana.build_report(policy, ["trace.jsonl"], events, violations, errors, warnings)',
-    "    return json.dumps(report)"
+    "    return json.dumps(report)",
+    "",
+    "def _pramana_policy_diff(old_text, new_text, trace_text):",
+    "    try:",
+    "        old = json.loads(old_text)",
+    "        new = json.loads(new_text)",
+    "    except Exception as exc:",
+    '        return json.dumps({"error": "policy is not valid JSON: " + str(exc)})',
+    '    for label, policy in (("old", old), ("new", new)):',
+    "        problem = pramana.policy_problem(policy)",
+    "        if problem:",
+    '            return json.dumps({"error": label + " policy: " + problem})',
+    "    errors = []",
+    '    events = pramana.parse_trace_text(trace_text, 0, 0, errors, "trace.jsonl")',
+    "    old_violations = pramana.verify(old, events)",
+    "    new_violations = pramana.verify(new, events)",
+    "    changes = pramana.diff_policies(old, new)",
+    "    opened = pramana.gap_attribution(old, new, old_violations, new_violations)",
+    "    return json.dumps({",
+    '        "changes": [{"clause": c["clause"], "change": c["change"], "detail": pramana.clause_detail(c)} for c in changes],',
+    '        "opened": [{"check": o["violation"]["check"], "tool": o["violation"]["tool"],',
+    '                    "event": o["violation"]["event"], "detail": o["violation"]["detail"],',
+    '                    "clauses": [c["clause"] for c in o["clauses"]],',
+    '                    "why": [pramana.clause_detail(c) for c in o["clauses"]]} for o in opened],',
+    '        "old_violations": len(old_violations), "new_violations": len(new_violations)})'
   ].join("\n");
 
   var pyodidePromise = null;
@@ -297,6 +321,63 @@
     copyBtn.hidden = false;
   }
 
+  /* ------------------------------------------------------------------ */
+  /* what changed: the clause that opened a finding                      */
+  /* ------------------------------------------------------------------ */
+
+  function previousComparable() {
+    // the newest earlier run of the same evidence under a different policy
+    if (runs.length < 2) return null;
+    var current = runs[0];
+    for (var i = 1; i < runs.length; i++) {
+      if (runs[i].traceText === current.traceText && runs[i].policyText !== current.policyText) return runs[i];
+    }
+    return null;
+  }
+
+  function paintGap(py) {
+    var gapEl = $("gap");
+    if (!gapEl) return;
+    gapEl.hidden = true;
+    gapEl.innerHTML = "";
+    var previous = previousComparable();
+    if (!previous) return;
+    var result;
+    try {
+      result = JSON.parse(py.globals.get("_pramana_policy_diff")(previous.policyText, runs[0].policyText, runs[0].traceText));
+    } catch (err) {
+      return;
+    }
+    if (!result || result.error) return;
+    var html = '<div class="gap-head"><b>what changed since ' + esc(previous.time) + "</b><span>" +
+      result.changes.length + " clause" + (result.changes.length === 1 ? "" : "s") + " edited &middot; " +
+      result.old_violations + " &rarr; " + result.new_violations + " findings on the same evidence</span></div>";
+    if (result.changes.length) {
+      html += "<ul class='gap-clauses'>" + result.changes.map(function (c) {
+        return "<li><code>" + esc(c.clause) + "</code><span>" + esc(c.change) + " &middot; " + esc(c.detail) + "</span></li>";
+      }).join("") + "</ul>";
+    }
+    if (result.opened.length) {
+      var groups = {};
+      result.opened.forEach(function (o) {
+        var key = o.clauses.length
+          ? o.clauses.map(function (name, i) { return name + " (" + o.why[i] + ")"; }).join("; ")
+          : "no clause in this edit explains it";
+        (groups[key] = groups[key] || []).push(o);
+      });
+      html += Object.keys(groups).sort().map(function (key) {
+        return "<div class='gap-open'><b>opened by " + esc(key) + "</b><ul>" + groups[key].map(function (o) {
+          return "<li>" + esc(o.check) + " &middot; " + esc(o.tool || "-") + " &middot; event " + o.event +
+            " &middot; " + esc(o.detail) + "</li>";
+        }).join("") + "</ul></div>";
+      }).join("");
+    } else if (result.changes.length) {
+      html += '<p class="idle">That edit changed no finding on this evidence.</p>';
+    }
+    gapEl.innerHTML = html;
+    gapEl.hidden = false;
+  }
+
   function stamp() {
     var d = new Date();
     return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
@@ -328,6 +409,7 @@
       activeId = entry.id;
       writeStore();
       paintRail();
+      paintGap(py);
       status("ran locally, kept in the rail");
     }).catch(function (err) {
       paintReport({ error: err.message || String(err) });
@@ -345,6 +427,8 @@
     if (examples) examples.value = "";
     paintReport(r.report);
     paintRail();
+    var gapEl = $("gap");
+    if (gapEl) { gapEl.hidden = true; gapEl.innerHTML = ""; }
     status("showing a run from " + r.time);
   }
 

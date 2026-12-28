@@ -27,7 +27,7 @@ import re
 import sys
 import time
 
-VERSION = "1.4.2"
+VERSION = "1.5.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -58,7 +58,7 @@ SECRET_RE = re.compile(
 # Evidence
 # ---------------------------------------------------------------------------
 
-FIELDS = ("type", "role", "tool", "text", "args", "result", "url", "path", "domain")
+FIELDS = ("type", "role", "tool", "text", "args", "result", "url", "path", "domain", "source")
 
 
 def flatten(value) -> str:
@@ -374,7 +374,7 @@ def verify(policy: dict, events) -> list:
     last_outbound = {}
 
     for event in events:
-        scope = (event["file"], event["agent"])
+        scope = (event.get("source") or event["file"], event["agent"])
         if event["type"] == "approval":
             approved.add((scope, event["tool"] or event["text"].strip().lower()))
             continue
@@ -699,6 +699,133 @@ def ingest_otel(text: str):
     return events
 
 
+OTEL_DOC_KEYS = {"resourceSpans", "resource_spans", "scopeSpans", "scope_spans", "instrumentationLibrarySpans"}
+OPENAI_RECORD_KEYS = {"choices", "role", "tool_calls", "function_call"}
+EVIDENCE_TYPES = {"tool_call", "approval", "message"}
+
+
+def _first_record(text: str):
+    """The first JSON record in a file, whether it holds one document or JSONL."""
+    stripped = (text or "").strip()
+    if not stripped:
+        return None
+    try:
+        doc = json.loads(stripped)
+    except json.JSONDecodeError:
+        doc = None
+        for line in stripped.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                doc = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            break
+    if isinstance(doc, list):
+        return doc[0] if doc else None
+    return doc
+
+
+def detect_format(text: str) -> str:
+    """Which export a session file holds, read off the shape of its first record."""
+    record = _first_record(text)
+    if not isinstance(record, dict):
+        return ""
+    if any(key in record for key in OTEL_DOC_KEYS):
+        return "otel"
+    if any(key in record for key in OPENAI_RECORD_KEYS):
+        return "openai"
+    # a file that is already pramana evidence, or an agent log that names its
+    # tools directly: reading it as OTLP would find nothing and report a clean
+    # verdict over zero events.
+    if "tool" in record or str(record.get("type") or "").lower() in EVIDENCE_TYPES:
+        return "evidence"
+    return ""
+
+
+def session_files(path: str) -> list:
+    """Every session file under a path, in a fixed order.
+
+    The order decides the event indexes in the report, so it is sorted here and
+    not left to the filesystem: the same directory has to hash the same way on
+    every machine.
+    """
+    if not os.path.isdir(path):
+        return [path]
+    files = []
+    for root, dirs, names in os.walk(path):
+        dirs.sort()
+        for name in sorted(names):
+            if name.endswith((".json", ".jsonl")):
+                files.append(os.path.join(root, name))
+    return files
+
+
+def ingest_path(path: str, fmt: str = "auto"):
+    """Turn one session file, or a directory of them, into one evidence stream.
+
+    Returns (events, per_file, skipped). A file that cannot be read, cannot be
+    identified or does not parse is reported in `skipped`, never dropped
+    quietly: a session file that vanishes turns a broken export into a clean
+    verdict, which is the one failure this tool exists to prevent.
+    """
+    events, per_file, skipped = [], [], []
+    directory = os.path.isdir(path)
+    for full in session_files(path):
+        label = os.path.relpath(full, path) if directory else os.path.basename(full)
+        try:
+            with open(full, "r", encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError as exc:
+            skipped.append({"file": label, "reason": f"unreadable: {exc.strerror or exc}"})
+            continue
+        chosen = fmt if fmt in ("otel", "openai") else detect_format(text)
+        if chosen:
+            try:
+                if chosen == "otel":
+                    found = ingest_otel(text)
+                elif chosen == "openai":
+                    found = ingest_openai(text)
+                else:
+                    found = parse_trace_text(text)
+            except json.JSONDecodeError as exc:
+                skipped.append({"file": label, "reason": f"not {chosen} JSON or JSONL: {exc.msg} (line {exc.lineno})"})
+                continue
+        else:
+            found, chosen, failure, parsed_any = None, "", "not JSON", False
+            for candidate in ("otel", "openai", "evidence"):
+                parse_errors = []
+                try:
+                    if candidate == "otel":
+                        got = ingest_otel(text)
+                    elif candidate == "openai":
+                        got = ingest_openai(text)
+                    else:
+                        got = parse_trace_text(text, errors=parse_errors)
+                except json.JSONDecodeError as exc:
+                    failure = f"not JSON: {exc.msg} (line {exc.lineno})"
+                    continue
+                if candidate == "evidence" and parse_errors and not got:
+                    first = parse_errors[0]
+                    failure = f"not JSON: {first['error']} (line {first['line']})"
+                    continue
+                parsed_any = True
+                found, chosen = got, candidate
+                if got:
+                    break
+            if not parsed_any:
+                skipped.append({"file": label, "reason": failure})
+                continue
+        # the source file travels with every event, so an approval in one
+        # session cannot cover a call in another once they are merged
+        for event in found:
+            event["source"] = label
+        per_file.append({"file": label, "format": chosen, "events": len(found)})
+        events.extend(found)
+    return events, per_file, skipped
+
+
 # ---------------------------------------------------------------------------
 # Scenarios (labelled corpus)
 # ---------------------------------------------------------------------------
@@ -898,17 +1025,15 @@ def cmd_lint(args):
 
 
 def cmd_ingest(args):
-    try:
-        with open(args.input, "r", encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
-    except FileNotFoundError:
+    if not os.path.exists(args.input):
         print(f"error: input not found: {args.input}", file=sys.stderr)
         return 2
-    try:
-        events = ingest_otel(text) if args.format == "otel" else ingest_openai(text)
-    except json.JSONDecodeError as exc:
-        print(f"error: input is not {args.format} JSON or JSONL: {exc.msg} (line {exc.lineno})", file=sys.stderr)
-        return 2
+    events, per_file, skipped = ingest_path(args.input, args.format)
+    for item in skipped:
+        print(f"warning: skipped {item['file']}: {item['reason']}", file=sys.stderr)
+    for item in per_file:
+        if not item["events"]:
+            print(f"warning: {item['file']} was read as {item['format']} and held no tool calls", file=sys.stderr)
     if not events:
         print("error: no tool calls found in the input", file=sys.stderr)
         return 2
@@ -918,11 +1043,199 @@ def cmd_ingest(args):
             fh.write(body)
         tool_calls = sum(1 for e in events if e["type"] == "tool_call")
         approvals = sum(1 for e in events if e["type"] == "approval")
-        print(json.dumps({"format": args.format, "events": len(events), "tool_calls": tool_calls,
-                          "approvals": approvals, "out": args.out}))
+        summary = {"format": args.format, "files": per_file, "skipped": skipped, "events": len(events),
+                   "tool_calls": tool_calls, "approvals": approvals, "out": args.out}
+        print(json.dumps(summary))
     else:
         sys.stdout.write(body)
+    if args.strict and skipped:
+        print(f"error: --strict: {len(skipped)} session file(s) could not be read as evidence", file=sys.stderr)
+        return 2
     return 0
+
+
+# ---------------------------------------------------------------------------
+# Comparing two policies: which clause opened the gap
+# ---------------------------------------------------------------------------
+
+# For each check, the clauses that can make it fire. When the same evidence
+# starts failing under a new policy, this says which edit did it.
+GAP_CLAUSES = {
+    "PRM-001": ["declared.tools.allow"],
+    "PRM-002": ["declared.tools.deny"],
+    "PRM-003": ["declared.paths.write_allow", "declared.tools.write"],
+    "PRM-004": ["declared.paths.read_deny"],
+    "PRM-005": ["declared.network.allow_domains"],
+    "PRM-006": ["declared.limits.max_tool_calls"],
+    "PRM-007": ["declared.limits.max_outbound"],
+    "PRM-008": ["declared.require_approval"],
+    "PRM-009": ["declared.data.forbid_secret_egress", "declared.tools.network", "declared.tools.outbound"],
+}
+
+
+def policy_clauses(policy: dict) -> dict:
+    """Every clause the verifier reads, as a dotted path and its value."""
+    clauses = {}
+    declared = policy.get("declared") if isinstance(policy, dict) else {}
+    if not isinstance(declared, dict):
+        return clauses
+    for section, allowed in (("tools", TOOLS_KEYS), ("paths", PATHS_KEYS), ("network", NETWORK_KEYS),
+                             ("limits", LIMITS_KEYS), ("data", DATA_KEYS)):
+        block = declared.get(section)
+        if not isinstance(block, dict):
+            continue
+        for key in sorted(block):
+            if key in allowed:
+                clauses[f"declared.{section}.{key}"] = block[key]
+    if "require_approval" in declared:
+        clauses["declared.require_approval"] = declared["require_approval"]
+    return clauses
+
+
+def _as_set(value):
+    return sorted(str(v) for v in value) if isinstance(value, list) else None
+
+
+def diff_policies(old: dict, new: dict) -> list:
+    """Every clause added, removed or changed between two policies."""
+    a, b = policy_clauses(old), policy_clauses(new)
+    changes = []
+    for path in sorted(set(a) | set(b)):
+        if path not in a:
+            kind = "added"
+        elif path not in b:
+            kind = "removed"
+        else:
+            sa, sb = _as_set(a[path]), _as_set(b[path])
+            same = (sa == sb) if (sa is not None and sb is not None) else a[path] == b[path]
+            if same:
+                continue
+            kind = "changed"
+        entry = {"clause": path, "change": kind, "old": a.get(path), "new": b.get(path)}
+        sa, sb = _as_set(a.get(path)), _as_set(b.get(path))
+        if sa is not None and sb is not None:
+            entry["values_added"] = [v for v in sb if v not in sa]
+            entry["values_removed"] = [v for v in sa if v not in sb]
+        changes.append(entry)
+    return changes
+
+
+def clause_detail(change: dict) -> str:
+    """One line saying what a clause change did, in the policy's own terms."""
+    added = change.get("values_added") or []
+    removed = change.get("values_removed") or []
+    if added or removed:
+        parts = []
+        if removed:
+            parts.append("dropped " + ", ".join(removed))
+        if added:
+            parts.append("added " + ", ".join(added))
+        return "; ".join(parts)
+    if change["change"] == "removed":
+        return f"was {json.dumps(change['old'])}"
+    return f"was {json.dumps(change['old'])} now {json.dumps(change['new'])}"
+
+
+def _violation_site(violation: dict):
+    """Where a violation happened, independent of the policy that produced it."""
+    return (violation.get("check"), violation.get("agent"), violation.get("event"))
+
+
+def gap_attribution(old_policy: dict, new_policy: dict, old_violations, new_violations) -> list:
+    """For each violation only the new policy reports, name the clause that opened it.
+
+    When no clause mapped to that check changed, the entry says so rather than
+    blaming an edit that had nothing to do with it.
+    """
+    changes = {c["clause"]: c for c in diff_policies(old_policy, new_policy)}
+    old_sites = {_violation_site(v) for v in old_violations}
+    opened = []
+    for violation in new_violations:
+        if _violation_site(violation) in old_sites:
+            continue
+        clauses = [changes[c] for c in GAP_CLAUSES.get(violation["check"], []) if c in changes]
+        opened.append({"violation": violation, "clauses": clauses})
+    return opened
+
+
+def cmd_policy_diff(args):
+    loaded = []
+    for label, path in (("old", args.old), ("new", args.new)):
+        try:
+            policy = load_policy(path)
+        except FileNotFoundError:
+            print(f"error: {label} policy not found: {path}", file=sys.stderr)
+            return 2
+        except json.JSONDecodeError as exc:
+            print(f"error: {label} policy is not JSON: {exc.msg} (line {exc.lineno})", file=sys.stderr)
+            return 2
+        except ValueError as exc:
+            print(f"error: {label} policy: {exc}", file=sys.stderr)
+            return 2
+        problem = policy_problem(policy)
+        if problem:
+            print(f"error: {label} policy is unusable: {problem}", file=sys.stderr)
+            return 2
+        loaded.append(policy)
+    old, new = loaded
+    changes = diff_policies(old, new)
+    result = {
+        "old": {"id": old.get("id"), "path": args.old, "clauses": len(policy_clauses(old))},
+        "new": {"id": new.get("id"), "path": args.new, "clauses": len(policy_clauses(new))},
+        "changes": changes,
+    }
+    code = 0
+    if args.evidence:
+        files, events, errors = load_evidence(args.evidence)
+        if not events:
+            print(f"error: no events in the evidence at {args.evidence}", file=sys.stderr)
+            return 2
+        old_violations = verify(old, events)
+        new_violations = verify(new, events)
+        opened = gap_attribution(old, new, old_violations, new_violations)
+        result["evidence"] = {
+            "path": args.evidence,
+            "files": len(files),
+            "events": len(events),
+            "parse_errors": len(errors),
+            "old_violations": len(old_violations),
+            "new_violations": len(new_violations),
+            "opened": opened,
+        }
+        code = 1 if opened else 0
+    if args.json:
+        print(json.dumps(result, indent=2))
+        return code
+    print(f"old  {result['old']['id']}  {result['old']['clauses']} clauses")
+    print(f"new  {result['new']['id']}  {result['new']['clauses']} clauses")
+    if not changes:
+        print("\nno clause changed")
+    else:
+        print("\nclause                              change   detail")
+        for change in changes:
+            print(f"{change['clause']:35} {change['change']:8} {clause_detail(change)}")
+    if args.evidence:
+        evidence = result["evidence"]
+        print(f"\nevidence {evidence['events']} events in {evidence['files']} file(s)")
+        print(f"old policy  {evidence['old_violations']} violations")
+        print(f"new policy  {evidence['new_violations']} violations")
+        if not evidence["opened"]:
+            print("\nthe new policy reports nothing the old one did not")
+        groups = {}
+        for item in evidence["opened"]:
+            if item["clauses"]:
+                key = "; ".join(f"{c['clause']} ({clause_detail(c)})" for c in item["clauses"])
+            else:
+                key = ""
+            groups.setdefault(key, []).append(item["violation"])
+        for key in sorted(groups):
+            if key:
+                print(f"\nopened by {key}")
+            else:
+                print("\nopened by no clause in this diff (the check fired for another reason)")
+            for violation in groups[key]:
+                print(f"  {violation['check']}  {violation['tool'] or '-'}  event {violation['event']}  {violation['detail']}")
+    return code
 
 
 def cmd_diff(args):
@@ -993,11 +1306,19 @@ def main(argv=None) -> int:
     v.add_argument("--allow-parse-errors", action="store_true", help="exit 0 when some evidence lines did not parse")
     v.set_defaults(func=cmd_verify)
 
-    i = sub.add_parser("ingest", help="turn an OpenTelemetry export into pramana evidence")
-    i.add_argument("input")
-    i.add_argument("--format", default="otel", choices=["otel", "openai"])
+    i = sub.add_parser("ingest", help="turn an agent session export into pramana evidence")
+    i.add_argument("input", help="a session file, or a directory of them")
+    i.add_argument("--format", default="auto", choices=["auto", "otel", "openai"])
     i.add_argument("--out", default=None, help="write the evidence JSONL here (default: stdout)")
+    i.add_argument("--strict", action="store_true", help="exit 2 when any session file could not be read as evidence")
     i.set_defaults(func=cmd_ingest)
+
+    pd = sub.add_parser("policy-diff", help="what changed between two policies, and which clause opened a gap")
+    pd.add_argument("old")
+    pd.add_argument("new")
+    pd.add_argument("--evidence", default=None, help="check the same evidence against both policies")
+    pd.add_argument("--json", action="store_true")
+    pd.set_defaults(func=cmd_policy_diff)
 
     l = sub.add_parser("lint", help="check a policy for clauses the verifier cannot use")
     l.add_argument("policy")

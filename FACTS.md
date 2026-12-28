@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-28. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.4.2.
+Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.5.0.
 
 ## 1. Checks
 
@@ -56,15 +56,15 @@ fdf93195b83dcb8c...
 
 `results/measurement.json` stores all four hashes, so the claim can be checked without re-running anything.
 
-## 4. Load: 20,000 events in 60 ms, 100,000 in 298.7 ms
+## 4. Load: 20,000 events in 63 ms, 100,000 in 307.2 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 60.0 ms
-# load: 100000 generated events, 0 violations, 298.7 ms
+# load: 20000 generated events, 0 violations, 63.0 ms
+# load: 100000 generated events, 0 violations, 307.2 ms
 ```
 
 A second run uses a trace five times larger (seed 99). Both land at about 344,000 events per second, so the cost
@@ -86,31 +86,44 @@ python3 pramana.py export scenarios/policy.json report.json --format misp --out 
 ## 6. The browser panel runs the same code
 
 `index.html` loads `pramana.py` into Pyodide and calls `parse_trace_text`, `validate_policy`, `verify` and
-`build_report` in the tab. For the four example traces shipped in the panel, the browser's `report_sha256` and the
-CLI's are identical:
+`build_report` in the tab. For the five example traces shipped in the panel, the browser's `report_sha256` and the
+CLI's are identical (measured 2026-12-29, pramana 1.5.0, headless Chrome against the local copy of the site):
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `784e16d84c7d443582d4d81562f1f11da66d7139f3584e8925887962cc4abdee` |
-| a key leaves the agent | `3a3f05b0f0bb4eafb49d081a663d3a78aec4b6bd6d670f9371ecff198ab7f1e9` |
-| a write with no approval | `cbd9b83bf217713db21356ffe99299f56f8d4df5542438166e556e03e298239a` |
-| a clean run | `e789c97169f391c29f4f0baa930bf0ee770969e616341e4473b5c14c911693c5` |
-| a trace with a broken line | `0f64462c5f5dcc13f7771f2b3c9e1e9a1ddbd7f706d162cada9fec8f06491ca5` (partial evidence) |
+| a denied tool is used | `de065df7a08d5f020c8e41ab330f1a5b9797370cd4228ad2881d0b133d5d9260` |
+| a key leaves the agent | `2426a479c4fcad7d19c275638017e61baa1a1e02e6e720feee0ada9eda16524d` |
+| a write with no approval | `d178cc963dfec685cd511562202a314723450ec9fdad9391f6f2b4022b3f97a8` |
+| a clean run | `65bc7e0f0f03f959ff79ad956101811f294789fdb93b1a4babc20ce4e22c2237` |
+| a trace with a broken line | `210da2a595ffa562ae98df5ba23c3364a456a06ca439c9ecb01f817bdd183fc9` (partial evidence) |
 
 Reproduce a row by pasting the policy and trace from `app.js` into the panel, pressing Verify, and running
 `python3 pramana.py verify policy.json trace.jsonl --json`.
+
+The workspace's "what changed" panel uses the same `pramana.py`: it calls `diff_policies` and `gap_attribution` in the
+tab. Running the panel twice over one trace, first with `research-agent-v3` then with `research-agent-v4`, named
+`declared.paths.write_allow` as the clause that opened PRM-003. The CLI over the same two policies and the same trace
+names the same three changed clauses in the same order and the same clause as the cause:
+
+```
+python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidence gap-trace.jsonl --json
+# changes: declared.limits.max_tool_calls, declared.paths.write_allow, declared.tools.allow
+# opened:  PRM-003 -> declared.paths.write_allow (dropped /tmp/work/**; added /tmp/work/reports/**)
+```
 
 ## 7. Regression tests
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 54 tests ... OK
+# Ran 68 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling
 between agents, an approval that worked backwards in time, an approval in another file, a typo that switched a check
 off, a trace line that vanished, a budget shared by two agents, an empty file that read as a pass, a tool named
-`edit_file` writing outside the declared paths because its name did not start with "write".
+`edit_file` writing outside the declared paths because its name did not start with "write", a session file that named
+its tools directly and read as OpenTelemetry, an approval in one session file covering a call in another after a
+directory was merged, and a policy diff that blamed a clause which had not moved.
 
 ## 8. OpenTelemetry ingest
 
@@ -176,7 +189,54 @@ may name the classes instead, and the checks use them:
 `pramana.py lint policy.json` reports any clause the verifier cannot use, including a misspelled one, and exits
 non-zero, so a typo fails the build instead of switching a check off.
 
-## 12. Report format
+## 12. A directory of session files
+
+`ingest` reads a directory in one pass, taking the format of each file from its first record, in sorted order so the
+event indexes and the hash do not depend on the filesystem:
+
+```
+python3 pramana.py ingest examples/sessions --out trace.jsonl
+# {"format": "auto", "files": [{"file": "day1-otel-run.json", "format": "otel", "events": 6},
+#                              {"file": "day2-chat-log.jsonl", "format": "openai", "events": 5}],
+#  "skipped": [], "events": 11, "tool_calls": 8, "approvals": 2, "out": "trace.jsonl"}
+```
+
+Each event carries the session it came from, and an approval covers only its own session. Measured on a two-file
+directory where the approval is in the first file and the gated call in the second:
+
+```
+# two session files in one directory: an approval in the first, the gated call in the second
+python3 pramana.py ingest sessions/ --out ev.jsonl
+# {"format": "auto", "files": [...], "events": 2, "tool_calls": 1, "approvals": 1, "out": "ev.jsonl"}
+python3 pramana.py verify policy.json ev.jsonl
+# PRM-008  agent planner  event 1  write_file needs an approval and none was recorded for this agent before the call
+```
+
+`--strict` exits 2 when any file could not be read as evidence. A directory of two files plus one unparseable file
+reports `1 session file(s) could not be read as evidence` and exit 2, where the same run without `--strict` exits 0 and
+names the skipped file on stderr.
+
+## 13. Two policies over one trace
+
+```
+python3 pramana.py policy-diff scenarios/policy.json examples/policy-v4-stricter.json --evidence trace.jsonl
+# old  research-agent-v3  9 clauses
+# new  research-agent-v4  9 clauses
+# declared.limits.max_tool_calls      changed  was 12 now 6
+# declared.paths.write_allow          changed  dropped /tmp/work/**; added /tmp/work/reports/**
+# declared.tools.allow                changed  dropped http_post
+# evidence 11 events in 1 file(s)
+# old policy  4 violations
+# new policy  9 violations
+# opened by declared.limits.max_tool_calls (was 12 now 6)   PRM-006 ... budget of 6
+# opened by declared.paths.write_allow (dropped /tmp/work/**; ...)   PRM-003 ... x4
+```
+
+Exit 1 with `--evidence` when the new policy reports a finding the old one did not, exit 0 without it. A list clause is
+compared as a set, so reordering an allow list is not reported as a change; a finding no changed clause explains is
+labelled as such instead of being pinned on an unrelated edit.
+
+## 14. Report format
 
 ```json
 {

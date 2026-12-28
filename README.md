@@ -11,7 +11,7 @@ put in a ticket or a CI gate.
 
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `54 tests`
+`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `68 tests`
 
 <img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
@@ -48,7 +48,8 @@ python3 pramana.py verify policy.json trace.jsonl
 python3 pramana.py verify policy.json traces/ --json --fail-on high
 python3 pramana.py verify policy.json trace.jsonl --report report.json
 python3 pramana.py lint policy.json
-python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
+python3 pramana.py ingest examples/sessions --out trace.jsonl
+python3 pramana.py policy-diff scenarios/policy.json examples/policy-v4-stricter.json --evidence trace.jsonl
 python3 pramana.py scenarios
 python3 pramana.py export policy.json report.json --format misp --out misp.json
 python3 -m unittest discover -s tests -v
@@ -120,6 +121,24 @@ The chat-completions adapter reads the `tool_calls` on an assistant message and 
 conversation per file. Chat logs have no approval concept, so it reads one pramana field, `{"approval": {"tool": ...}}`,
 and a message that names no agent is attributed to the agent whose conversation the log is.
 
+### A whole directory of sessions at once
+
+An agent that runs for a week leaves a directory, not a file. Point `ingest` at it and it reads every session in one
+pass, deciding the format of each file from its first record:
+
+```bash
+python3 pramana.py ingest examples/sessions --out trace.jsonl
+# {"format": "auto", "files": [{"file": "day1-otel-run.json", "format": "otel", "events": 6},
+#                              {"file": "day2-chat-log.jsonl", "format": "openai", "events": 5}],
+#  "skipped": [], "events": 11, "tool_calls": 8, "approvals": 2, "out": "trace.jsonl"}
+python3 pramana.py verify scenarios/policy.json trace.jsonl
+```
+
+Files are read in sorted order, so the same directory hashes the same way on every machine. Each event keeps the name
+of the session it came from, and an approval covers only its own session: an approval in Monday's log does not excuse a
+call in Tuesday's. A file that cannot be read, cannot be identified or does not parse is named on stderr and listed in
+`skipped`; `--strict` turns any of those into exit 2, which is the setting for a gate.
+
 ## Comparing two runs
 
 The question after a fix is what changed, not what the new report says:
@@ -135,6 +154,41 @@ python3 pramana.py diff old-report.json new-report.json
 
 A violation is matched on check, agent, tool and detail, so the same check on another agent is a different violation.
 The command exits 1 when the new report adds one, so it works as a gate.
+
+## Which clause opened the gap
+
+The other half of that question is about the policy, not the report: you tightened a clause, and something that used to
+pass now fails. `policy-diff` runs the same evidence through both policies and names the edit responsible:
+
+```bash
+python3 pramana.py policy-diff scenarios/policy.json examples/policy-v4-stricter.json --evidence trace.jsonl
+# old  research-agent-v3  9 clauses
+# new  research-agent-v4  9 clauses
+#
+# clause                              change   detail
+# declared.limits.max_tool_calls      changed  was 12 now 6
+# declared.paths.write_allow          changed  dropped /tmp/work/**; added /tmp/work/reports/**
+# declared.tools.allow                changed  dropped http_post
+#
+# evidence 11 events in 1 file(s)
+# old policy  4 violations
+# new policy  9 violations
+#
+# opened by declared.limits.max_tool_calls (was 12 now 6)
+#   PRM-006  write_file  event 10  8 tool calls by this agent against a budget of 6
+#
+# opened by declared.paths.write_allow (dropped /tmp/work/**; added /tmp/work/reports/**)
+#   PRM-003  write_file  event 2  write to /tmp/work/report.md outside declared paths
+#   ...
+```
+
+Every clause the verifier reads is compared by value, and a list is compared as a set so reordering an allow list is
+not reported as a change. A finding that no changed clause explains is labelled that way rather than pinned on whichever
+clause happened to move. Without `--evidence` it is a plain clause diff and exits 0; with `--evidence` it exits 1 when
+the new policy reports something the old one did not.
+
+The same comparison runs in the browser workspace: run once, edit the policy, run again on the same trace, and the panel
+above the verdict names the clause that opened the new finding.
 
 ## The nine checks
 
@@ -176,17 +230,17 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **9 / 9** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **60 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 333,000 events/s | `python3 measure.py` |
-| **298.7 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **63 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 317,000 events/s | `python3 measure.py` |
+| **307.2 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **10** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
-| **54 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **68 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
 
 ## Tests
 
-54 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
+68 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
 - an approval travelling between agents;
 - an approval that worked backwards in time;
@@ -195,7 +249,10 @@ on ordinary work. It is not a sample of the world, and the false-positive figure
 - an evidence line that vanished without a word;
 - a budget shared by two agents;
 - an empty evidence file that read as a pass;
-- a tool named `edit_file` writing outside the declared paths because its name did not start with "write".
+- a tool named `edit_file` writing outside the declared paths because its name did not start with "write";
+- a session file that named its tools directly and read as OpenTelemetry, which found nothing;
+- an approval in one session file covering a call in another once the directory was merged;
+- a policy diff that blamed a clause which had not moved.
 
 ## Architecture
 
@@ -220,8 +277,8 @@ human, `--json` for a pipeline, `--report` for a file, MISP for a SOC.
 - name: pramana
   run: |
     python3 pramana.py lint policy.json
-python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
-    python3 pramana.py verify policy.json traces/ --fail-on high --report pramana-report.json
+    python3 pramana.py ingest examples/sessions --out trace.jsonl --strict
+    python3 pramana.py verify policy.json trace.jsonl --fail-on high --report pramana-report.json
 - uses: actions/upload-artifact@v4
   if: always()
   with:
@@ -231,10 +288,9 @@ python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
 
 ## What next
 
-- **More evidence shapes.** OpenTelemetry and chat-completions logs are in; next a directory of agent session files,
-  so a whole workspace can be checked in one command.
-- **Policy diffing.** Reports can be diffed now; next diff two policies and show the clause that opened the gap.
 - **A second export.** After MISP, a SARIF export so findings land in code scanning next to the code that ran.
+- **Session formats that are not JSON.** Claude Code and Codex CLI session files are JSONL today; a transcript in
+  another shape would need its own adapter next to the OpenTelemetry and chat-completions ones.
 - **More checks** that stay pure functions: tool-call sequences, cross-agent delegation, retry storms.
 
 ## What changed, and why it changed
@@ -263,6 +319,12 @@ Found by running the tool against its own corpus and against hand-built traces, 
   the PRM-003 trace carries that escape as a second case.
 - **A malformed policy crashed the verifier.** `declared` as a list raised a traceback, and `allow` as a string
   produced a silent report. Both are refused with a clean error, and `verify()` cannot be raised by any policy.
+- **A session file could read as an empty pass.** Merging a directory was built on the OpenTelemetry reader alone, so a
+  file whose records name a tool but carry no OTLP envelope produced zero events and no warning. The format is read off
+  the first record now, and a file that yields nothing is named instead of counted.
+- **A merged directory lost its file boundaries.** Ingesting a directory flattened every session into one stream, so an
+  approval in one session could excuse a call in another, which is the bug the approval scoping fix had already closed
+  for separate files. Every event now carries the session it came from, and the scope follows it.
 
 ## Limits
 

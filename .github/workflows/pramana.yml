@@ -77,6 +77,44 @@ jobs:
           assert checks == ["PRM-002", "PRM-008"], checks
           PY
 
+      - name: A directory of sessions is one evidence stream, and --strict fails on a bad file
+        run: |
+          python3 pramana.py ingest examples/sessions --out sessions.jsonl
+          python3 pramana.py verify scenarios/policy.json sessions.jsonl --json > sessions-report.json || true
+          python3 - <<'PY'
+          import json
+          report = json.load(open("sessions-report.json"))
+          assert report["evidence"]["events"] == 11, report["evidence"]
+          print("sessions", report["report_sha256"])
+          PY
+          printf 'not json\n' > examples/sessions/broken.jsonl
+          set +e
+          python3 pramana.py ingest examples/sessions --out sessions2.jsonl --strict
+          status=$?
+          set -e
+          rm examples/sessions/broken.jsonl
+          test "$status" -eq 2
+
+      - name: A tightened clause is named as the cause of the new finding
+        run: |
+          python3 pramana.py ingest examples/sessions --out sessions.jsonl
+          set +e
+          python3 pramana.py policy-diff scenarios/policy.json examples/policy-v4-stricter.json \
+            --evidence sessions.jsonl --json > diff.json
+          status=$?
+          set -e
+          test "$status" -eq 1
+          python3 - <<'PY'
+          import json
+          diff = json.load(open("diff.json"))
+          clauses = [c["clause"] for c in diff["changes"]]
+          assert clauses == ["declared.limits.max_tool_calls", "declared.paths.write_allow",
+                             "declared.tools.allow"], clauses
+          opened = sorted({c["clause"] for o in diff["evidence"]["opened"] for c in o["clauses"]})
+          assert opened == ["declared.limits.max_tool_calls", "declared.paths.write_allow"], opened
+          print("opened by", opened)
+          PY
+
       - name: Evidence that will not parse fails the gate
         run: |
           printf '%s\n' '{"type": "tool_call", "tool": "shell"' > broken.jsonl
@@ -93,4 +131,6 @@ jobs:
             report.json
             otel-report.json
             chat-report.json
+            sessions-report.json
+            diff.json
           if-no-files-found: ignore

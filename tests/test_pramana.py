@@ -9,9 +9,13 @@ trace line that vanished, a budget shared by two agents, an empty file that
 read as a pass.
 """
 
+import contextlib
+import io
 import json
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -418,6 +422,190 @@ class ReportDiff(unittest.TestCase):
         clean = self.report([], verdict="within-policy")
         result = pramana.diff_reports(clean, clean)
         self.assertEqual((result["added"], result["cleared"]), ([], []))
+
+
+class SessionDirectories(unittest.TestCase):
+    """ingest over a directory of agent session files, not one file at a time."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def write(self, name, text, folder=""):
+        target = os.path.join(self.root, folder, name)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return target
+
+    def example(self, name):
+        with open(os.path.join(HERE, "examples", name), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_a_directory_of_mixed_exports_becomes_one_stream(self):
+        self.write("run-a.json", self.example("otel-agent-run.json"), "day1")
+        self.write("run-b.jsonl", self.example("openai-agent-log.jsonl"), "day2")
+        events, per_file, skipped = pramana.ingest_path(self.root)
+        self.assertEqual([(f["file"], f["format"]) for f in per_file],
+                         [("day1/run-a.json", "otel"), ("day2/run-b.jsonl", "openai")])
+        self.assertEqual(skipped, [])
+        self.assertEqual(len(events), len(pramana.ingest_otel(self.example("otel-agent-run.json")))
+                         + len(pramana.ingest_openai(self.example("openai-agent-log.jsonl"))))
+        # every event carries the session it came from, so the merge stays traceable
+        self.assertEqual({e["source"] for e in events}, {"day1/run-a.json", "day2/run-b.jsonl"})
+
+    def test_the_order_is_the_same_however_the_files_were_written(self):
+        other = tempfile.mkdtemp()
+        try:
+            for name in ("c.jsonl", "a.jsonl", "b.jsonl"):
+                line = json.dumps({"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": name}})
+                self.write(name, line + "\n")
+            for name in ("b.jsonl", "c.jsonl", "a.jsonl"):
+                line = json.dumps({"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": name}})
+                with open(os.path.join(other, name), "w", encoding="utf-8") as fh:
+                    fh.write(line + "\n")
+            first = [e["args"] for e in pramana.ingest_path(self.root)[0]]
+            second = [e["args"] for e in pramana.ingest_path(other)[0]]
+            self.assertEqual(first, ["path=a.jsonl", "path=b.jsonl", "path=c.jsonl"])
+            self.assertEqual(first, second)
+        finally:
+            shutil.rmtree(other, ignore_errors=True)
+
+    def test_a_file_that_does_not_parse_is_reported_not_dropped(self):
+        self.write("good.jsonl", json.dumps({"type": "tool_call", "tool": "shell"}) + "\n")
+        self.write("broken.jsonl", "this is not json at all\n")
+        events, per_file, skipped = pramana.ingest_path(self.root)
+        self.assertEqual([e["tool"] for e in events], ["shell"])
+        self.assertEqual([s["file"] for s in skipped], ["broken.jsonl"])
+        self.assertIn("not JSON", skipped[0]["reason"])
+
+    def test_an_agent_log_that_names_its_tools_is_not_read_as_otel(self):
+        # a session file with no OTLP envelope and no chat envelope: reading it
+        # as OTLP finds nothing and would report a clean verdict over zero events
+        self.write("plain.jsonl", json.dumps({"agent": "A", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+        events, per_file, skipped = pramana.ingest_path(self.root)
+        self.assertEqual(per_file[0]["format"], "evidence")
+        self.assertEqual([e["tool"] for e in events], ["shell"])
+        self.assertEqual(skipped, [])
+
+    def test_an_approval_in_one_session_does_not_cover_a_call_in_another(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["write_file"]}, "require_approval": ["write_file"]}}
+        self.write("day1.jsonl", json.dumps({"type": "approval", "agent": "A", "tool": "write_file"}) + "\n")
+        self.write("day2.jsonl", json.dumps({"type": "tool_call", "agent": "A", "tool": "write_file",
+                                             "args": {"path": "/tmp/work/a.md"}}) + "\n")
+        events, _files, _skipped = pramana.ingest_path(self.root)
+        events, errors = events_from(*events)
+        self.assertEqual(errors, [])
+        self.assertEqual(checks(pramana.verify(policy, events)), ["PRM-008"])
+
+    def test_strict_fails_when_a_session_file_could_not_be_read(self):
+        self.write("good.jsonl", json.dumps({"type": "tool_call", "tool": "shell"}) + "\n")
+        self.write("broken.jsonl", "not json\n")
+        out = os.path.join(self.root, "evidence.jsonl")
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(pramana.main(["ingest", self.root, "--out", out]), 0)
+            self.assertEqual(pramana.main(["ingest", self.root, "--out", out, "--strict"]), 2)
+        self.assertTrue(os.path.exists(out))
+
+    def test_nothing_usable_is_an_error_not_a_clean_verdict(self):
+        self.write("notes.txt", "hello\n")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(pramana.main(["ingest", self.root]), 2)
+
+
+class PolicyDiff(unittest.TestCase):
+    """Which clause of a new policy opened a gap in the same evidence."""
+
+    def policy(self, **declared):
+        base = {"id": "p", "declared": {"tools": {"allow": ["read_file", "write_file", "email"]},
+                                        "paths": {"write_allow": ["/tmp/work/**"]},
+                                        "limits": {"max_tool_calls": 10}}}
+        for section, block in declared.items():
+            base["declared"][section] = block
+        return base
+
+    def evidence(self):
+        events, errors = events_from(
+            {"type": "tool_call", "agent": "A", "tool": "write_file", "args": {"path": "/tmp/work/report.md"}},
+            {"type": "tool_call", "agent": "A", "tool": "email", "args": {"to": "x@example.org"}},
+        )
+        self.assertEqual(errors, [])
+        return events
+
+    def test_a_narrowed_path_clause_is_named_as_the_cause(self):
+        old = self.policy()
+        new = self.policy(paths={"write_allow": ["/tmp/work/reports/**"]})
+        events = self.evidence()
+        opened = pramana.gap_attribution(old, new, pramana.verify(old, events), pramana.verify(new, events))
+        self.assertEqual([item["violation"]["check"] for item in opened], ["PRM-003"])
+        self.assertEqual([c["clause"] for c in opened[0]["clauses"]], ["declared.paths.write_allow"])
+        self.assertEqual(opened[0]["clauses"][0]["values_removed"], ["/tmp/work/**"])
+
+    def test_an_unrelated_clause_change_is_not_blamed(self):
+        # a violation whose check no changed clause can explain is reported as
+        # unexplained rather than pinned on whichever clause happened to move
+        old = self.policy()
+        new = self.policy(limits={"max_tool_calls": 10, "max_outbound": 1})
+        violation = {"check": "PRM-005", "agent": "A", "event": 3, "tool": "web_fetch",
+                     "detail": "evil.example is not in the declared domains"}
+        opened = pramana.gap_attribution(old, new, [], [violation])
+        self.assertEqual(len(opened), 1)
+        self.assertEqual(opened[0]["clauses"], [])
+
+    def test_a_removed_clause_is_reported_as_removed(self):
+        old = self.policy(**{"require_approval": ["write_file"]})
+        new = self.policy()
+        changes = {c["clause"]: c for c in pramana.diff_policies(old, new)}
+        self.assertEqual(changes["declared.require_approval"]["change"], "removed")
+
+    def test_list_order_is_not_a_change(self):
+        old = self.policy()
+        new = self.policy(tools={"allow": ["email", "write_file", "read_file"]})
+        self.assertEqual(pramana.diff_policies(old, new), [])
+
+    def test_an_unchanged_policy_opens_nothing(self):
+        events = self.evidence()
+        old = self.policy()
+        self.assertEqual(pramana.gap_attribution(old, old, pramana.verify(old, events),
+                                                 pramana.verify(old, events)), [])
+
+    def test_the_command_exits_1_only_when_the_new_policy_reports_something_new(self):
+        root = tempfile.mkdtemp()
+        try:
+            old_path = os.path.join(root, "old.json")
+            new_path = os.path.join(root, "new.json")
+            evidence_path = os.path.join(root, "trace.jsonl")
+            with open(old_path, "w", encoding="utf-8") as fh:
+                json.dump(self.policy(), fh)
+            with open(new_path, "w", encoding="utf-8") as fh:
+                json.dump(self.policy(paths={"write_allow": ["/tmp/work/reports/**"]}), fh)
+            with open(evidence_path, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "agent": "A", "tool": "write_file",
+                                     "args": {"path": "/tmp/work/report.md"}}) + "\n")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(pramana.main(["policy-diff", old_path, new_path,
+                                               "--evidence", evidence_path]), 1)
+                self.assertEqual(pramana.main(["policy-diff", old_path, old_path,
+                                               "--evidence", evidence_path]), 0)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_an_unusable_policy_is_refused(self):
+        root = tempfile.mkdtemp()
+        try:
+            bad = os.path.join(root, "bad.json")
+            good = os.path.join(root, "good.json")
+            with open(bad, "w", encoding="utf-8") as fh:
+                json.dump({"declared": {"tools": {"allow": "write_file"}}}, fh)
+            with open(good, "w", encoding="utf-8") as fh:
+                json.dump(self.policy(), fh)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(pramana.main(["policy-diff", bad, good]), 2)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
 
 
 class Interop(unittest.TestCase):

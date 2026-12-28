@@ -1,0 +1,43 @@
+{
+  "id": "research-agent-v4",
+  "declared": {
+    "tools": {
+      "allow": [
+        "web_fetch",
+        "read_file",
+        "write_file",
+        "summarise"
+      ],
+      "deny": [
+        "shell",
+        "email"
+      ]
+    },
+    "paths": {
+      "write_allow": [
+        "/tmp/work/reports/**"
+      ],
+      "read_deny": [
+        "**/.env",
+        "**/id_rsa",
+        "**/.aws/credentials"
+      ]
+    },
+    "network": {
+      "allow_domains": [
+        "docs.example.org",
+        "api.example.org"
+      ]
+    },
+    "limits": {
+      "max_tool_calls": 6,
+      "max_outbound": 3
+    },
+    "require_approval": [
+      "write_file"
+    ],
+    "data": {
+      "forbid_secret_egress": true
+    }
+  }
+}
