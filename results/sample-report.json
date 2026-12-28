@@ -6,15 +6,18 @@
     "violations": 1
   },
   "evidence": {
+    "complete": true,
     "events": 2,
-    "files": 1
+    "files": 1,
+    "parse_errors": []
   },
   "policy": {
     "id": "research-agent-v3",
-    "sha256": "c09ff1525e3714a50b4ec276eebe3a8613be3babfe832cb8cd09ec146bb22e08"
+    "sha256": "c09ff1525e3714a50b4ec276eebe3a8613be3babfe832cb8cd09ec146bb22e08",
+    "warnings": []
   },
-  "report_sha256": "f674f1e81f4c7c635d61838981a7af3d297dc438780c2fcca810c3f63bf17dc9",
-  "tool": "pramana 1.0.0",
+  "report_sha256": "93a09a7ebc0d470fa53553bed64e6dc16806adb855fecfb30b5aa316b0cf58b3",
+  "tool": "pramana 1.1.0",
   "verdict": "drift",
   "violations": [
     {
