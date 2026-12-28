@@ -11,7 +11,7 @@ put in a ticket or a CI gate.
 
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `75 tests`
+`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `82 tests`
 
 <img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
@@ -252,18 +252,18 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **9 / 9** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **63 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 317,000 events/s | `python3 measure.py` |
-| **307.2 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **59.6 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 335,000 events/s | `python3 measure.py` |
+| **296.0 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **10** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
 | **10** SARIF results, 9 rules | one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema | `python3 measure.py`, then see FACTS §5b |
-| **75 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **82 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
 
 ## Tests
 
-75 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
+82 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
 - an approval travelling between agents;
 - an approval that worked backwards in time;
@@ -276,7 +276,8 @@ on ordinary work. It is not a sample of the world, and the false-positive figure
 - a session file that named its tools directly and read as OpenTelemetry, which found nothing;
 - an approval in one session file covering a call in another once the directory was merged;
 - a policy diff that blamed a clause which had not moved;
-- a SARIF location one line off because a blank line and a broken line sat above the finding.
+- a SARIF location one line off because a blank line and a broken line sat above the finding;
+- an export that wrote a tidy, empty SARIF log with exit 0 because the file handed to it was not a report.
 
 ## Architecture
 
@@ -342,6 +343,10 @@ Found by running the tool against its own corpus and against hand-built traces, 
 - **A path escaped the declared directory.** `/tmp/work/../etc/cron.d/x` matched the pattern `/tmp/work/**`, so a write
   that climbed out of the allowed directory was never reported. Every path is resolved before it is matched now, and
   the PRM-003 trace carries that escape as a second case.
+- **export read the report without looking at it.** A file that was not a pramana report produced an empty SARIF log
+  and exit 0, and a violation missing a field raised a traceback; a missing policy or report was a traceback too. The
+  report is checked for shape before anything is written, and every failure exits 2 with a sentence. The same run before
+  the fix: `{"format": "sarif", "results": 0, "rules": 9}` and exit 0 over `{"hello": 1}`.
 - **A malformed policy crashed the verifier.** `declared` as a list raised a traceback, and `allow` as a string
   produced a silent report. Both are refused with a clean error, and `verify()` cannot be raised by any policy.
 - **A session file could read as an empty pass.** Merging a directory was built on the OpenTelemetry reader alone, so a

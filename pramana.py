@@ -27,7 +27,7 @@ import re
 import sys
 import time
 
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -294,6 +294,29 @@ def validate_policy(policy: dict) -> list:
         if value is not None and not isinstance(value, list):
             warnings.append(f"declared.tools.{key} must be a list of tool names")
     return warnings
+
+
+def report_problem(report) -> str:
+    """A structural problem that makes a report unusable for export, or "".
+
+    A file that is not a pramana report would otherwise export a tidy, empty
+    SARIF log with exit 0: a wrong input that reads as a clean result, which is
+    the one failure this tool exists to prevent.
+    """
+    if not isinstance(report, dict):
+        return "a report must be a JSON object"
+    violations = report.get("violations")
+    if not isinstance(violations, list):
+        return "the file has no violations list, so it is not a pramana report"
+    for index, violation in enumerate(violations):
+        if not isinstance(violation, dict):
+            return f"violations[{index}] is not an object"
+        for key in ("check", "agent", "event"):
+            if key not in violation:
+                return f"violations[{index}] has no {key}, so it is not a pramana violation"
+        if violation["check"] not in CHECKS:
+            return f"violations[{index}] names {violation['check']}, which this version does not know"
+    return ""
 
 
 def normalise_path(value: str) -> str:
@@ -875,14 +898,16 @@ def run_scenarios(root: str) -> dict:
 def to_misp(policy: dict, report: dict) -> dict:
     attributes = []
     for v in report["violations"][:200]:
+        known = CHECKS.get(v.get("check"), {})
         attributes.append(
             {
                 "type": "text",
                 "category": "External analysis",
                 "to_ids": False,
                 "distribution": "0",
-                "comment": f"{v['check']} {v['title']}",
-                "value": f"{policy.get('id')} | {v['check']} | {v['severity']} | event {v['event']} | {v['tool']}",
+                "comment": f"{v.get('check')} {v.get('title') or known.get('title', '')}",
+                "value": f"{policy.get('id')} | {v.get('check')} | {v.get('severity') or known.get('severity', '')} "
+                         f"| event {v.get('event')} | {v.get('tool') or '-'}",
             }
         )
     return {
@@ -1334,28 +1359,30 @@ def to_sarif(policy: dict, report: dict, evidence: str = "") -> dict:
     line_of = evidence_lines(evidence) if evidence else {}
     results = []
     for violation in report.get("violations", [])[:200]:
+        known = CHECKS.get(violation.get("check"), {})
         fingerprint = hashlib.sha256(
             "|".join(str(violation.get(k) or "") for k in ("check", "agent", "tool", "detail")).encode()
         ).hexdigest()
         result = {
-            "ruleId": violation["check"],
-            "level": SARIF_LEVEL.get(violation.get("severity"), "warning"),
+            "ruleId": violation.get("check"),
+            "level": SARIF_LEVEL.get(violation.get("severity") or known.get("severity"), "warning"),
             "message": {
-                "text": f"{violation['title']}: {violation['detail']} "
-                        f"(agent {violation['agent']}, event {violation['event']}, tool {violation['tool'] or '-'})"
+                "text": f"{violation.get('title') or known.get('title', '')}: {violation.get('detail') or ''} "
+                        f"(agent {violation.get('agent')}, event {violation.get('event')}, "
+                        f"tool {violation.get('tool') or '-'})"
             },
             "partialFingerprints": {"pramanaViolation/v1": fingerprint},
             "properties": {
-                "agent": violation["agent"],
-                "tool": violation["tool"],
-                "event": violation["event"],
-                "severity": violation["severity"],
+                "agent": violation.get("agent"),
+                "tool": violation.get("tool"),
+                "event": violation.get("event"),
+                "severity": violation.get("severity") or known.get("severity"),
                 "policy": policy.get("id"),
                 "evidence": violation.get("evidence"),
                 "report_sha256": report.get("report_sha256"),
             },
         }
-        line = line_of.get(violation["event"])
+        line = line_of.get(violation.get("event"))
         if line:
             result["locations"] = [
                 {"physicalLocation": {"artifactLocation": {"uri": os.path.basename(evidence)},
@@ -1395,20 +1422,49 @@ def to_sarif(policy: dict, report: dict, evidence: str = "") -> dict:
 
 
 def cmd_export(args):
-    policy = load_policy(args.policy)
-    with open(args.report, "r", encoding="utf-8") as fh:
-        report = json.load(fh)
+    try:
+        policy = load_policy(args.policy)
+    except FileNotFoundError:
+        print(f"error: policy not found: {args.policy}", file=sys.stderr)
+        return 2
+    except json.JSONDecodeError as exc:
+        print(f"error: policy is not JSON: {exc.msg} (line {exc.lineno})", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"error: policy: {exc}", file=sys.stderr)
+        return 2
+    try:
+        with open(args.report, "r", encoding="utf-8") as fh:
+            report = json.load(fh)
+    except FileNotFoundError:
+        print(f"error: report not found: {args.report}", file=sys.stderr)
+        return 2
+    except json.JSONDecodeError as exc:
+        print(f"error: {args.report} is not JSON: {exc.msg} (line {exc.lineno})", file=sys.stderr)
+        return 2
+    problem = report_problem(report)
+    if problem:
+        print(f"error: {args.report}: {problem}", file=sys.stderr)
+        return 2
     if args.format == "misp":
         doc = to_misp(policy, report)
-        with open(args.out, "w", encoding="utf-8") as fh:
-            json.dump(doc, fh, indent=2)
-            fh.write("\n")
+        try:
+            with open(args.out, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh, indent=2)
+                fh.write("\n")
+        except OSError as exc:
+            print(f"error: cannot write {args.out}: {exc.strerror or exc}", file=sys.stderr)
+            return 2
         print(json.dumps({"format": "misp", "attributes": len(doc["Event"]["Attribute"]), "out": args.out}))
     else:
         doc = to_sarif(policy, report, args.evidence or "")
-        with open(args.out, "w", encoding="utf-8") as fh:
-            json.dump(doc, fh, indent=2)
-            fh.write("\n")
+        try:
+            with open(args.out, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh, indent=2)
+                fh.write("\n")
+        except OSError as exc:
+            print(f"error: cannot write {args.out}: {exc.strerror or exc}", file=sys.stderr)
+            return 2
         run = doc["runs"][0]
         placed = sum(1 for r in run["results"] if r.get("locations"))
         print(json.dumps({"format": "sarif", "results": len(run["results"]), "rules": len(run["tool"]["driver"]["rules"]),

@@ -696,6 +696,69 @@ class SarifExport(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class ExportInputs(unittest.TestCase):
+    """export must refuse a wrong input instead of writing a tidy empty log."""
+
+    def run_export(self, report, fmt="sarif", policy=POLICY):
+        root = tempfile.mkdtemp()
+        try:
+            policy_path = os.path.join(root, "policy.json")
+            report_path = os.path.join(root, "report.json")
+            out_path = os.path.join(root, "out.json")
+            with open(policy_path, "w", encoding="utf-8") as fh:
+                json.dump(policy, fh)
+            with open(report_path, "w", encoding="utf-8") as fh:
+                json.dump(report, fh)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                code = pramana.main(["export", policy_path, report_path, "--format", fmt, "--out", out_path])
+            return code, err.getvalue(), out_path
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_a_file_that_is_not_a_report_is_refused(self):
+        code, err, out = self.run_export({"hello": 1})
+        self.assertEqual(code, 2)
+        self.assertIn("not a pramana report", err)
+        self.assertFalse(os.path.exists(out))
+
+    def test_violations_that_are_not_a_list_are_refused(self):
+        code, err, _out = self.run_export({"violations": "none"})
+        self.assertEqual(code, 2)
+        self.assertIn("not a pramana report", err)
+
+    def test_a_violation_missing_a_field_is_refused(self):
+        code, err, _out = self.run_export({"violations": [{"check": "PRM-002", "event": 0}]})
+        self.assertEqual(code, 2)
+        self.assertIn("has no agent", err)
+
+    def test_a_check_this_version_does_not_know_is_refused(self):
+        code, err, _out = self.run_export({"violations": [{"check": "PRM-999", "agent": "A", "event": 0}]})
+        self.assertEqual(code, 2)
+        self.assertIn("PRM-999", err)
+
+    def test_a_missing_file_is_a_clean_error_not_a_traceback(self):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = pramana.main(["export", "no-such-policy.json", "no-such-report.json",
+                                 "--format", "sarif", "--out", "/tmp/never.json"])
+        self.assertEqual(code, 2)
+        self.assertIn("policy not found", err.getvalue())
+
+    def test_a_thin_violation_still_exports_when_it_reaches_the_writer(self):
+        # the command refuses a thin report, but the writer itself must not raise:
+        # title and severity come from the check table
+        doc = pramana.to_sarif(POLICY, {"violations": [{"check": "PRM-002", "agent": "A", "event": 0}]})
+        result = doc["runs"][0]["results"][0]
+        self.assertEqual(result["level"], "error")
+        self.assertIn("Tool used that the policy denies", result["message"]["text"])
+        misp = pramana.to_misp(POLICY, {"violations": [{"check": "PRM-002", "agent": "A", "event": 0}]})
+        self.assertIn("PRM-002", misp["Event"]["Attribute"][0]["comment"])
+
+    def test_the_misp_export_refuses_the_same_input(self):
+        code, err, _out = self.run_export({"hello": 1}, fmt="misp")
+        self.assertEqual(code, 2)
+        self.assertIn("not a pramana report", err)
+
+
 class Interop(unittest.TestCase):
     def test_misp_export_round_trip(self):
         events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})
