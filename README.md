@@ -338,6 +338,19 @@ Without the action, the same thing by hand:
     path: pramana-report.json
 ```
 
+## Releasing
+
+Two tags per release, and the CI tests both:
+
+```bash
+git tag -a v1.7.0 -m "pramana 1.7.0: what changed"      # immutable, for pinning exactly
+git tag -f -a v1 -m "pramana v1: the moving major tag"  # re-pointed at each release
+git push origin v1.7.0 && git push -f origin v1
+```
+
+`v1` is what a workflow should use; `v1.7.0` is what a reader uses when they need the exact code. The workflow in this
+repository runs `uses: Samrudh2006/pramana@v1`, so a tag that does not work is a build that does not pass.
+
 This repository's own CI runs the action against itself in both directions: a clean trace must pass with
 `verdict=within-policy`, and a planted violation must fail the step while still reporting `verdict=drift` and writing a
 SARIF log with the finding on the right line.
