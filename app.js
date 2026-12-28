@@ -271,6 +271,10 @@
     traceInput.value = EXAMPLES.denied;
     examples.addEventListener("change", function () {
       traceInput.value = EXAMPLES[examples.value] || EXAMPLES.denied;
+      // the report under the panel belongs to the trace that produced it
+      resultEl.innerHTML = '<div class="clean">Trace changed. Press <strong>Verify</strong> for this one.</div>';
+      copyBtn.hidden = true;
+      lastReport = null;
     });
     document.getElementById("reset-policy").addEventListener("click", function () {
       policyInput.value = EXAMPLE_POLICY;
@@ -284,10 +288,28 @@
     copyBtn.addEventListener("click", function () {
       if (!lastReport) return;
       var text = JSON.stringify(lastReport, null, 2);
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(text).then(function () { status("report copied"); });
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          status("report copied");
+        }).catch(function () { fallbackCopy(text); });
+      } else {
+        fallbackCopy(text);
       }
     });
+
+    function fallbackCopy(text) {
+      var box = document.createElement("textarea");
+      box.value = text;
+      box.setAttribute("readonly", "");
+      box.style.position = "fixed";
+      box.style.opacity = "0";
+      document.body.appendChild(box);
+      box.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      document.body.removeChild(box);
+      status(ok ? "report copied" : "copy blocked by the browser, select the JSON from the report");
+    }
     // warm the runtime after the page has settled, so Verify is instant
     window.addEventListener("load", function () {
       setTimeout(function () {
