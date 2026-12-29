@@ -482,6 +482,9 @@ Found by running the tool against its own corpus and against hand-built traces, 
 - It reads tool calls and approvals from the evidence. An agent that acts inside one opaque tool call is invisible.
 - The ten checks are a fixed set. Adding one means writing a function, not a rule, which is deliberate: a check that
   needs a model cannot keep the determinism guarantee.
+- It matches hosts, not suffixes. An allow list naming `api.example.org` does not cover
+  `sub.api.example.org`, and a longer host that merely contains the allowed name - `api.example.org.evil.net` - is
+  outside the list, which is what the check now reads correctly.
 - The browser workspace downloads a Python runtime from a public CDN on first use; after that the verifier runs locally.
 
 ## Licence
