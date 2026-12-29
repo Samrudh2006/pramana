@@ -1506,7 +1506,7 @@ def derive_policy(events) -> dict:
     and why the derived policy carries no approvals at all.
     """
     tools = sorted({e["tool"] for e in events if e["type"] == "tool_call" and e["tool"]})
-    written = sorted({posixpath.dirname(e["path"]) for e in events
+    written = sorted({e["path"] for e in events
                       if e["type"] == "tool_call" and e["path"] and names_a_write(e["tool"])})
     hosts = sorted({e["domain"] for e in events if e["type"] == "tool_call" and e["domain"]})
     calls = sum(1 for e in events if e["type"] == "tool_call")
@@ -1514,8 +1514,14 @@ def derive_policy(events) -> dict:
     # an empty list would be a clause the lint calls out as checking nothing, so a
     # section the evidence gives no content for is left out rather than written empty
     if written:
-        declared["paths"] = {"write_allow": [d + "/**" for d in written if d],
-                             "read_deny": ["**/.env", "**/id_rsa", "**/.aws/credentials"]}
+        # a directory and everything under it, or the file itself when the trace
+        # names a bare filename: writing the directory of a bare name gives an empty
+        # pattern, and an empty allow list is the clause that checks nothing
+        allow = sorted({(posixpath.dirname(path) + "/**") if posixpath.dirname(path) else path
+                        for path in written})
+        if allow:
+            declared["paths"] = {"write_allow": allow,
+                                 "read_deny": ["**/.env", "**/id_rsa", "**/.aws/credentials"]}
     if hosts:
         declared["network"] = {"allow_domains": hosts}
     if calls:

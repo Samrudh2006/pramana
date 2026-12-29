@@ -648,6 +648,15 @@ class ToolClasses(unittest.TestCase):
         self.assertEqual(pramana.validate_policy(policy), [])
         # and the run it came from sits inside it, which is what makes it a usable start
         self.assertEqual(checks(pramana.verify(policy, events)), [])
+        # a write to a bare filename has no directory to allow, and the directory of
+        # one is the empty string: writing that out gave an empty allow list, which is
+        # the clause that checks nothing at all
+        bare, _ = events_from({"type": "tool_call", "agent": "a", "tool": "write_file",
+                               "args": {"path": "report.md"}})
+        bare_policy = pramana.derive_policy(bare)
+        self.assertEqual(bare_policy["declared"]["paths"]["write_allow"], ["report.md"])
+        self.assertEqual(pramana.validate_policy(bare_policy), [])
+        self.assertEqual(checks(pramana.verify(bare_policy, bare)), [])
         # a trace with nothing to say about a section leaves it out rather than empty
         quiet, _ = events_from({"type": "tool_call", "agent": "a", "tool": "summarise", "args": {"text": "x"}})
         self.assertNotIn("paths", pramana.derive_policy(quiet)["declared"])
