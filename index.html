@@ -291,6 +291,9 @@ python3 pramana.py export policy.json report.json --format misp --out misp.json<
             it: the evidence has to name what happened.</li>
           <li><b>Ten checks, a fixed set.</b> Adding one means writing a function, not a rule, because a check that
             needs a model cannot keep the determinism guarantee.</li>
+          <li><b>It reads a path argument, not a command string.</b> A call that hands a path to a shell carries no
+            path argument, so the path lists do not constrain it. Deny the shell tool by name instead of trying to
+            bound it with paths.</li>
           <li><b>It matches hosts, not suffixes.</b> An allow list naming <code>api.example.org</code> does not
             cover <code>sub.api.example.org</code>, and a longer host that merely contains the allowed name is
             outside the list.</li>

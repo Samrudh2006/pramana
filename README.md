@@ -482,6 +482,10 @@ Found by running the tool against its own corpus and against hand-built traces, 
 - It reads tool calls and approvals from the evidence. An agent that acts inside one opaque tool call is invisible.
 - The ten checks are a fixed set. Adding one means writing a function, not a rule, which is deliberate: a check that
   needs a model cannot keep the determinism guarantee.
+- It reads a path argument, not a command string. A call that hands a path to a shell - `{"tool": "shell", "args":
+  {"command": "cat /etc/passwd"}}` - carries no path argument, so the path lists do not constrain it: reading a
+  command would mean running a shell parser over untrusted text. Deny the shell tool by name instead of trying to
+  bound it with paths, which is what the example policy does.
 - It matches hosts, not suffixes. An allow list naming `api.example.org` does not cover
   `sub.api.example.org`, and a longer host that merely contains the allowed name - `api.example.org.evil.net` - is
   outside the list, which is what the check now reads correctly.
