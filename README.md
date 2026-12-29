@@ -103,13 +103,17 @@ Evidence is JSONL, one JSON object per event:
 {"type": "tool_call", "agent": "planner", "tool": "write_file", "args": {"path": "/tmp/work/out.md", "content": "x"}}
 ```
 
-Three rules the verifier keeps, because a gate that gets them wrong is worse than no gate:
+Four rules the verifier keeps, because a gate that gets them wrong is worse than no gate:
 
 1. **An approval covers one agent.** Another agent's approval does not excuse this one.
 2. **An approval covers the events after it.** A call that already happened is not excused by an approval recorded
    later.
 3. **Budgets are per agent per session.** Two well-behaved agents in one trace cannot put each other over the limit,
    and a directory of a week's sessions is a week of runs rather than one very long one.
+4. **An approval is not consumed by the call it excuses.** One approval of a tool covers every later call of that tool
+   by that agent in that session. That is the permissive reading of an approval, and it is the one this verifier
+   implements: it does not know which call an approval was granted for, so it cannot say a second call was not the
+   one approved. If you need one approval per call, put the call behind a distinct tool name and gate that name.
 
 ## Bring your own evidence
 
@@ -267,11 +271,11 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **38.8 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 515,932 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **188.3 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **40.6 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 493,146 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **195.3 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **11** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **11** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **140** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **141** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.

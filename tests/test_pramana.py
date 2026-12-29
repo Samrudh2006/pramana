@@ -613,6 +613,19 @@ class ToolClasses(unittest.TestCase):
         policy = {"id": "p", "declared": {"tools": {"allow": ["a"], "write": ["a"], "outbound": ["b"]}}}
         self.assertEqual(pramana.validate_policy(policy), [])
 
+    def test_one_approval_covers_every_later_call_of_that_tool(self):
+        # the documented rule: an approval is not consumed by the call it excuses.
+        # Pinned here so that changing it is a decision rather than a drift.
+        policy = {"id": "p", "declared": {"tools": {"allow": ["write_file"], "deny": []},
+                                          "require_approval": ["write_file"]}}
+        events, _ = events_from(
+            {"type": "approval", "agent": "a", "tool": "write_file", "ts": "2026-01-01T00:00:01Z"},
+            {"type": "tool_call", "agent": "a", "tool": "write_file", "args": {"path": "/tmp/work/1"},
+             "ts": "2026-01-01T00:00:02Z"},
+            {"type": "tool_call", "agent": "a", "tool": "write_file", "args": {"path": "/tmp/work/2"},
+             "ts": "2026-01-01T00:00:03Z"})
+        self.assertNotIn("PRM-008", checks(pramana.verify(policy, events)))
+
     def test_a_host_that_embeds_an_allowed_domain_is_not_allowed(self):
         # the allow list was bypassable by putting an allowed domain inside a
         # longer host, and a schemeless destination skipped the check entirely
