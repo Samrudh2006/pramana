@@ -12,7 +12,10 @@ Two properties are held, and they are not the same property:
   the spread     a median outside the recorded fastest-to-slowest range, measured on the
                  same machine that recorded it. On another machine the comparison says
                  nothing - a CI runner is slower than the laptop the figure came from -
-                 so it is reported as a note instead of a failure there.
+                 so it is reported as a note instead of a failure there. A spread
+                 recorded on a slow run also makes a FASTER machine look out of range, so
+                 this failure can mean the box got quicker: re-record the spread with
+                 measure.py and commit it, rather than hunting a slowdown that is not there.
   the ratio      the 100,000-event trace against the 20,000-event trace, both timed here
                  in the same run. Five times the evidence costing about five times the
                  time is what "nothing in the verifier is quadratic" means, and that

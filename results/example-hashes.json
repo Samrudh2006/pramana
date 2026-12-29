@@ -1,0 +1,40 @@
+{
+  "source": "app.js",
+  "examples": [
+    {
+      "name": "broken",
+      "sha256": "ac327f72341159a0ead1d7fcc37b79f7692ff54771bf615cc2c103fa218b8a16",
+      "matches_published": true
+    },
+    {
+      "name": "clean",
+      "sha256": "787910a938b9eccd7213028add23155ffc9926f97f1d3832d52dea581982a9ff",
+      "matches_published": true
+    },
+    {
+      "name": "denied",
+      "sha256": "908b42c837e27f777e926da0bf88501c8ce32b3076f67863a2f720d37db5fb56",
+      "matches_published": true
+    },
+    {
+      "name": "secret",
+      "sha256": "fc0a49fa2699c45a3f26d3394ce3386ef9d58e3fe55716fc229b4d76ac21bfb9",
+      "matches_published": true
+    },
+    {
+      "name": "storm",
+      "sha256": "0e2da099ac51997fd73b646c6dda26330cc9dd7116103e598dbd15d0f6c111e7",
+      "matches_published": true
+    },
+    {
+      "name": "unapproved",
+      "sha256": "7e94de97ae76bba2418c3e2710adc924c4df02efbc74ffa4cf28f25d7e2cfba5",
+      "matches_published": true
+    }
+  ],
+  "summary": {
+    "examples": 6,
+    "matched": 6,
+    "published": 6
+  }
+}

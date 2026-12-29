@@ -79,7 +79,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 28.1 ms median (21 runs, 3 bursts), 100,000 in 143.9 ms median
+## 4. Load: 20,000 events in 27.5 ms median (21 runs, 3 bursts), 100,000 in 139.4 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over that trace in three
@@ -87,8 +87,8 @@ bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 28.1 ms of 21 runs in 3 bursts (27.2-30.8 ms)
-# load: 100000 generated events, 0 violations, median 143.9 ms of 21 runs in 3 bursts (137.8-158.9 ms)
+# load: 20000 generated events, 0 violations, median 27.5 ms of 21 runs in 3 bursts (25.5-29.2 ms)
+# load: 100000 generated events, 0 violations, median 139.4 ms of 21 runs in 3 bursts (137.7-157.5 ms)
 ```
 
 The figure is a median, not one sample. On this machine a single run of the 100,000-event trace came back at 162, 163
@@ -116,7 +116,7 @@ this machine are not a comparison - it times the old `pramana.py` and the workin
 generated trace and compares medians. Interleaved, 9 runs each: 20,000 events 32.6 -> 29.0 ms, 100,000 events
 171.6 -> 149.7 ms.
 
-A second run uses a trace five times larger (seed 99). Both land at about 712,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 727,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -230,6 +230,12 @@ file name. A run that did not fully parse prints `partial evidence`, not `within
 The hash carries the tool version and the example policy, so these values move with either. What must not move is the
 equality, and the reproduction is the check: press **reset** on the policy, pick the example, press Verify, and run
 `python3 pramana.py verify policy.json trace.jsonl --json --fail-on none`. The two hashes must be the same string.
+
+That equality is a gate now, not a note. `scripts/check_example_hashes.py` reads the six traces and the policy out of
+`app.js` - the page's own copies, not a second set that could drift - runs each through `pramana.py`, and compares the
+result with the hashes in the table above. It writes `results/example-hashes.json`, which is where the site's figure
+comes from, and it runs in `check_all` and in CI. Run against the deployed page with `--page
+https://samrudh2006.github.io/pramana/`, it checks the build that is live rather than the working tree.
 
 The workspace's "what changed" panel uses the same `pramana.py`: it calls `diff_policies` and `gap_attribution` in the
 tab. Running the panel twice over one trace, first with `research-agent-v3` then with `research-agent-v4`, named

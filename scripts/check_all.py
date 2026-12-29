@@ -32,6 +32,7 @@ def gates(with_measure: bool) -> list[tuple[str, list[str]]]:
         ("corpus matches its generator", [py, "scripts/check_scenarios_reproduce.py"]),
         ("asset key names this build", [py, "scripts/check_asset_version.py"]),
         ("load spread within its recorded range", [py, "scripts/check_load_spread.py"]),
+        ("page examples the CLI reproduces", [py, "scripts/check_example_hashes.py"]),
         ("published figures are current", [py, "scripts/render_figures.py", "--check"]),
     ]
     if with_measure:

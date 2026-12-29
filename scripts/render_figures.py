@@ -20,6 +20,7 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MEASUREMENT = "results/measurement.json"
+EXAMPLES = "results/example-hashes.json"
 OUT = os.path.join(HERE, "results", "figures.json")
 README = os.path.join(HERE, "README.md")
 FACTS = os.path.join(HERE, "FACTS.md")
@@ -124,14 +125,20 @@ def build():
         if len(values) == 1 and isinstance(values[0], (int, float)):
             entry["computed"] = values[0]
         figures.append(entry)
+    try:
+        with open(os.path.join(HERE, EXAMPLES), encoding="utf-8") as fh:
+            examples = json.load(fh).get("summary", {})
+    except (OSError, ValueError):
+        examples = {}
     figures.append({
         "name": "Browser examples whose report hash equals the command line's",
-        "value": "6",
-        "file": "results/sample-report.json",
-        "keys": [],
-        "note": "measured in a headless browser against the deployed page, which is not a "
-                "file in this repository; FACTS.md section 6 lists the six hashes",
-        "derivable": False,
+        "value": str(examples.get("matched", 0)),
+        "file": EXAMPLES,
+        "keys": ["summary.matched"],
+        "note": "the six traces the page ships, run through pramana.py with the page's own policy: "
+                "byte-identical to the hashes the panel shows and FACTS.md section 6 lists",
+        "derivable": bool(examples) and examples.get("matched") == examples.get("examples"),
+        "computed": examples.get("matched", 0),
     })
     return {
         "_comment": COMMENT,
@@ -154,6 +161,11 @@ def readme_table(document):
     load = document.get("load", {})
     larger = load.get("larger", {})
     interop = document.get("interop", {})
+    try:
+        with open(os.path.join(HERE, EXAMPLES), encoding="utf-8") as fh:
+            examples = json.load(fh).get("summary", {})
+    except (OSError, ValueError):
+        examples = {}
     tests = document.get("tests", {}).get("count", 0)
     runs = document.get("determinism", {}).get("runs", 0)
     identical = "identical" if document.get("determinism", {}).get("identical") else "differing"
@@ -191,6 +203,10 @@ def readme_table(document):
         "| `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |",
         f"| **{tests}** tests | regression tests for defects found by running the tool "
         "| `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |",
+        f"| **{examples.get('matched', 0)} of {examples.get('examples', 0)}** page examples the CLI reproduces "
+        "| the six traces the page ships, run through `pramana.py` with the page's own policy, byte-identical "
+        "to the hashes the panel shows "
+        "| `results/example-hashes.json -> summary` | `python3 scripts/check_example_hashes.py` |",
     ]
     return "\n".join(rows)
 
