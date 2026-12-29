@@ -561,8 +561,14 @@ class BrokenPolicies(unittest.TestCase):
         problem = pramana.policy_problem({"id": "x", "declared": {"limits": {"max_tool_calls": "12"}}})
         self.assertIn("max_tool_calls", problem)
 
-    def test_a_policy_without_declared_is_allowed(self):
-        self.assertEqual(pramana.policy_problem({"id": "x"}), "")
+    def test_a_policy_without_declared_is_refused(self):
+        # this used to be allowed, on the grounds that verify() then finds nothing.
+        # That is the fault: the run checked nothing and still came back
+        # within-policy with exit 0, so a gate passed a policy that declares
+        # nothing. An empty trace is already refused; an empty policy is the same
+        # mistake on the other input.
+        problem = pramana.policy_problem({"id": "x"})
+        self.assertIn("nothing can be checked", problem)
 
     def test_a_good_policy_has_no_problem(self):
         self.assertEqual(pramana.policy_problem(POLICY), "")
@@ -606,6 +612,13 @@ class ToolClasses(unittest.TestCase):
     def test_clean_policy_lints(self):
         policy = {"id": "p", "declared": {"tools": {"allow": ["a"], "write": ["a"], "outbound": ["b"]}}}
         self.assertEqual(pramana.validate_policy(policy), [])
+
+    def test_a_policy_that_declares_nothing_is_refused(self):
+        # a clean verdict from a policy that declares nothing is a false pass
+        for policy in ({"id": "p"}, {"id": "p", "declared": {}}):
+            problem = pramana.policy_problem(policy)
+            self.assertTrue(problem, policy)
+            self.assertIn("nothing can be checked", problem, policy)
 
     def test_a_tool_in_both_allow_and_deny_is_named(self):
         # the deny is checked first, so the allow entry beside it can never apply

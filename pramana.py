@@ -404,9 +404,14 @@ def policy_problem(policy) -> str:
         return "a policy must be a JSON object"
     declared = policy.get("declared")
     if declared is None:
-        return ""
+        # nothing declared means nothing can fire, and a run that checks nothing
+        # must not come back as a clean verdict: an empty policy is not a pass,
+        # for the same reason an empty trace is not one
+        return "policy has no declared block: with nothing declared, nothing can be checked"
     if not isinstance(declared, dict):
         return "declared must be an object"
+    if not declared:
+        return "declared is empty: with nothing declared, nothing can be checked"
     for section in ("tools", "paths", "network", "limits", "data"):
         block = declared.get(section)
         if block is not None and not isinstance(block, dict):
