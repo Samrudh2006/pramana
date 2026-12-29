@@ -81,7 +81,7 @@
     "    if problem:",
     '        return json.dumps({"error": problem})',
     "    errors = []",
-    '    events = pramana.parse_trace_text(trace_text, 0, 0, errors, "trace.jsonl")',
+    '    events = pramana.parse_trace_text(trace_text, 0, 0, errors, "")',
     "    warnings = pramana.validate_policy(policy)",
     "    violations = pramana.verify(policy, events)",
     '    report = pramana.build_report(policy, ["trace.jsonl"], events, violations, errors, warnings)',
@@ -98,7 +98,7 @@
     "        if problem:",
     '            return json.dumps({"error": label + " policy: " + problem})',
     "    errors = []",
-    '    events = pramana.parse_trace_text(trace_text, 0, 0, errors, "trace.jsonl")',
+    '    events = pramana.parse_trace_text(trace_text, 0, 0, errors, "")',
     "    old_violations = pramana.verify(old, events)",
     "    new_violations = pramana.verify(new, events)",
     "    changes = pramana.diff_policies(old, new)",
@@ -321,7 +321,7 @@
       if (report.evidence.parse_errors.length) {
         html += '<div class="note"><b>evidence errors</b><ul>' +
           report.evidence.parse_errors.map(function (e) {
-            return "<li>" + esc(e.source) + " line " + e.line + ": " + esc(e.error) + "</li>";
+            return "<li>trace " + (e.file || 1) + " line " + e.line + ": " + esc(e.error) + "</li>";
           }).join("") + "</ul></div>";
       }
       html += "</div>";

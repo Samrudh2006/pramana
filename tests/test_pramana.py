@@ -162,9 +162,62 @@ class RetryStorm(unittest.TestCase):
         events, _ = events_from(*calls)
         self.assertEqual(pramana.verify(self.policy, events), [])
 
+    def test_the_report_hash_does_not_depend_on_the_file_name(self):
+        # two people verifying the same bytes must be able to compare hashes,
+        # whatever they called the file
+        broken = '{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://x.example"}}\n{"type": "tool_call"\n'
+        first, second = "/tmp/hash-name-a.jsonl", "/tmp/hash-name-b.jsonl"
+        for path in (first, second):
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(broken)
+        policy = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"]}}}
+        hashes = []
+        for path in (first, second):
+            files, events, errors = pramana.load_evidence(path)
+            hashes.append(pramana.build_report(policy, files, events, pramana.verify(policy, events), errors)["report_sha256"])
+        self.assertEqual(hashes[0], hashes[1])
+
+    def test_a_run_with_a_broken_line_does_not_read_as_clean(self):
+        path = "/tmp/hash-name-d.jsonl"
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write('{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://x.example"}}\n{"type": "tool_call"\n')
+        policy = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"]}, "network": {"allow": ["x.example"]}}}
+        files, events, errors = pramana.load_evidence(path)
+        report = pramana.build_report(policy, files, events, pramana.verify(policy, events), errors)
+        self.assertEqual(report["verdict"], "within-policy")   # what was read, nothing was caught
+        self.assertFalse(report["evidence"]["complete"])       # but the evidence was not whole
+        self.assertTrue(errors)
+
+    def test_a_broken_line_is_named_by_position_and_content_not_by_path(self):
+        path = "/tmp/hash-name-c.jsonl"
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write('{"type": "tool_call"\n')
+        _files, _events, errors = pramana.load_evidence(path)
+        self.assertEqual(errors[0]["file"], 1)
+        self.assertTrue(errors[0]["source"].startswith("sha256:"))
+        self.assertNotIn("hash-name-c", errors[0]["source"])
+
     def test_a_limit_that_is_not_a_whole_number_is_refused(self):
         broken = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"]}, "limits": {"max_repeats": "4"}}}
         self.assertIn("max_repeats", pramana.policy_problem(broken))
+
+    def test_a_boolean_limit_is_refused(self):
+        # True is an int in Python, so it would have been read as a limit of one
+        broken = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"]}, "limits": {"max_repeats": True}}}
+        self.assertIn("whole number", pramana.policy_problem(broken))
+
+    def test_a_limit_of_zero_is_refused_rather_than_making_the_first_call_a_repeat(self):
+        broken = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"]}, "limits": {"max_repeats": 0}}}
+        self.assertIn("at least 1", pramana.policy_problem(broken))
+
+    def test_a_negative_budget_is_refused(self):
+        broken = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"]}, "limits": {"max_tool_calls": -5}}}
+        self.assertIn("must not be negative", pramana.policy_problem(broken))
+
+    def test_one_call_is_never_a_storm(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"]}, "limits": {"max_repeats": 1}}}
+        events, _ = events_from({"type": "tool_call", "agent": "A", "tool": "web_fetch", "args": {"url": "https://x.example"}})
+        self.assertEqual(pramana.verify(policy, events), [])
 
 
 class BudgetScope(unittest.TestCase):

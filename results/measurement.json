@@ -1,8 +1,8 @@
 {
-  "generated": "2026-12-29T01:11:32Z",
+  "generated": "2026-12-29T01:21:52Z",
   "tool": {
     "name": "pramana",
-    "version": "1.7.0"
+    "version": "1.7.1"
   },
   "checks": 10,
   "labelled_corpus": {
@@ -187,33 +187,33 @@
   "determinism": {
     "runs": 4,
     "hashes": [
-      "8e6d01ec7c262b28c98f732f54ac59403dee56d4f7cf53ddf4ac7bc634e912f2",
-      "8e6d01ec7c262b28c98f732f54ac59403dee56d4f7cf53ddf4ac7bc634e912f2",
-      "8e6d01ec7c262b28c98f732f54ac59403dee56d4f7cf53ddf4ac7bc634e912f2",
-      "8e6d01ec7c262b28c98f732f54ac59403dee56d4f7cf53ddf4ac7bc634e912f2"
+      "e51ea44ec1613ead5352aebd47b2519919f356f34b727ae8bd59d60028801fbc",
+      "e51ea44ec1613ead5352aebd47b2519919f356f34b727ae8bd59d60028801fbc",
+      "e51ea44ec1613ead5352aebd47b2519919f356f34b727ae8bd59d60028801fbc",
+      "e51ea44ec1613ead5352aebd47b2519919f356f34b727ae8bd59d60028801fbc"
     ],
     "identical": true
   },
   "load": {
     "events": 20000,
     "agents": 12,
-    "seconds": 0.0614,
-    "milliseconds": 61.4,
+    "seconds": 0.0632,
+    "milliseconds": 63.2,
     "violations": 0,
     "generated": true,
     "seed": 1234,
     "note": "generated so the timing can be reproduced; it measures speed, not detection quality",
-    "events_per_second": 325529,
+    "events_per_second": 316236,
     "larger": {
       "events": 100000,
-      "seconds": 0.3082,
-      "milliseconds": 308.2,
+      "seconds": 0.3078,
+      "milliseconds": 307.8,
       "violations": 0,
-      "events_per_second": 324490
+      "events_per_second": 324837
     }
   },
   "tests": {
-    "count": 108,
+    "count": 115,
     "passed": true
   },
   "interop": {

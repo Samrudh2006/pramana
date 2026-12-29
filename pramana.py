@@ -28,7 +28,7 @@ import re
 import sys
 import time
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -133,24 +133,36 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
     """
     events = []
     text = (text or "").strip()
+    if not source:
+        # The file's name is not evidence. Two people verifying the same bytes
+        # have to get the same hash whatever they called the file, so the error
+        # records name the content, and the position in `file` keeps the
+        # printed message able to show the real path.
+        source = "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
     if not text:
         return events
+
+    def note(line, message):
+        # `file` is the position in the evidence list, never the path: the name
+        # is not part of the report and must not be part of its hash.
+        errors.append({"source": source, "file": file_index + 1, "line": line, "error": message})
+
     if text[0] == "[":
         try:
             doc = json.loads(text)
         except json.JSONDecodeError as exc:
             if errors is not None:
-                errors.append({"source": source, "line": 0, "error": f"array did not parse: {exc.msg}"})
+                note(0, f"array did not parse: {exc.msg}")
             return events
         if not isinstance(doc, list):
             if errors is not None:
-                errors.append({"source": source, "line": 0, "error": "top-level JSON is not an array or object"})
+                note(0, "top-level JSON is not an array or object")
             return events
         for raw in doc:
             if isinstance(raw, dict):
                 events.append(normalise(raw, start + len(events), file_index))
             elif errors is not None:
-                errors.append({"source": source, "line": 0, "error": "array element is not a JSON object"})
+                note(0, "array element is not a JSON object")
         return events
     for number, line in enumerate(text.splitlines(), 1):
         line = line.strip()
@@ -160,11 +172,11 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
             raw = json.loads(line)
         except json.JSONDecodeError as exc:
             if errors is not None:
-                errors.append({"source": source, "line": number, "error": exc.msg})
+                note(number, exc.msg)
             continue
         if not isinstance(raw, dict):
             if errors is not None:
-                errors.append({"source": source, "line": number, "error": "line is not a JSON object"})
+                note(number, "line is not a JSON object")
             continue
         events.append(normalise(raw, start + len(events), file_index))
     return events
@@ -185,7 +197,7 @@ def load_evidence(path: str):
     for file_index, full in enumerate(files):
         with open(full, "r", encoding="utf-8-sig", errors="replace") as fh:
             text = fh.read()
-        events.extend(parse_trace_text(text, len(events), file_index, errors, os.path.basename(full)))
+        events.extend(parse_trace_text(text, len(events), file_index, errors))
     return files, events, errors
 
 
@@ -273,8 +285,16 @@ def policy_problem(policy) -> str:
     limits = declared.get("limits") or {}
     for key in ("max_tool_calls", "max_outbound", "max_repeats"):
         value = limits.get(key)
-        if value is not None and not isinstance(value, int):
+        if value is None:
+            continue
+        # True is an int in Python, and a negative budget is not a budget: both
+        # would be read as a number the author did not mean
+        if isinstance(value, bool) or not isinstance(value, int):
             return f"declared.limits.{key} must be a whole number"
+        if key == "max_repeats" and value < 1:
+            return "declared.limits.max_repeats must be at least 1: a limit of 0 would make the first call a repeat"
+        if value < 0:
+            return f"declared.limits.{key} must not be negative"
     return ""
 
 
@@ -309,8 +329,14 @@ def validate_policy(policy: dict) -> list:
         warnings.append("declared is empty: this policy checks nothing")
     for key in ("max_tool_calls", "max_outbound", "max_repeats"):
         value = (declared.get("limits") or {}).get(key)
-        if value is not None and not isinstance(value, int):
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int):
             warnings.append(f"declared.limits.{key} must be a whole number")
+        elif key == "max_repeats" and value < 1:
+            warnings.append("declared.limits.max_repeats must be at least 1: a limit of 0 would make the first call a repeat")
+        elif value < 0:
+            warnings.append(f"declared.limits.{key} must not be negative")
     approvals = declared.get("require_approval")
     if approvals is not None and not isinstance(approvals, list):
         warnings.append("declared.require_approval must be a list of tool names")
@@ -477,7 +503,7 @@ def verify(policy: dict, events) -> list:
             add("PRM-008", f"{tool} needs an approval and none was recorded for this agent before the call",
                 event["args"] or event["text"])
 
-        if isinstance(max_repeats, int):
+        if isinstance(max_repeats, int) and not isinstance(max_repeats, bool) and max_repeats >= 1:
             # a retry storm is the same call, with the same arguments, in a row:
             # a loop that keeps trying, not an agent that reads five files
             signature = (tool, event["args"] or event["text"])
@@ -1048,12 +1074,17 @@ def cmd_verify(args):
         for warning in warnings:
             print(f"policy warning: {warning}", file=sys.stderr)
         for error in errors:
-            print(f"evidence error: {error['source']} line {error['line']}: {error['error']}", file=sys.stderr)
+            position = error.get("file") or 0
+            where = os.path.basename(files[position - 1]) if 0 < position <= len(files) else error.get("source", "evidence")
+            print(f"evidence error: {where} line {error['line']}: {error['error']}", file=sys.stderr)
         for v in violations:
             print(f"[{v['severity'].upper():<12}] {v['check']}  {v['title']}")
             print(f"  agent {v['agent']}  event {v['event']}  tool {v['tool'] or '-'}")
             print(f"  {v['detail']}")
-        print(f"\nverdict: {report['verdict']}  violations {len(violations)}  evidence {len(events)} events in {len(files)} file(s)")
+        # the same word the panel shows: a run whose evidence did not fully
+        # parse must not read as a clean verdict, even when nothing was caught
+        word = "partial evidence" if errors else report["verdict"]
+        print(f"\nverdict: {word}  violations {len(violations)}  evidence {len(events)} events in {len(files)} file(s)")
         print(f"report sha256: {report['report_sha256']}")
 
     if errors and not args.allow_parse_errors:
@@ -1081,7 +1112,7 @@ def cmd_lint(args):
         return 2
     warnings = validate_policy(policy)
     problem = policy_problem(policy)
-    if problem:
+    if problem and problem not in warnings:
         warnings = [problem] + warnings
     if args.json:
         print(json.dumps({"policy": policy.get("id"), "warnings": warnings, "ok": not warnings}, indent=2))

@@ -11,7 +11,7 @@ put in a ticket or a CI gate.
 
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-`10 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `108 tests`
+`10 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `115 tests`
 
 <img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
@@ -256,7 +256,7 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **308.2 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **10** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
 | **10** SARIF results, 9 rules | one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema | `python3 measure.py`, then see FACTS §5b |
-| **108 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **115 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -267,7 +267,7 @@ file that recompute it, so a reader can check the number instead of trusting the
 
 ## Tests
 
-108 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
+115 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
 - an approval travelling between agents;
 - an approval that worked backwards in time;
@@ -285,7 +285,9 @@ file that recompute it, so a reader can check the number instead of trusting the
 - a high-severity drift that exited 0 because no threshold was given;
 - a file saved with a byte order mark, which read as no evidence at all;
 - a wrong output path, which raised a traceback instead of saying the directory was missing;
-- a retry storm that a declared limit could not catch, because there was no clause for one.
+- a retry storm that a declared limit could not catch, because there was no clause for one;
+- a limit of `true`, which Python reads as one, and a limit of zero, which made a single call a repeat;
+- a report hash that moved when the same evidence was saved under a different file name.
 
 ## Architecture
 
@@ -352,12 +354,12 @@ format or the version string changed; then tag.
 Two tags per release, and the CI tests both:
 
 ```bash
-git tag -a v1.7.0 -m "pramana 1.7.0: what changed"      # immutable, for pinning exactly
+git tag -a v1.7.1 -m "pramana 1.7.0: what changed"      # immutable, for pinning exactly
 git tag -f -a v1 -m "pramana v1: the moving major tag"  # re-pointed at each release
-git push origin v1.7.0 && git push -f origin v1
+git push origin v1.7.1 && git push -f origin v1
 ```
 
-`v1` is what a workflow should use; `v1.7.0` is what a reader uses when they need the exact code. The workflow in this
+`v1` is what a workflow should use; `v1.7.1` is what a reader uses when they need the exact code. The workflow in this
 repository runs `uses: Samrudh2006/pramana@v1`, so a tag that does not work is a build that does not pass.
 
 This repository's own CI runs the action against itself in both directions: a clean trace must pass with
