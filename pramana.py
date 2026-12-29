@@ -706,6 +706,7 @@ def glob_regex(pattern: str):
     return re.compile(regex)
 
 
+@functools.lru_cache(maxsize=8192)
 def _glob_match(pattern: str, value: str) -> bool:
     return glob_regex(pattern).fullmatch(value) is not None
 
