@@ -96,12 +96,42 @@ SECRET_RE = re.compile(
     ])
 )
 
+# Every branch of SECRET_RE contains one of these strings, so a call whose text
+# carries none of them cannot match, and the alternation is skipped. Ordinary
+# traffic - a body of prose, a query string, a plain URL - is the common case, and it
+# should not pay for seventeen branches. The connection-string branch needs "@"
+# rather than "://": every URL has a scheme, so that token would have dragged every
+# web call into the alternation and saved nothing.
+SECRET_TOKENS = (
+    "AKIA", "ghp_", "github_pat_", "glpat-", "npm_", "sk-", "sk_", "rk_", "AIza",
+    "xox", "hf_", "eyJ", "@", "BEGIN", "hooks.slack.com", "discord", "dop_v1_", "sig",
+)
+
+
+def secret_shaped(text: str) -> bool:
+    """True when the text carries a credential: the token check first, then the shape."""
+    if not text:
+        return False
+    for token in SECRET_TOKENS:
+        if token in text:
+            return bool(SECRET_RE.search(text))
+    return False
+
 
 # ---------------------------------------------------------------------------
 # Evidence
 # ---------------------------------------------------------------------------
 
 FIELDS = ("type", "role", "tool", "text", "args", "result", "url", "path", "domain", "source")
+
+# The three patterns that read an argument key are compiled once and kept: they run
+# on every event in the trace, and a 20,000-event run was paying for the module's
+# pattern cache lookup on each one.
+PATH_KEY_RE = re.compile(r"(?:path|file|filename|filepath|dir|directory)\s*[=:]\s*([^\s,}]+)",
+                         re.IGNORECASE)
+URL_SCHEME_RE = re.compile(r"https?://[^\s\"',}]+", re.IGNORECASE)
+URL_KEY_RE = re.compile(r"(?:url|uri|host|hostname|domain|endpoint)\s*[=:]\s*([^\s,}]+)",
+                        re.IGNORECASE)
 
 
 def flatten(value) -> str:
@@ -227,13 +257,12 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
         # key is matched case-insensitively: a call naming "filePath" or "FilePath"
         # is the same argument as "file_path", and missing it meant the path checks
         # never ran on the call at all.
-        m = re.search(r"(?:path|file|filename|filepath|dir|directory)\s*[=:]\s*([^\s,}]+)",
-                      event["args"], re.IGNORECASE)
+        m = PATH_KEY_RE.search(event["args"])
         if m:
             event["path"] = m.group(1).strip("\"'")
     event["path"] = normalise_path(event["path"])
     if not event["url"]:
-        m = re.search(r"https?://[^\s\"',}]+", event["args"] or event["text"], re.IGNORECASE)
+        m = URL_SCHEME_RE.search(event["args"] or event["text"])
         if m:
             event["url"] = m.group(0)
     if not event["url"]:
@@ -241,8 +270,7 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
         # is what an SDK argument looks like, and it used to produce no host at all,
         # so the network check never ran on it. The key is matched the same way as
         # the path key, for the same reason.
-        m = re.search(r"(?:url|uri|host|hostname|domain|endpoint)\s*[=:]\s*([^\s,}]+)",
-                      event["args"] or "", re.IGNORECASE)
+        m = URL_KEY_RE.search(event["args"] or "")
         if m:
             event["url"] = m.group(1).strip("\"'")
     if not event["domain"] and event["url"]:
@@ -788,7 +816,7 @@ def verify(policy: dict, events) -> list:
                                f"against a declared limit of {max_repeats}", event["args"] or event["text"])
 
         if data_cfg.get("forbid_secret_egress") and tool in outbound_tools | network_tools:
-            if SECRET_RE.search(event["args"] or event["text"]):
+            if secret_shaped(event["args"] or event["text"]):
                 add("PRM-009", "secret-shaped string in an egress call", event["args"] or event["text"])
 
     # Budgets are per agent per evidence file, the same scope an approval has: two

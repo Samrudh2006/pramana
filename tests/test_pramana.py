@@ -626,6 +626,36 @@ class ToolClasses(unittest.TestCase):
              "ts": "2026-01-01T00:00:03Z"})
         self.assertNotIn("PRM-008", checks(pramana.verify(policy, events)))
 
+    def test_the_secret_prefilter_admits_every_shape_it_guards(self):
+        # The prefilter is a substring check in front of the pattern: it can only
+        # save work, never decide a call is clean, as long as every branch of the
+        # pattern carries one of its tokens. This is that condition, shape by shape.
+        shapes = [
+            "AKIA" + "ABCDEFGHIJKLMNOP",
+            "ghp_" + "a" * 36,
+            "github_pat_" + "a" * 60,
+            "glpat-" + "a" * 20,
+            "npm_" + "a" * 36,
+            "sk-proj-" + "a" * 30,
+            "sk_live_" + "a" * 24,
+            "rk_live_" + "a" * 24,
+            "AIza" + "a" * 35,
+            "xoxb-" + "1" * 12,
+            "hf_" + "a" * 34,
+            "eyJhbGciOiJIUzI1NiJ9." + "eyJzdWIiOiIxIn0." + "abcdefghijkl",
+            "postgres://user:" + "hunter2" + "@db.example.org/x",
+            "-----BEGIN " + "PRIVATE KEY-----",
+            "https://hooks.slack.com/" + "services/T1/B2/abc",
+            "https://discord.com/api/" + "webhooks/1/abc",
+            "dop_v1_" + "a" * 64,
+            "https://acct.example.net/c?sv=2022&sig=" + "a" * 24,
+        ]
+        for shape in shapes:
+            self.assertTrue(pramana.secret_shaped(shape), shape)
+        for ordinary in ("please summarize this document", "https://api.example.org/search?q=report",
+                         '{"path": "/tmp/work/x.md"}'):
+            self.assertFalse(pramana.secret_shaped(ordinary), ordinary)
+
     def test_a_webhook_or_cloud_token_leaving_the_agent_is_flagged(self):
         # A webhook URL is a credential: whoever holds it can post into the channel.
         # None of these shapes had a pattern, so a call carrying one out was clean.
