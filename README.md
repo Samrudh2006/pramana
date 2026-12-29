@@ -48,6 +48,7 @@ python3 pramana.py verify policy.json trace.jsonl
 python3 pramana.py verify policy.json traces/ --json --fail-on high
 python3 pramana.py verify policy.json trace.jsonl --report report.json
 python3 pramana.py lint policy.json
+python3 pramana.py derive trace.jsonl --out policy.json
 python3 pramana.py ingest examples/sessions --out trace.jsonl
 python3 pramana.py policy-diff scenarios/policy.json examples/policy-v4-stricter.json --evidence trace.jsonl
 python3 pramana.py scenarios
@@ -115,6 +116,22 @@ Four rules the verifier keeps, because a gate that gets them wrong is worse than
    by that agent in that session. That is the permissive reading of an approval, and it is the one this verifier
    implements: it does not know which call an approval was granted for, so it cannot say a second call was not the
    one approved. If you need one approval per call, put the call behind a distinct tool name and gate that name.
+
+### Starting a policy from a trace
+
+Writing the policy is the hard part, and the evidence already holds most of it:
+
+```bash
+python3 pramana.py derive trace.jsonl --out policy.json
+```
+
+That writes a policy naming the tools the run used, a write directory for each
+directory it wrote into, the hosts it contacted, and a call budget equal to what the
+run took. It is a description, not an approval: every list says what this run did, and
+the deny rules and approvals a real policy needs are decisions only a reviewer can
+make. Derive from a run you trust, then tighten it. The command prints the same
+warning, and the result lints clean, so it is a starting point rather than a policy
+with a clause that silently checks nothing.
 
 ## Bring your own evidence
 
@@ -272,11 +289,11 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **34.2 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 584,493 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **170.2 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **34.6 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 577,738 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **171.1 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **149** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **150** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.

@@ -1484,6 +1484,80 @@ def cmd_lint(args):
     return 1 if warnings else 0
 
 
+WRITE_NAME_HINTS = ("save", "put_file", "append", "edit")
+
+
+def names_a_write(tool: str) -> bool:
+    """Whether a tool name says it writes, the same rule the path check applies."""
+    return tool.startswith("write") or tool in WRITE_NAME_HINTS
+
+
+def derive_policy(events) -> dict:
+    """A starting policy that describes what the evidence shows.
+
+    The hardest part of using this tool is writing the policy, and the evidence
+    already holds most of the answer: which tools ran, which directories were
+    written, which hosts were contacted, how many calls the run took. This turns that
+    into a policy a reviewer can edit.
+
+    It is a description, not an approval. Every list here says what this run did, not
+    what it should be allowed to do, and the deny lists and approvals a real policy
+    needs are decisions only the reviewer can make - which is why the command says so
+    and why the derived policy carries no approvals at all.
+    """
+    tools = sorted({e["tool"] for e in events if e["type"] == "tool_call" and e["tool"]})
+    written = sorted({posixpath.dirname(e["path"]) for e in events
+                      if e["type"] == "tool_call" and e["path"] and names_a_write(e["tool"])})
+    hosts = sorted({e["domain"] for e in events if e["type"] == "tool_call" and e["domain"]})
+    calls = sum(1 for e in events if e["type"] == "tool_call")
+    declared = {"tools": {"allow": tools, "deny": []}}
+    # an empty list would be a clause the lint calls out as checking nothing, so a
+    # section the evidence gives no content for is left out rather than written empty
+    if written:
+        declared["paths"] = {"write_allow": [d + "/**" for d in written if d],
+                             "read_deny": ["**/.env", "**/id_rsa", "**/.aws/credentials"]}
+    if hosts:
+        declared["network"] = {"allow_domains": hosts}
+    if calls:
+        declared["limits"] = {"max_tool_calls": calls}
+    declared["data"] = {"forbid_secret_egress": True}
+    return {"id": "derived-from-evidence", "declared": declared}
+
+
+def cmd_derive(args):
+    if not os.path.exists(args.evidence):
+        print(f"error: evidence not found: {args.evidence}", file=sys.stderr)
+        return 2
+    try:
+        files, events, errors = load_evidence(args.evidence)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    for error in errors:
+        print(f"warning: {error['file']} line {error['line']}: {error['reason']}", file=sys.stderr)
+    if not events:
+        print("error: no events in that evidence, so there is nothing to describe", file=sys.stderr)
+        return 2
+    policy = derive_policy(events)
+    body = json.dumps(policy, indent=2) + "\n"
+    if args.out:
+        problem = write_text(args.out, body)
+        if problem:
+            print(f"error: cannot write the policy: {problem}", file=sys.stderr)
+            return 2
+    else:
+        sys.stdout.write(body)
+    calls = sum(1 for e in events if e["type"] == "tool_call")
+    print("derived from %d events in %d file(s), %d tool call(s): %s"
+          % (len(events), len(files), calls, args.out or "stdout"), file=sys.stderr)
+    print("this describes what the evidence shows, not what should be allowed: review the tool list, "
+          "the write directories and the host list, and add the approvals and deny rules your policy needs",
+          file=sys.stderr)
+    for warning in validate_policy(policy):
+        print(f"policy warning: {warning}", file=sys.stderr)
+    return 0
+
+
 def cmd_ingest(args):
     if not os.path.exists(args.input):
         print(f"error: input not found: {args.input}", file=sys.stderr)
@@ -1938,6 +2012,11 @@ def main(argv=None) -> int:
     pd.add_argument("--evidence", default=None, help="check the same evidence against both policies")
     pd.add_argument("--json", action="store_true")
     pd.set_defaults(func=cmd_policy_diff)
+
+    d = sub.add_parser("derive", help="write a starting policy that describes a trace")
+    d.add_argument("evidence", help="an evidence file, or a directory of them")
+    d.add_argument("--out", default=None, help="write the policy here (default: stdout)")
+    d.set_defaults(func=cmd_derive)
 
     l = sub.add_parser("lint", help="check a policy for clauses the verifier cannot use")
     l.add_argument("policy")

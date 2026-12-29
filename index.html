@@ -243,6 +243,7 @@
 python3 pramana.py verify policy.json traces/ --json --fail-on high
 python3 pramana.py verify policy.json trace.jsonl --coverage
 python3 pramana.py lint policy.json
+python3 pramana.py derive trace.jsonl --out policy.json
 python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
 python3 pramana.py ingest examples/openai-agent-log.jsonl --format openai --out trace.jsonl
 python3 pramana.py diff old-report.json new-report.json

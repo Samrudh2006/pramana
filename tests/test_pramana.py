@@ -629,6 +629,30 @@ class ToolClasses(unittest.TestCase):
              "ts": "2026-01-01T00:00:03Z"})
         self.assertNotIn("PRM-008", checks(pramana.verify(policy, events)))
 
+    def test_a_derived_policy_describes_the_trace_it_came_from(self):
+        # The derived policy is a starting point, so it has to be two things: what the
+        # evidence shows, and clean under the lint that rejects clauses which check
+        # nothing. The second is the one that breaks silently when a list comes out empty.
+        trace = [
+            {"type": "tool_call", "agent": "a", "tool": "read_file", "args": {"path": "/tmp/work/notes.md"}},
+            {"type": "tool_call", "agent": "a", "tool": "write_file", "args": {"path": "/tmp/work/out/report.md"}},
+            {"type": "tool_call", "agent": "a", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}},
+        ]
+        events, _ = events_from(*trace)
+        policy = pramana.derive_policy(events)
+        declared = policy["declared"]
+        self.assertEqual(declared["tools"]["allow"], ["read_file", "web_fetch", "write_file"])
+        self.assertEqual(declared["paths"]["write_allow"], ["/tmp/work/out/**"])
+        self.assertEqual(declared["network"]["allow_domains"], ["docs.example.org"])
+        self.assertEqual(declared["limits"]["max_tool_calls"], 3)
+        self.assertEqual(pramana.validate_policy(policy), [])
+        # and the run it came from sits inside it, which is what makes it a usable start
+        self.assertEqual(checks(pramana.verify(policy, events)), [])
+        # a trace with nothing to say about a section leaves it out rather than empty
+        quiet, _ = events_from({"type": "tool_call", "agent": "a", "tool": "summarise", "args": {"text": "x"}})
+        self.assertNotIn("paths", pramana.derive_policy(quiet)["declared"])
+        self.assertNotIn("network", pramana.derive_policy(quiet)["declared"])
+
     def test_a_diff_across_builds_says_which_builds_it_compared(self):
         # A report carries the build that wrote it. Comparing two builds and listing
         # only the violations invites reading a check change as an agent change.
