@@ -12,7 +12,7 @@
 <meta property="og:url" content="https://samrudh2006.github.io/pramana/">
 <meta property="og:image" content="https://samrudh2006.github.io/pramana/docs/hero.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=1.7.7-b8a58ded">
+<link rel="stylesheet" href="style.css?v=1.7.7-40cc88b6">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23e9e5e0'/%3E%3Cpath d='M7 23 h5 l3 -13 l4 18 l3 -9 h3' stroke='%231c1a1b' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -152,8 +152,12 @@
       </ol>
     </figure>
     <figure class="shot shot-report">
-      <img src="docs/shot-report.png" width="1533" height="480"
-           alt="The verdict pane from a real run: the word drift in a stamp, one violation, the PRM-008 row with its severity and the sentence explaining it, and the report sha256 printed under the table.">
+      <picture>
+        <source media="(max-width: 700px)"
+                srcset="docs/shot-report-390.png 352w, docs/shot-report-390@2x.png 704w" sizes="352px">
+        <img src="docs/shot-report.png" width="1852" height="454"
+             alt="The verdict pane from a real run: the word drift in a stamp, one violation, the PRM-008 row with its severity and the sentence explaining it, and the report sha256 printed under the table.">
+      </picture>
       <figcaption>The four steps, run once: a verdict of drift, the finding that produced it, and the SHA-256 of the
         report it went into. Press <b>Use it now</b> and the same pane fills with your own files.</figcaption>
     </figure>
@@ -290,13 +294,17 @@ python3 pramana.py export policy.json report.json --format misp --out misp.json<
         <p class="fineprint">The full list, with what each limit means for a review, is in
           <a href="https://github.com/Samrudh2006/pramana#limits">the README</a>.</p>
       </div>
-      <figure class="shot shot-side">
-        <img src="docs/shot-workspace.png" width="1533" height="750"
-             alt="The pramana workspace after three runs: the run rail on the left with two drift verdicts and one within-policy verdict, each with its hash; the policy and trace editors side by side; and under them the finding for the selected run.">
+    </div>
+          <figure class="shot">
+        <picture>
+          <source media="(max-width: 700px)"
+                  srcset="docs/shot-workspace-390.png 354w, docs/shot-workspace-390@2x.png 708w" sizes="354px">
+          <img src="docs/shot-workspace-1160.png" width="1160" height="517"
+               alt="The pramana workspace after three runs: the run rail on the left with two drift verdicts and one within-policy verdict, each with its hash; the policy and trace editors side by side; and under them the finding for the selected run.">
+        </picture>
         <figcaption>Three runs in the workspace: two drift, one within-policy, each with the hash of its report. A limit
           of the tool is that these are only the runs you feed it.</figcaption>
       </figure>
-    </div>
   </section>
 
 </main>
