@@ -1364,7 +1364,13 @@ def diff_reports(old: dict, new: dict) -> dict:
             cleared.append({"check": key[0], "agent": key[1], "tool": key[2], "detail": key[3], "count": count - after})
     added.sort(key=lambda v: (str(v["check"]), str(v["agent"]), str(v["detail"])))
     cleared.sort(key=lambda v: (str(v["check"]), str(v["agent"]), str(v["detail"])))
+    # Two reports from different builds are not two measurements of the same thing:
+    # the checks themselves may have changed, so a difference between them may say
+    # nothing about the agent. The report carries the build, so say it out loud.
+    old_tool = str(old.get("tool") or "")
+    new_tool = str(new.get("tool") or "")
     return {
+        "tool": {"old": old_tool, "new": new_tool, "differs": bool(old_tool and new_tool and old_tool != new_tool)},
         "old": {"verdict": old.get("verdict"), "violations": len(old.get("violations", [])),
                 "sha256": old.get("report_sha256"), "events": (old.get("evidence") or {}).get("events")},
         "new": {"verdict": new.get("verdict"), "violations": len(new.get("violations", [])),
@@ -1716,6 +1722,10 @@ def cmd_diff(args):
     else:
         print(f"old: {result['old']['verdict']}  {result['old']['violations']} violations  {result['old']['events']} events  {result['old']['sha256']}")
         print(f"new: {result['new']['verdict']}  {result['new']['violations']} violations  {result['new']['events']} events  {result['new']['sha256']}")
+        if result["tool"]["differs"]:
+            print(f"\nwarning: the reports came from different builds: old is {result['tool']['old']}, "
+                  f"new is {result['tool']['new']}")
+            print("         a difference below may be the checks changing rather than the agent")
         if not result["added"] and not result["cleared"]:
             print("\nno change in the violations reported")
         for v in result["added"]:

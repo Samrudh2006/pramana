@@ -79,21 +79,21 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 35.9 ms, 100,000 in 176.6 ms
+## 4. Load: 20,000 events in 34.2 ms, 100,000 in 170.2 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 35.9 ms
-# load: 100000 generated events, 0 violations, 176.6 ms
+# load: 20000 generated events, 0 violations, 34.2 ms
+# load: 100000 generated events, 0 violations, 170.2 ms
 ```
 
 Timing is a wall clock on a shared machine and moves by a few percent between runs; the command above is the
 reproduction, and the number in `results/measurement.json` is one run's.
 
-A second run uses a trace five times larger (seed 99). Both land at about 557,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 584,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -215,7 +215,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 148 tests ... OK
+# Ran 149 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling
@@ -274,7 +274,9 @@ python3 pramana.py diff old-report.json new-report.json
 ```
 
 A violation is matched on check, agent, tool and detail, so the same check firing on another agent counts as a
-different violation. Exit code is 1 when the new report adds a violation, so the command works as a gate on its own.
+different violation. Two reports from different builds are not two measurements of the same thing, so `diff` says
+which builds it compared before it lists anything: a difference between builds may be the checks changing rather
+than the agent. Exit code is 1 when the new report adds a violation, so the command works as a gate on its own.
 
 ## 11. A policy can say what a tool does
 

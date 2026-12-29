@@ -629,6 +629,21 @@ class ToolClasses(unittest.TestCase):
              "ts": "2026-01-01T00:00:03Z"})
         self.assertNotIn("PRM-008", checks(pramana.verify(policy, events)))
 
+    def test_a_diff_across_builds_says_which_builds_it_compared(self):
+        # A report carries the build that wrote it. Comparing two builds and listing
+        # only the violations invites reading a check change as an agent change.
+        def report(tool, violations):
+            return {"tool": tool, "verdict": "drift", "report_sha256": "x" * 64,
+                    "evidence": {"events": 2}, "violations": violations}
+
+        one = [{"check": "PRM-002", "agent": "a", "tool": "email", "detail": "denied"}]
+        same = pramana.diff_reports(report("pramana 1.7.7", one), report("pramana 1.7.7", one))
+        self.assertFalse(same["tool"]["differs"])
+        across = pramana.diff_reports(report("pramana 1.6.0", one), report("pramana 1.7.7", one))
+        self.assertTrue(across["tool"]["differs"])
+        self.assertEqual(across["tool"]["old"], "pramana 1.6.0")
+        self.assertEqual(across["tool"]["new"], "pramana 1.7.7")
+
     def test_lint_names_a_rule_that_can_never_match(self):
         # Each of these reads as protection and matches nothing, so the verdict comes
         # back clean with the clause apparently in force.
