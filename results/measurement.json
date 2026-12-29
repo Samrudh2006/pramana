@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-29T17:16:40Z",
+  "generated": "2026-12-29T19:14:58Z",
   "tool": {
     "name": "pramana",
     "version": "1.7.7"
@@ -209,23 +209,23 @@
   "load": {
     "events": 20000,
     "agents": 12,
-    "seconds": 0.0346,
-    "milliseconds": 34.6,
+    "seconds": 0.0334,
+    "milliseconds": 33.4,
     "violations": 0,
     "generated": true,
     "seed": 1234,
     "note": "generated so the timing can be reproduced; it measures speed, not detection quality",
-    "events_per_second": 577714,
+    "events_per_second": 598241,
     "larger": {
       "events": 100000,
-      "seconds": 0.162,
-      "milliseconds": 162.0,
+      "seconds": 0.1675,
+      "milliseconds": 167.5,
       "violations": 0,
-      "events_per_second": 617458
+      "events_per_second": 596903
     }
   },
   "tests": {
-    "count": 152,
+    "count": 153,
     "passed": true
   },
   "interop": {

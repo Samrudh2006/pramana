@@ -259,8 +259,12 @@ instead of in a build log nobody opens:
 ```bash
 python3 pramana.py verify policy.json trace.jsonl --report report.json || true
 python3 pramana.py export policy.json report.json --format sarif --out pramana.sarif --evidence trace.jsonl
-# {"format": "sarif", "results": 1, "rules": 9, "with_location": 1, "out": "pramana.sarif"}
+# {"format": "sarif", "results": 1, "rules": 10, "with_location": 1, "out": "pramana.sarif"}
 ```
+
+`--evidence` takes a directory as well as a file, and the location then names the session file the finding came from -
+`02-second.jsonl` line 2, not line 2 of whichever file happened to be first. Without that mapping a week of sessions
+produced findings with no location at all, which code scanning cannot show anywhere.
 
 Every check is a rule, not only the ones that fired, so the rule list is the tool's actual surface. Each result carries
 the check id, the severity as a SARIF level (`critical` and `high` are `error`, `medium` is `warning`, the rest `note`),
@@ -317,11 +321,11 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **34.6 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 577,714 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **162.0 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **33.4 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 598,241 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **167.5 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **152** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **153** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.

@@ -1880,22 +1880,27 @@ def cmd_scenarios(args):
     return 0 if result["summary"]["caught"] == result["summary"]["planted"] and result["summary"]["clean"] == result["summary"]["normal"] else 1
 
 
-def evidence_lines(path: str) -> dict:
-    """Map an event index to the line of a JSONL evidence file it came from.
+def _event_fingerprint(event: dict) -> tuple:
+    """What makes two evidence lines the same event, for pairing one with its line.
 
-    A blank line or a line that does not parse does not produce an event, so the
-    event index and the line number drift apart. Code scanning points at a line,
-    so the number is computed rather than assumed.
+    The index is left out: finding the index is the point. Two identical lines are
+    interchangeable, which is the only case where the pairing can be ambiguous, and
+    pointing at either of them is correct.
     """
-    lines = {}
+    return tuple(str(event.get(key) or "") for key in ("type", "role", "tool", "ts", "text", "args",
+                                                       "path", "url", "result"))
+
+
+def _lines_in_file(full: str, file_index: int) -> list:
+    """(fingerprint, line) for each event-shaped line of one evidence file."""
+    found = []
     try:
-        with open(path, "r", encoding="utf-8-sig", errors="replace") as fh:
+        with open(full, "r", encoding="utf-8-sig", errors="replace") as fh:
             text = fh.read()
     except OSError:
-        return lines
+        return found
     if text.strip().startswith("["):
-        return lines  # one JSON array: there are no lines to point at
-    index = 0
+        return found  # one JSON array: there are no lines to point at
     for number, line in enumerate(text.splitlines(), 1):
         line = line.strip()
         if not line:
@@ -1906,8 +1911,39 @@ def evidence_lines(path: str) -> dict:
             continue
         if not isinstance(record, dict):
             continue
-        lines[index] = number
-        index += 1
+        found.append((_event_fingerprint(normalise(record, 0, file_index)), number))
+    return found
+
+
+def evidence_lines(path: str) -> dict:
+    """Map an event index to (file label, line) in the evidence it came from.
+
+    A blank line or a line that does not parse does not produce an event, so the
+    event index and the line number drift apart; a directory of sessions makes the
+    drift larger, because the index runs across files. Code scanning points at a file
+    and a line, so both are computed from the same parse that produced the report -
+    without this, a directory of evidence produced findings with no location at all.
+    """
+    lines = {}
+    if os.path.isdir(path):
+        files, events, _errors = load_evidence(path)
+        available = {}
+        for file_index, full in enumerate(files):
+            for key, number in _lines_in_file(full, file_index):
+                available.setdefault((file_index, key), []).append(number)
+        for event in events:
+            key = (event.get("file", 0), _event_fingerprint(event))
+            found = available.get(key)
+            if not found:
+                continue
+            number = found.pop(0)
+            full = files[event.get("file", 0)] if event.get("file", 0) < len(files) else files[0]
+            label = os.path.relpath(full, path) if len(files) > 1 else os.path.basename(full)
+            lines[event.get("i")] = (label, number)
+        return lines
+    for key, number in _lines_in_file(path, 0):
+        # one file: the index is the order the lines appear in, as it always was
+        lines[len(lines)] = (os.path.basename(path), number)
     return lines
 
 
@@ -1959,10 +1995,11 @@ def to_sarif(policy: dict, report: dict, evidence: str = "") -> dict:
                 "report_sha256": report.get("report_sha256"),
             },
         }
-        line = line_of.get(violation.get("event"))
-        if line:
+        found = line_of.get(violation.get("event"))
+        if found:
+            label, line = found
             result["locations"] = [
-                {"physicalLocation": {"artifactLocation": {"uri": os.path.basename(evidence)},
+                {"physicalLocation": {"artifactLocation": {"uri": label},
                                       "region": {"startLine": line}}}
             ]
         results.append(result)

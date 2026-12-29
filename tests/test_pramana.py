@@ -868,6 +868,38 @@ class ToolClasses(unittest.TestCase):
         self.assertIn("checks with no finding: PRM-001", result.stdout, result.stdout)
         self.assertIn("never reached it", result.stdout, result.stdout)
 
+    def test_a_sarif_location_survives_a_directory_of_evidence(self):
+        # a directory of sessions is the documented way to verify a week of runs, and
+        # every finding in it came back with no location at all: the mapping assumed a
+        # single file, so code scanning had nowhere to point
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            first = os.path.join(temp, "01-first.jsonl")
+            second = os.path.join(temp, "02-second.jsonl")
+            open(first, "w", encoding="utf-8").write(
+                json.dumps({"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/work/a.md"}}) + "\n")
+            open(second, "w", encoding="utf-8").write(
+                json.dumps({"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/work/b.md"}}) + "\n"
+                + json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": "ls"}}) + "\n")
+            report = os.path.join(temp, "report.json")
+            subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                            os.path.join(HERE, "scenarios", "policy.json"), temp, "--report", report],
+                           capture_output=True, text=True)
+            sarif = os.path.join(temp, "out.sarif")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "export",
+                                     os.path.join(HERE, "scenarios", "policy.json"), report,
+                                     "--format", "sarif", "--out", sarif, "--evidence", temp],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            doc = json.load(open(sarif, encoding="utf-8"))
+            located = [r for r in doc["runs"][0]["results"] if r.get("locations")]
+            self.assertEqual(len(located), 1, doc["runs"][0]["results"])
+            place = located[0]["locations"][0]["physicalLocation"]
+            # the shell call is line 2 of the second file, not line 2 of the first
+            self.assertEqual(place["artifactLocation"]["uri"], "02-second.jsonl")
+            self.assertEqual(place["region"]["startLine"], 2)
+
     def test_a_baseline_gates_on_new_findings_only(self):
         # a team that already has findings needs "nothing new", not "nothing at all"
         import subprocess
