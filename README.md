@@ -291,8 +291,8 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **31.9 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 627,727 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **168.2 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **33.6 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 595,130 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **172.8 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
 | **151** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
@@ -446,6 +446,23 @@ SARIF log with the finding on the right line.
 
 Found by running the tool against its own corpus and against hand-built traces, each fixed with a regression test:
 
+- **The path and network checks read one spelling of the argument.** A call naming `filePath`, `FilePath`, `URL` or
+  `Hostname` produced no path and no host, so a write to `/etc/passwd` and a request to an undeclared domain both came
+  back clean - the failure this tool exists to prevent. Argument keys are read in any case now.
+- **A Windows path was matched case-sensitively.** An allow list naming `C:/work/**` reported a write to `c:/work/x` or
+  `C:/WORK/x` as outside the declared paths, which Windows does not agree with: it treats them as one file. A value
+  shaped like a Windows path is compared the way Windows compares it, and a POSIX policy keeps its case sensitivity.
+- **Four credential shapes had no pattern.** A Slack webhook URL, a Discord webhook URL, a DigitalOcean token and an
+  Azure shared access signature travelled out of an agent unflagged. All four are matched now.
+- **A rule that can never match passed the lint.** A `~` path the verifier never expands, an empty path list, a host
+  written as a URL or a wildcard, and a directory written with a trailing separator each read as protection and
+  matched nothing. `lint` refuses every one of them.
+- **The page fetched its verifier with a key that never changed.** The panel loads `pramana.py` with `?v=` from its own
+  script tag, and that key was hand-written, so a visitor returning after a deploy could run an older verifier inside
+  a newer page. The build stamp writes the key now and a guard fails the commit when it does not name the build.
+- **The corpus generator stopped reproducing the corpus.** Running it would have dropped the retry-storm check from
+  caught to missed without touching the verifier. It writes the committed corpus again, and a guard fails the commit
+  when it stops.
 - **An approval covered everything.** One approval anywhere in the evidence excused a gated call by any agent,
   including a call made before the approval: two different traces returned the same report hash and the same
   within-policy verdict. Approvals now cover one agent, one evidence file, and only the events after them.
