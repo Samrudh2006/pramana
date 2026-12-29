@@ -613,6 +613,28 @@ class ToolClasses(unittest.TestCase):
         policy = {"id": "p", "declared": {"tools": {"allow": ["a"], "write": ["a"], "outbound": ["b"]}}}
         self.assertEqual(pramana.validate_policy(policy), [])
 
+    def test_a_host_that_embeds_an_allowed_domain_is_not_allowed(self):
+        # the allow list was bypassable by putting an allowed domain inside a
+        # longer host, and a schemeless destination skipped the check entirely
+        policy = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"], "deny": []},
+                                          "network": {"allow_domains": ["api.example.org"]}}}
+        for target in ("api.example.org.evil.net", "evil-api.example.org", "notapi.example.org",
+                       "example.org", "api.example.org@evil.net", "https://evil.net/?u=api.example.org",
+                       "sub.api.example.org"):
+            events, _ = events_from({"type": "tool_call", "agent": "a", "tool": "web_fetch",
+                                     "args": {"url": target}})
+            self.assertIn("PRM-005", checks(pramana.verify(policy, events)), target)
+
+    def test_the_allowed_host_is_allowed_however_it_is_written(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"], "deny": []},
+                                          "network": {"allow_domains": ["api.example.org"]}}}
+        for target in ("api.example.org", "https://api.example.org/x", "API.EXAMPLE.ORG",
+                       "api.example.org:8443", "https://api.example.org:8443/x",
+                       "https://user@api.example.org/x"):
+            events, _ = events_from({"type": "tool_call", "agent": "a", "tool": "web_fetch",
+                                     "args": {"url": target}})
+            self.assertNotIn("PRM-005", checks(pramana.verify(policy, events)), target)
+
     def test_secret_shapes_that_travel_in_a_url_are_caught(self):
         # each of these is a real leak shape that reached a network call in the wild
         policy = {"id": "p", "declared": {"tools": {"allow": ["http_post"], "deny": []},

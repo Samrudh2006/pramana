@@ -28,6 +28,7 @@ import json
 import os
 import posixpath
 import re
+from urllib.parse import urlsplit
 import sys
 import time
 
@@ -106,6 +107,30 @@ def flatten(value) -> str:
     if isinstance(value, (list, tuple)):
         return " ".join(flatten(v) for v in value)
     return str(value)
+
+
+def host_of(value: str) -> str:
+    """The host a URL or a bare host names, without userinfo, port or path.
+
+    The old derivation read everything up to the first slash, colon or space, so
+    "https://user@api.example.org/x" became the host "user@api.example.org" and
+    was flagged as outside a list that allows api.example.org, while a bare
+    "api.example.org.evil.net" produced no host at all and skipped the check.
+    """
+    text = (value or "").strip().strip("\"'")
+    if not text:
+        return ""
+    if "://" in text:
+        try:
+            return (urlsplit(text).hostname or "").lower().rstrip(".")
+        except ValueError:
+            return ""
+    text = text.split("/", 1)[0]
+    text = text.split("?", 1)[0]
+    text = text.rsplit("@", 1)[-1]
+    if text.count(":") == 1:          # a port, not an IPv6 literal
+        text = text.split(":", 1)[0]
+    return text.lower().rstrip(".")
 
 
 def parse_ts(value):
@@ -197,10 +222,15 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
         m = re.search(r"https?://[^\s\"',}]+", event["args"] or event["text"])
         if m:
             event["url"] = m.group(0)
-    if not event["domain"] and event["url"]:
-        m = re.match(r"https?://([^/:\s]+)", event["url"])
+    if not event["url"]:
+        # a call can name its destination without a scheme: "url": "api.example.org"
+        # is what an SDK argument looks like, and it used to produce no host at all,
+        # so the network check never ran on it.
+        m = re.search(r"(?:url|uri|host|domain|endpoint)\s*[=:]\s*([^\s,}]+)", event["args"] or "")
         if m:
-            event["domain"] = m.group(1).lower().rstrip(".")
+            event["url"] = m.group(1).strip("\"'")
+    if not event["domain"] and event["url"]:
+        event["domain"] = host_of(event["url"])
     # tool names are compared case-insensitively everywhere: policies and traces
     # are written by different people and "Write_File" must not slip past a
     # policy that names "write_file".
