@@ -70,6 +70,18 @@ SECRET_RE = re.compile(
         r"rk_live_[0-9a-zA-Z]{24,}",
         r"AIza[0-9A-Za-z_-]{35}",
         r"xox[baprs]-[A-Za-z0-9-]{10,}",
+        # a Hugging Face token: hf_ and 34 characters. It travels in the same
+        # places an OpenAI key does, and a model download is exactly the call that
+        # carries it out.
+        r"hf_[A-Za-z0-9]{30,}",
+        # a JSON Web Token: three base64url segments, the first two decoding to
+        # JSON with an algorithm. Matched by shape rather than by content, so it
+        # does not need the header to say HS256.
+        r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
+        # a connection string with the password in it: scheme://user:secret@host.
+        # The password is the part a reviewer needs to see, and the shape is
+        # narrow enough not to fire on an ordinary URL.
+        r"\b[a-z][a-z0-9+.-]*://[^\s:/@]+:[^\s@/]{3,}@",
         r"-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----",
     ])
 )

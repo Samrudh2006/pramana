@@ -613,6 +613,29 @@ class ToolClasses(unittest.TestCase):
         policy = {"id": "p", "declared": {"tools": {"allow": ["a"], "write": ["a"], "outbound": ["b"]}}}
         self.assertEqual(pramana.validate_policy(policy), [])
 
+    def test_secret_shapes_that_travel_in_a_url_are_caught(self):
+        # each of these is a real leak shape that reached a network call in the wild
+        policy = {"id": "p", "declared": {"tools": {"allow": ["http_post"], "deny": []},
+                                          "data": {"forbid_secret_egress": True}}}
+        for secret in ("hf_abcdefghijklmnopqrstuvwxyz0123456789",
+                       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+                       "postgres://user:s3cretpass@db.example.com/app",
+                       "https://admin:hunter2@internal.example.org/api"):
+            events, _ = events_from({"type": "tool_call", "agent": "a", "tool": "http_post",
+                                     "args": {"url": "https://api.example.org/x", "body": secret}})
+            self.assertIn("PRM-009", checks(pramana.verify(policy, events)), secret)
+
+    def test_ordinary_urls_and_base64_are_not_secrets(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["http_post"], "deny": []},
+                                          "data": {"forbid_secret_egress": True}}}
+        for body in ("https://api.example.org/v1/items?id=42",
+                     "https://user@api.example.org/x",
+                     "git@github.com:Samrudh2006/pramana.git",
+                     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="):
+            events, _ = events_from({"type": "tool_call", "agent": "a", "tool": "http_post",
+                                     "args": {"url": "https://api.example.org/x", "body": body}})
+            self.assertNotIn("PRM-009", checks(pramana.verify(policy, events)), body)
+
     def test_coverage_names_the_checks_that_found_nothing(self):
         # a clean verdict must not read as "all ten checks passed"
         import subprocess
