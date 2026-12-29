@@ -182,6 +182,8 @@
       [s.caught + " / " + s.planted, "planted violations caught", "labelled corpus, one trace per check", "python3 pramana.py scenarios"],
       [s.false_positive_pct + "%", "false positives", s.clean + " of " + s.normal + " normal traces clean", "python3 pramana.py scenarios"],
       [m.determinism.identical ? "identical" : "differing", "report hash across " + m.determinism.runs + " runs", "three in memory, one after a reload from disk", "python3 measure.py"],
+      [typeof m.determinism.renamed_identical === "boolean" ? (m.determinism.renamed_identical ? "identical" : "differing") : "not measured",
+        "hash after renaming the evidence", "three timestamped events, files named forward and then in reverse", "python3 measure.py"],
       [m.load.milliseconds + " ms", m.load.events.toLocaleString() + " events verified", "generated timing trace, " + m.load.agents + " agents, seed " + m.load.seed + ", " + m.load.events_per_second.toLocaleString() + " events/s", "python3 measure.py"],
       [m.load.larger.milliseconds + " ms", m.load.larger.events.toLocaleString() + " events verified", "the same shape five times larger, " + m.load.larger.events_per_second.toLocaleString() + " events/s, so the cost grows with the evidence", "python3 measure.py"],
       [m.interop.misp_attributes, "MISP attributes exported", "one per violation, capped at 200, parsed back", "python3 pramana.py export policy.json report.json --format misp --out misp.json"],
