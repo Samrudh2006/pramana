@@ -1,4 +1,6 @@
 {
-  "_comment": "The numbers each picture draws, by the name results/figures.json gives them. scripts/check_svg_claims.py compares the two, so a picture cannot go on claiming a count the tool no longer has.",
-  "docs/banner.svg": ["Checks in the policy rubric"]
+  "_comment": "The numbers each picture draws, by the name results/figures.json gives them. scripts/check_svg_claims.py compares the two, so a picture cannot go on claiming a count the tool no longer has. A claim can also name the label the figure is drawn with and a scale.",
+  "docs/banner.svg": [
+    {"figure": "Checks in the policy rubric", "label": "checks"}
+  ]
 }

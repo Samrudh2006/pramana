@@ -13,9 +13,12 @@
     <text x="114" y="29" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="16" fill="#1c1a1b" letter-spacing="4">DETERMINISTIC</text>
   </g>
 
-  <text x="880" y="152" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6d676a" letter-spacing="1">10 checks</text>
-  <text x="880" y="174" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6d676a" letter-spacing="1">no model in the loop</text>
-  <text x="880" y="196" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6d676a" letter-spacing="1">sha256 in every report</text>
+  <!-- the three claims, grouped so a drawn number can be checked against the label it belongs to -->
+  <g id="claims">
+    <text x="880" y="152" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6d676a" letter-spacing="1">10 checks</text>
+    <text x="880" y="174" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6d676a" letter-spacing="1">no model in the loop</text>
+    <text x="880" y="196" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6d676a" letter-spacing="1">sha256 in every report</text>
+  </g>
 
   <text x="60" y="268" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6d676a" letter-spacing="1">python3 pramana.py verify policy.json trace.jsonl</text>
   <text x="1140" y="268" text-anchor="end" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6d676a" letter-spacing="1">MIT</text>

@@ -1,10 +1,14 @@
 #!/bin/sh
 # The staging guard, run by hand before every commit as well as by this hook.
 #
-# A hook is not guaranteed to run in this environment: core.hooksPath has been
-# found at /dev/null in a clone, which turns hooks off entirely, and setting it
-# reads back correctly while the effective value stays empty. So this file is a
-# convenience, not the evidence. scripts/precommit.py runs the same checks by
-# hand, and that is what a commit is expected to pass.
-set -e
-exec python3 scripts/check_staged.py --intends-all
+# A hook is not guaranteed to run in this environment: the sandbox passes
+# core.hooksPath=/dev/null through GIT_CONFIG_PARAMETERS on every git command,
+# which beats the repository setting, so `git config --get core.hooksPath` can
+# report this directory while the effective value is /dev/null. The guard is run
+# by hand through scripts/precommit.py before each commit; this file is a
+# convenience, not the evidence.
+#
+# A plain call, not `exec`: exec replaces the shell, so anything added after it
+# would never run. That exact bug left a hook reading as installed while it ran
+# only its first check.
+python3 scripts/check_staged.py --intends-all || exit 1

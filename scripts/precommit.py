@@ -22,8 +22,10 @@ given here.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -46,6 +48,31 @@ def staged_snapshot() -> str:
     return made
 
 
+def svg_claims_on_the_index() -> int:
+    """Run the drawn-number guard against the index, not HEAD.
+
+    check_svg_claims.py reads HEAD by design, so before a commit it would compare
+    the picture in the last commit. A throwaway worktree at a commit object built
+    from the index gives it the tree that is about to be committed.
+    """
+    snapshot = staged_snapshot()
+    worktree = tempfile.mkdtemp(prefix="pramana-precommit-")
+    add = subprocess.run(["git", "-C", HERE, "worktree", "add", "--detach", worktree, snapshot],
+                         capture_output=True, text=True)
+    if add.returncode != 0:
+        shutil.rmtree(worktree, ignore_errors=True)
+        print("-- could not build a worktree at the staged snapshot: %s" % add.stderr.strip(),
+              file=sys.stderr)
+        return 1
+    try:
+        print("== drawn numbers against the claims file")
+        return subprocess.run([sys.executable, os.path.join(worktree, "scripts", "check_svg_claims.py"),
+                               "--repo", worktree], cwd=worktree).returncode
+    finally:
+        subprocess.run(["git", "-C", HERE, "worktree", "remove", "--force", worktree],
+                       capture_output=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     failures = 0
@@ -55,8 +82,7 @@ def main(argv: list[str] | None = None) -> int:
     # one checked, or the guard passes by reading yesterday's file
     failures += run("README figures against their sources",
                     ["scripts/check_readme_row_numbers.py", "--repo", ".", "--ref", staged_snapshot()]) != 0
-    failures += run("drawn numbers against the claims file",
-                    ["scripts/check_svg_claims.py", "--repo", "."]) != 0
+    failures += svg_claims_on_the_index() != 0
     if failures:
         print("%d check(s) failed" % failures, file=sys.stderr)
         return 1
