@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Commit with the owner's identity set by this script, not by whoever is typing.
+
+A clone with no local identity does not fail: it takes whatever the environment offers,
+which in an agent workspace is the agent's own name. That reached this repository twice,
+and both times only a read-back caught it. Setting `user.name` in .git/config is one line
+of defence and a second clone is a second chance to forget it, so the identity is written
+into the environment of the commit itself here - there is no place left to type it - and
+then read back off the commit that landed.
+
+The hook in .githooks/ cannot be relied on: this sandbox passes core.hooksPath=/dev/null
+through GIT_CONFIG_PARAMETERS on every git command, which beats the repository setting, so
+a hook reads as installed and never runs. `git config --get core.hooksPath` reporting
+/dev/null while .git/config names .githooks is that override, not a mistake in the config.
+So the checks run here, in the command, and the hook stays wired for clones where hooks do
+run.
+
+    python3 scripts/commit.py -m "what changed"
+    python3 scripts/commit.py -F message.txt
+    git log -1 --format='%an <%ae> | %cn <%ce>'      # what it prints back
+
+Exit 0 only when the checks passed, the commit landed, and both identities on it are the
+owner's.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(HERE, "scripts"))
+
+from check_commit_identity import EMAIL, NAME  # noqa: E402  the one place the identity lives
+
+EXPECTED = "%s <%s>" % (NAME, EMAIL)
+
+
+def git(*args: str, env=None) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", HERE, *args], capture_output=True, text=True, env=env)
+
+
+def staged_changes() -> int:
+    return len([line for line in git("diff", "--cached", "--name-only").stdout.splitlines() if line.strip()])
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("-m", "--message", default="")
+    ap.add_argument("-F", "--message-file", default="")
+    ap.add_argument("--identity", default=EXPECTED,
+                    help="the identity this commit will carry; anything but the owner's is refused")
+    args = ap.parse_args()
+    if not args.message and not args.message_file:
+        print("error: give -m or -F; this script does not open an editor", file=sys.stderr)
+        return 2
+    if args.identity.strip() != EXPECTED:
+        # the refusal, before anything is written: a commit is hard to take back, and the
+        # value that would have landed is the useful part of the message
+        print("error: refusing to commit as %r; every commit here is %r" % (args.identity.strip(), EXPECTED),
+              file=sys.stderr)
+        return 1
+    if not staged_changes():
+        print("error: nothing staged, so there is nothing to commit", file=sys.stderr)
+        return 1
+
+    env = dict(os.environ,
+               GIT_AUTHOR_NAME=NAME, GIT_AUTHOR_EMAIL=EMAIL,
+               GIT_COMMITTER_NAME=NAME, GIT_COMMITTER_EMAIL=EMAIL)
+    checks = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "precommit.py")],
+                            cwd=HERE, env=env)
+    if checks.returncode != 0:
+        print("error: precommit failed, so nothing was committed", file=sys.stderr)
+        return 1
+
+    command = ["commit"]
+    if args.message_file:
+        command += ["-F", args.message_file]
+    else:
+        command += ["-m", args.message]
+    made = git(*command, env=env)
+    sys.stdout.write(made.stdout)
+    sys.stderr.write(made.stderr)
+    if made.returncode != 0:
+        print("error: git commit failed; nothing landed", file=sys.stderr)
+        return 1
+
+    fields = git("log", "-1", "--format=%an%n%ae%n%cn%n%ce").stdout.splitlines()
+    if len(fields) < 4:
+        print("error: could not read the identity back off the commit", file=sys.stderr)
+        return 1
+    author, author_email, committer, committer_email = fields[:4]
+    landed = "%s <%s> | %s <%s>" % (author, author_email, committer, committer_email)
+    print("committed as %s" % landed)
+    if author != NAME or author_email != EMAIL or committer != NAME or committer_email != EMAIL:
+        print("error: the commit landed with the wrong identity: %s" % landed, file=sys.stderr)
+        print("       fix it with: git commit --amend --reset-author --no-edit", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

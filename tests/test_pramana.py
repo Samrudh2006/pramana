@@ -2101,3 +2101,38 @@ class EvidenceOnStdin(unittest.TestCase):
                              json.loads(from_stdin.stdout)["report_sha256"])
         finally:
             shutil.rmtree(root, ignore_errors=True)
+
+
+class CommitsCarryTheOwnerIdentity(unittest.TestCase):
+    """The identity is set by the commit script, not by whoever is typing.
+
+    Hooks do not run in this sandbox (core.hooksPath=/dev/null arrives on the git command
+    line and beats the repository setting), so a guard that lived in one would enforce
+    nothing. scripts/commit.py writes the identity into the commit's environment and
+    refuses to commit under any other name, before anything is written.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import commit  # noqa: E402
+        import check_commit_identity  # noqa: E402
+        cls.commit = commit
+        cls.identity = check_commit_identity
+
+    def test_the_expected_identity_is_the_one_the_guard_checks(self):
+        self.assertEqual(self.commit.EXPECTED,
+                         "%s <%s>" % (self.identity.NAME, self.identity.EMAIL))
+
+    def test_a_wrong_identity_is_refused_before_anything_is_written(self):
+        before = subprocess.run(["git", "-C", HERE, "rev-parse", "HEAD"],
+                                capture_output=True, text=True).stdout.strip()
+        result = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "commit.py"),
+                                 "-m", "probe", "--identity", "Wrong Name <wrong@example.com>"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Wrong Name <wrong@example.com>", result.stderr)
+        self.assertIn(self.commit.EXPECTED, result.stderr)
+        after = subprocess.run(["git", "-C", HERE, "rev-parse", "HEAD"],
+                               capture_output=True, text=True).stdout.strip()
+        self.assertEqual(before, after, "a refused commit moved HEAD")
