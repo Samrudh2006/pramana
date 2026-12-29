@@ -868,6 +868,38 @@ class ToolClasses(unittest.TestCase):
         self.assertIn("checks with no finding: PRM-001", result.stdout, result.stdout)
         self.assertIn("never reached it", result.stdout, result.stdout)
 
+    def test_a_baseline_gates_on_new_findings_only(self):
+        # a team that already has findings needs "nothing new", not "nothing at all"
+        import subprocess
+        base = [sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                os.path.join(HERE, "scenarios", "policy.json")]
+        denied = os.path.join(HERE, "scenarios", "planted", "PRM_002__denied_tool.jsonl")
+        escape = os.path.join(HERE, "scenarios", "planted", "PRM_003__write_outside_paths.jsonl")
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            baseline = os.path.join(temp, "baseline.json")
+            first = subprocess.run(base + [denied, "--json"], capture_output=True, text=True)
+            open(baseline, "w", encoding="utf-8").write(first.stdout)
+            # the same finding again is not news
+            same = subprocess.run(base + [denied, "--baseline", baseline], capture_output=True, text=True)
+            self.assertEqual(same.returncode, 0, same.stdout)
+            self.assertIn("0 new, 0 cleared, 1 unchanged", same.stdout)
+            # a different one is
+            new = subprocess.run(base + [escape, "--baseline", baseline], capture_output=True, text=True)
+            self.assertEqual(new.returncode, 1, new.stdout)
+            self.assertIn("PRM-003", new.stdout)
+            # and a new finding below the floor still passes, the way --fail-on says
+            below = subprocess.run(base + [escape, "--baseline", baseline, "--fail-on", "critical"],
+                                   capture_output=True, text=True)
+            self.assertEqual(below.returncode, 0, below.stdout)
+            # the JSON carries the comparison beside the report, outside the hash
+            withjson = json.loads(subprocess.run(base + [denied, "--json", "--baseline", baseline],
+                                                 capture_output=True, text=True).stdout)
+            plain = json.loads(first.stdout)
+            self.assertEqual(withjson["baseline"]["unchanged"], 1)
+            self.assertIn("not part of the hash", withjson["baseline"]["note"])
+            self.assertEqual(withjson["report_sha256"], plain["report_sha256"])
+
     def test_coverage_reaches_the_json_output_without_moving_the_hash(self):
         # --coverage printed two lines in text mode and nothing at all in JSON mode, so a
         # pipeline asking for it got silence and no way to tell that from satisfaction

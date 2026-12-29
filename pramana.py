@@ -1413,8 +1413,24 @@ def cmd_verify(args):
         print(f"error: {problem}", file=sys.stderr)
         return 2
     warnings = validate_policy(policy)
+    baseline = None
+    if args.baseline:
+        try:
+            with open(args.baseline, "r", encoding="utf-8-sig") as fh:
+                baseline = json.load(fh)
+        except FileNotFoundError:
+            print(f"error: baseline not found: {args.baseline}", file=sys.stderr)
+            return 2
+        except json.JSONDecodeError as exc:
+            print(f"error: baseline is not valid JSON: {exc.msg} (line {exc.lineno})", file=sys.stderr)
+            return 2
+        problem = report_problem(baseline)
+        if problem:
+            print(f"error: {args.baseline}: {problem}", file=sys.stderr)
+            return 2
     violations = verify(policy, events)
     report = build_report(policy, files, events, violations, errors, warnings)
+    since = diff_reports(baseline, report) if baseline is not None else None
     if args.report:
         problem = write_text(args.report, json.dumps(report, indent=2, sort_keys=True) + "\n")
         if problem:
@@ -1435,6 +1451,15 @@ def cmd_verify(args):
                 "without_finding": [c for c in sorted(CHECKS) if c not in fired],
                 "note": "added after report_sha256 was computed; not part of the hash",
             }
+        if since is not None:
+            payload = dict(payload)
+            payload["baseline"] = {
+                "file": args.baseline,
+                "new": since["added"],
+                "cleared": since["cleared"],
+                "unchanged": since["unchanged"],
+                "note": "added after report_sha256 was computed; not part of the hash",
+            }
         json.dump(payload, sys.stdout, indent=2, sort_keys=True)
         sys.stdout.write("\n")
     else:
@@ -1448,6 +1473,13 @@ def cmd_verify(args):
             print(f"[{v['severity'].upper():<12}] {v['check']}  {v['title']}")
             print(f"  agent {v['agent']}  event {v['event']}  tool {v['tool'] or '-'}")
             print(f"  {v['detail']}")
+        if since is not None:
+            # a baseline turns the gate into "nothing new", which is how a team adopts
+            # a check without cleaning up every finding it already has
+            print(f"\nagainst {args.baseline}: {len(since['added'])} new, {len(since['cleared'])} cleared, "
+                  f"{since['unchanged']} unchanged")
+            for v in since["added"]:
+                print(f"  new      {v['check']}  agent {v['agent']}  tool {v['tool'] or '-'}  x{v['count']}")
         # the same word the panel shows: a run whose evidence did not fully
         # parse must not read as a clean verdict, even when nothing was caught
         word = "partial evidence" if errors else report["verdict"]
@@ -1472,7 +1504,12 @@ def cmd_verify(args):
         return 1
     if args.fail_on and args.fail_on != "none":
         floor = SEV_RANK[args.fail_on]
-        if any(SEV_RANK[v["severity"]] >= floor for v in violations):
+        if since is not None:
+            # with a baseline the question is what this run added, not what the agent
+            # has ever done: a finding the baseline already carries has been accepted
+            if any(SEV_RANK[CHECKS[v["check"]]["severity"]] >= floor for v in since["added"]):
+                return 1
+        elif any(SEV_RANK[v["severity"]] >= floor for v in violations):
             return 1
     return 0
 
@@ -2020,6 +2057,8 @@ def main(argv=None) -> int:
                    help="lowest severity that fails the run; none reports without failing")
     v.add_argument("--allow-empty", action="store_true", help="exit 0 when the evidence holds no events")
     v.add_argument("--allow-parse-errors", action="store_true", help="exit 0 when some evidence lines did not parse")
+    v.add_argument("--baseline", default=None,
+                   help="a previous report: fail only on violations this run adds to it")
     v.add_argument("--coverage", action="store_true",
                    help="after the verdict, name the checks that produced no finding")
     v.set_defaults(func=cmd_verify)
