@@ -649,3 +649,13 @@
     status(ok ? "report copied" : "copy blocked by the browser, select the hash line instead");
   }
 })();
+
+/* the deploy stamps the commit into a meta tag, so the served page can say which
+   build it is. A measurement can then record what it read instead of guessing. */
+(function () {
+  var meta = document.querySelector('meta[name="pramana-build"]');
+  var el = document.getElementById('build');
+  if (!meta || !el) return;
+  var sha = (meta.getAttribute('content') || '').trim();
+  if (sha && sha !== 'dev') { el.textContent = sha.slice(0, 7); el.title = sha; }
+})();
