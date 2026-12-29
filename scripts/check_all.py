@@ -31,6 +31,7 @@ def gates(with_measure: bool) -> list[tuple[str, list[str]]]:
         ("shipped policy lints", [py, "pramana.py", "lint", "scenarios/policy.json"]),
         ("corpus matches its generator", [py, "scripts/check_scenarios_reproduce.py"]),
         ("asset key names this build", [py, "scripts/check_asset_version.py"]),
+        ("load spread within its recorded range", [py, "scripts/check_load_spread.py"]),
         ("published figures are current", [py, "scripts/render_figures.py", "--check"]),
     ]
     if with_measure:

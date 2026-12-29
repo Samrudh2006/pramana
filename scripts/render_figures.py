@@ -174,12 +174,15 @@ def readme_table(document):
         "| three timestamped events written into files named forward and in reverse: with timestamps the "
         "report is ordered by time, so renaming an export must not move the hash "
         "| `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |",
-        f"| **{load.get('milliseconds', 0)} ms** for {load.get('events', 0):,} events "
-        f"| generated timing trace, {load.get('agents', 0)} agents, seed {load.get('seed', 0)}, about "
+        f"| **{load.get('milliseconds', 0)} ms** median for {load.get('events', 0):,} events "
+        f"| median of {load.get('runs', 0)} timed runs on {load.get('machine', '')}, "
+        f"{load.get('fastest_milliseconds', 0)}-{load.get('slowest_milliseconds', 0)} ms, about "
         f"{load.get('events_per_second', 0):,} events/s "
         "| `results/measurement.json -> load` | `python3 measure.py` |",
-        f"| **{larger.get('milliseconds', 0)} ms** for {larger.get('events', 0):,} events "
-        "| the same shape five times larger, same rate, so cost grows with the evidence "
+        f"| **{larger.get('milliseconds', 0)} ms** median for {larger.get('events', 0):,} events "
+        f"| median of {larger.get('runs', 0)} timed runs, "
+        f"{larger.get('fastest_milliseconds', 0)}-{larger.get('slowest_milliseconds', 0)} ms, the same shape "
+        "five times larger "
         "| `results/measurement.json -> load.larger` | `python3 measure.py` |",
         f"| **{interop.get('misp_attributes', 0)}** MISP attributes | one per violation, capped per event, "
         "parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |",
@@ -232,12 +235,15 @@ def rewrite_facts():
     tests = document.get("tests", {}).get("count", 0)
     version = document.get("tool", {}).get("version")
     pairs = [
-        (r"## 4\. Load: 20,000 events in [\d.]+ ms, 100,000 in [\d.]+ ms",
-         f"## 4. Load: 20,000 events in {load.get('milliseconds')} ms, 100,000 in {larger.get('milliseconds')} ms"),
-        (r"# load: 20000 generated events, 0 violations, [\d.]+ ms",
-         f"# load: 20000 generated events, 0 violations, {load.get('milliseconds')} ms"),
-        (r"# load: 100000 generated events, 0 violations, [\d.]+ ms",
-         f"# load: 100000 generated events, 0 violations, {larger.get('milliseconds')} ms"),
+        (r"## 4\. Load: 20,000 events in [\d.]+ ms median \(\d+ runs\), 100,000 in [\d.]+ ms median",
+         f"## 4. Load: 20,000 events in {load.get('milliseconds')} ms median ({load.get('runs')} runs), "
+         f"100,000 in {larger.get('milliseconds')} ms median"),
+        (r"# load: 20000 generated events, 0 violations, median [\d.]+ ms of \d+ runs \([\d.-]+ ms\)",
+         f"# load: 20000 generated events, 0 violations, median {load.get('milliseconds')} ms of "
+         f"{load.get('runs')} runs ({load.get('fastest_milliseconds')}-{load.get('slowest_milliseconds')} ms)"),
+        (r"# load: 100000 generated events, 0 violations, median [\d.]+ ms of \d+ runs \([\d.-]+ ms\)",
+         f"# load: 100000 generated events, 0 violations, median {larger.get('milliseconds')} ms of "
+         f"{larger.get('runs')} runs ({larger.get('fastest_milliseconds')}-{larger.get('slowest_milliseconds')} ms)"),
         (r"Both land at about [\d,]+ events per second",
          f"Both land at about {int(round(load.get('events_per_second', 0), -3)):,} events per second"),
         (r"# Ran \d+ tests \.\.\. OK", f"# Ran {tests} tests ... OK"),

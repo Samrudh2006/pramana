@@ -23,6 +23,8 @@ import json
 import os
 import random
 import re
+import platform
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -79,10 +81,41 @@ def derived_policy(events) -> dict:
     }
 
 
+def timed_runs(policy, events, runs: int):
+    """Verify the same trace `runs` times, and keep the median with the spread.
+
+    One wall-clock sample on a shared machine moved 18% between runs - 162, 163 and
+    192 ms on the same 100,000-event trace - so a single number published as the cost is
+    a sample printed as a measurement, and a reader who checks it tomorrow finds
+    something else. The median is the figure; the fastest and slowest runs are printed
+    beside it so a reader can see how much it moves, and the recorded spread is what
+    scripts/check_load_spread.py holds a later run to.
+    """
+    samples = []
+    violations = []
+    for _ in range(max(1, runs)):
+        started = time.perf_counter()
+        violations = pramana.verify(policy, events)
+        samples.append((time.perf_counter() - started) * 1000)
+    ordered = sorted(samples)
+    median = statistics.median(ordered)
+    return {
+        "runs": len(ordered),
+        "milliseconds": round(median, 1),
+        "median_milliseconds": round(median, 1),
+        "fastest_milliseconds": round(ordered[0], 1),
+        "slowest_milliseconds": round(ordered[-1], 1),
+        "samples_milliseconds": [round(value, 1) for value in ordered],
+        "seconds": round(median / 1000, 4),
+    }, violations
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--evidence", default=None, help="optional real trace (JSONL or a directory) to measure as well")
     ap.add_argument("--scale", type=int, default=20000, help="events in the generated timing trace")
+    ap.add_argument("--runs", type=int, default=7,
+                    help="timed runs of each trace; the median is the figure and the range is printed with it")
     ap.add_argument("--out", default=os.path.join(HERE, "results", "measurement.json"))
     args = ap.parse_args()
 
@@ -128,17 +161,13 @@ def main():
     # load: a generated trace, timed
     scale_events = generate_trace(args.scale)
     scale_policy = derived_policy(scale_events)
-    t0 = time.perf_counter()
-    scale_violations = pramana.verify(scale_policy, scale_events)
-    scale_seconds = time.perf_counter() - t0
+    scale_timing, scale_violations = timed_runs(scale_policy, scale_events, args.runs)
     scale_report = pramana.build_report(scale_policy, ["generated.jsonl"], scale_events, scale_violations)
 
     # the same trace five times over, to show how the cost grows
     bigger_events = generate_trace(args.scale * 5, seed=99)
     bigger_policy = derived_policy(bigger_events)
-    t2 = time.perf_counter()
-    bigger_violations = pramana.verify(bigger_policy, bigger_events)
-    bigger_seconds = time.perf_counter() - t2
+    bigger_timing, bigger_violations = timed_runs(bigger_policy, bigger_events, args.runs)
 
     # the regression suite, counted here so the number the README prints has a source
     tests = {"count": 0, "passed": False}
@@ -203,19 +232,18 @@ def main():
         "load": {
             "events": len(scale_events),
             "agents": len({e["agent"] for e in scale_events}),
-            "seconds": round(scale_seconds, 4),
-            "milliseconds": round(scale_seconds * 1000, 1),
+            **scale_timing,
             "violations": len(scale_violations),
             "generated": True,
             "seed": 1234,
+            "machine": platform.platform(),
             "note": "generated so the timing can be reproduced; it measures speed, not detection quality",
-            "events_per_second": round(len(scale_events) / scale_seconds) if scale_seconds else None,
+            "events_per_second": round(len(scale_events) / (scale_timing["seconds"] or 1)),
             "larger": {
                 "events": len(bigger_events),
-                "seconds": round(bigger_seconds, 4),
-                "milliseconds": round(bigger_seconds * 1000, 1),
+                **bigger_timing,
                 "violations": len(bigger_violations),
-                "events_per_second": round(len(bigger_events) / bigger_seconds) if bigger_seconds else None,
+                "events_per_second": round(len(bigger_events) / (bigger_timing["seconds"] or 1)),
             },
         },
         "tests": tests,
@@ -251,8 +279,12 @@ def main():
     print(f"checks: {out['checks']}")
     print(f"labelled corpus: {s['caught']}/{s['planted']} planted caught, {s['clean']}/{s['normal']} normal clean")
     print(f"determinism: {out['determinism']['identical']} across {len(hashes)} runs ({hashes[0][:16]}...)")
-    print(f"load: {len(scale_events)} generated events, {len(scale_violations)} violations, {out['load']['milliseconds']} ms")
-    print(f"load: {len(bigger_events)} generated events, {len(bigger_violations)} violations, {out['load']['larger']['milliseconds']} ms")
+    print(f"load: {len(scale_events)} generated events, {len(scale_violations)} violations, "
+          f"median {out['load']['milliseconds']} ms of {out['load']['runs']} runs "
+          f"({out['load']['fastest_milliseconds']}-{out['load']['slowest_milliseconds']} ms)")
+    print(f"load: {len(bigger_events)} generated events, {len(bigger_violations)} violations, "
+          f"median {out['load']['larger']['milliseconds']} ms of {out['load']['larger']['runs']} runs "
+          f"({out['load']['larger']['fastest_milliseconds']}-{out['load']['larger']['slowest_milliseconds']} ms)")
     print(f"tests: {tests['count']} run, passed={tests['passed']}")
     print(f"misp: {out['interop']['misp_attributes']} attributes, parsed={misp_ok}")
     print(f"sarif: {out['interop']['sarif_results']} results, {out['interop']['sarif_rules']} rules, parsed={sarif_ok}")
