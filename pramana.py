@@ -83,6 +83,15 @@ SECRET_RE = re.compile(
         # The password is the part a reviewer needs to see, and the shape is
         # narrow enough not to fire on an ordinary URL.
         r"\b[a-z][a-z0-9+.-]*://[^\s:/@]+:[^\s@/]{3,}@",
+        # a webhook URL is a credential: anyone holding it can post into the
+        # channel. Both shapes below are fixed enough to match by sight.
+        r"https://hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]+",
+        r"https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_-]+",
+        # a DigitalOcean token: dop_v1_ and 64 hex characters.
+        r"dop_v1_[0-9a-f]{64}",
+        # an Azure shared access signature travels as a query parameter, so the
+        # string itself carries no prefix: sig= followed by a long base64 blob.
+        r"[?&](?:sig|signature)=[A-Za-z0-9%]{20,}",
         r"-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----",
     ])
 )
