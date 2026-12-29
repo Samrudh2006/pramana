@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pramana - policy drift verifier for AI agents</title>
 <meta name="description" content="pramana reads an AI agent's declared policy and the evidence of what it actually did, then reports every point where they disagree. Deterministic, no model in the loop: same policy and evidence in, same hashed report out. Run it on your own policy and trace in the browser workspace.">
-<meta name="pramana-build" content="10ff0c80b2203093acc9a4ce3b72dcb4d9b308a2">
+<meta name="pramana-build" content="ca9974e9e8556420b4bc603366efd37aa5874193">
 <meta property="og:title" content="pramana - policy drift verifier for AI agents">
 <meta property="og:description" content="Declared policy in, agent evidence in, a hashed verdict out. Ten checks, no model in the loop.">
 <meta property="og:type" content="website">
@@ -252,7 +252,8 @@ python3 pramana.py export policy.json report.json --format misp --out misp.json<
         <p class="fineprint">
           <code>verify</code> exits 1 on a violation at or above <code>--fail-on</code>, on evidence that will not parse,
           and on evidence that is empty. <code>lint</code> exits 1 on a policy clause the verifier cannot use - a typo, an empty
-          path list, a <code>~</code> the verifier never expands, a host entry written as a URL - so a rule that
+          path list, a <code>~</code> the verifier never expands, a directory written with a trailing slash, a host entry written as a
+          URL - so a rule that
           would never match fails the build instead of reading as protection. <code>--coverage</code> prints the checks that produced no
           finding, because a clean verdict does not mean all ten were satisfied.
         </p>
@@ -329,6 +330,6 @@ python3 pramana.py export policy.json report.json --format misp --out misp.json<
   <a href="https://github.com/Samrudh2006/pramana">source</a>
 </footer>
 
-<script src="app.js?v=1.7.7-10ff0c8"></script>
+<script src="app.js?v=1.7.7-ca9974e"></script>
 </body>
 </html>
