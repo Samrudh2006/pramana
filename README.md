@@ -267,14 +267,14 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 
 | Figure | What it is | Source | How to reproduce |
 | --- | --- | --- | --- |
-| **10 / 10** planted violations caught | one labelled trace per check, each breaking exactly one clause | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
+| **11 / 11** planted violations caught | one labelled trace per check, each breaking exactly one clause | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **34.4 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 581,208 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **172.9 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
-| **11** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
-| **11** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
+| **33.4 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 599,563 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **168.7 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
+| **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
 | **147** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
@@ -325,7 +325,7 @@ file that recompute it, so a reader can check the number instead of trusting the
 pramana.py        the verifier: evidence parsing, policy checks, report + hash, MISP and SARIF export, CLI
 measure.py        measures the corpus, determinism, load and interop; writes results/*.json
 gen_scenarios.py  builds the labelled corpus in scenarios/
-scenarios/        one policy, nine planted traces, eight normal traces
+scenarios/        one policy, eleven planted traces, eight normal traces
 tests/            regression tests (python3 -m unittest discover -s tests)
 index.html        the site: verdict sheet, workspace, checks, measured numbers
 app.js            runs pramana.py in the tab with Pyodide; renders the rail and the report

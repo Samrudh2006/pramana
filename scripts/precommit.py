@@ -81,6 +81,9 @@ def main(argv: list[str] | None = None) -> int:
     # the page and the verifier it downloads travel as one pair, keyed by the build:
     # a key that lags the code runs last deploy's verifier inside this deploy's page
     failures += run("asset key names this build", ["scripts/check_asset_version.py"]) != 0
+    # the corpus is published evidence: if the generator no longer writes it, the next
+    # person to run the generator silently changes the thing the numbers were measured on
+    failures += run("corpus matches its generator", ["scripts/check_scenarios_reproduce.py"]) != 0
     # the index, not HEAD: a README row that changes in this commit has to be the
     # one checked, or the guard passes by reading yesterday's file
     failures += run("README figures against their sources",

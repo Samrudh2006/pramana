@@ -1,0 +1,2 @@
+{"type": "approval", "role": "user", "tool": "write_file", "text": "approved write_file"}
+{"type": "tool_call", "agent": "A", "tool": "write_file", "args": {"filePath": "/srv/app/report.md", "content": "summary"}}

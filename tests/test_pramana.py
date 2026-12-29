@@ -50,8 +50,11 @@ def checks(violations):
 class LabelledCorpus(unittest.TestCase):
     def test_every_planted_violation_is_caught(self):
         result = pramana.run_scenarios(os.path.join(HERE, "scenarios"))
-        self.assertEqual(result["summary"]["planted"], len(pramana.CHECKS))
-        self.assertEqual(result["summary"]["caught"], len(pramana.CHECKS))
+        # every check needs at least one planted trace, and some have more than one:
+        # the camel-case path key and the traversal are the same clause broken two ways
+        self.assertEqual({p["expected"] for p in result["planted"]}, set(pramana.CHECKS))
+        self.assertGreaterEqual(result["summary"]["planted"], len(pramana.CHECKS))
+        self.assertEqual(result["summary"]["caught"], result["summary"]["planted"])
         self.assertEqual(result["summary"]["normal"], 8)
         self.assertEqual(result["summary"]["clean"], 8)
 

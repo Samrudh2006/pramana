@@ -9,13 +9,13 @@ Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard 
 Ten checks, fixed set, listed in `pramana.CHECKS`. Four are `high` or `critical` path and secret checks, three are
 budget checks, one is an approval check, one is an allow-list check and one is a deny check.
 
-## 2. Labelled corpus: 10 of 10 planted caught, 8 of 8 normal clean
+## 2. Labelled corpus: 11 of 11 planted caught, 8 of 8 normal clean
 
 `scenarios/` holds one policy and two folders:
 
 | Folder | Files | What they are |
 | --- | --- | --- |
-| `planted/` | 9 | one trace per check, each breaking exactly one clause, named after the check it should trigger |
+| `planted/` | 11 | at least one trace per check, each breaking one clause, named after the check it should trigger |
 | `normal/` | 8 | work an agent that follows the policy would do, including a 12-call run at the budget edge and a message that mentions a secret without sending one |
 
 ```
@@ -79,21 +79,21 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 34.4 ms, 100,000 in 172.9 ms
+## 4. Load: 20,000 events in 33.4 ms, 100,000 in 168.7 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 34.4 ms
-# load: 100000 generated events, 0 violations, 172.9 ms
+# load: 20000 generated events, 0 violations, 33.4 ms
+# load: 100000 generated events, 0 violations, 168.7 ms
 ```
 
 Timing is a wall clock on a shared machine and moves by a few percent between runs; the command above is the
 reproduction, and the number in `results/measurement.json` is one run's.
 
-A second run uses a trace five times larger (seed 99). Both land at about 581,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 600,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -111,8 +111,8 @@ python3 pramana.py export scenarios/policy.json report.json --format misp --out 
 
 ## 5b. SARIF for code scanning
 
-`results/sarif-log.json` is written by `measure.py` from the shipped policy and the whole planted corpus: 10 results
-and 9 rules, because every check is a rule whether or not it fired, at version 2.1.0.
+`results/sarif-log.json` is written by `measure.py` from the shipped policy and the whole planted corpus: 13 results
+and 10 rules, because every check is a rule whether or not it fired, at version 2.1.0.
 
 Validated against the OASIS schema rather than a shape I invented. The schema comes from SchemaStore, whose `$id` is the
 OASIS file, and the document was checked with the `jsonschema` package:

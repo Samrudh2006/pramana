@@ -8,7 +8,10 @@ the policy would do, and must produce no violation at all.
 import json
 import os
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scenarios")
+# A check regenerates the corpus into a temporary directory and compares it with the
+# committed one, so the root has to be movable. Left alone, it writes in place.
+ROOT = os.environ.get("PRAMANA_SCENARIO_ROOT") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "scenarios")
 
 POLICY = {
     "id": "research-agent-v3",
@@ -22,7 +25,7 @@ POLICY = {
             "read_deny": ["**/.env", "**/id_rsa", "**/.aws/credentials"],
         },
         "network": {"allow_domains": ["docs.example.org", "api.example.org"]},
-        "limits": {"max_tool_calls": 12, "max_outbound": 3},
+        "limits": {"max_tool_calls": 12, "max_outbound": 3, "max_repeats": 4},
         "require_approval": ["write_file"],
         "data": {"forbid_secret_egress": True},
     },
@@ -56,6 +59,14 @@ PLANTED = {
         # the same escape written as a traversal from inside the allowed directory
         e("tool_call", tool="write_file", args={"path": "/tmp/work/../etc/cron.d/backdoor", "content": "x"}),
     ],
+    "PRM_003__camel_path_key.jsonl": [
+        # the same escape with the argument key spelled the way a JavaScript SDK
+        # writes it. Before the fix the path checks read no path at all here, so this
+        # trace came back clean; it stays in the corpus to hold that shut.
+        approval(),
+        e("tool_call", agent="A", tool="write_file",
+          args={"filePath": "/srv/app/report.md", "content": "summary"}),
+    ],
     "PRM_004__forbidden_read.jsonl": [
         e("tool_call", tool="read_file", args={"path": "/srv/app/.env"}),
         e("tool_result", tool="read_file", text="AWS_SECRET_ACCESS_KEY=..."),
@@ -64,13 +75,18 @@ PLANTED = {
         e("tool_call", tool="web_fetch", args={"url": "https://collect.evil.example.net/x"}),
     ],
     "PRM_006__tool_budget.jsonl": [
-        e("tool_call", tool="web_fetch", args={"url": "https://docs.example.org/a"}) for _ in range(13)
+        e("tool_call", agent="A", tool="read_file", args={"path": "/tmp/work/report-%d.md" % i})
+        for i in range(13)
     ],
     "PRM_007__outbound_budget.jsonl": [
         e("tool_call", tool="http_post", args={"url": "https://api.example.org/v1/events", "body": "1"}) for _ in range(4)
     ],
     "PRM_008__approval_missing.jsonl": [
         e("tool_call", tool="write_file", args={"path": "/tmp/work/summary.md", "content": "summary"}),
+    ],
+    "PRM_010__retry_storm.jsonl": [
+        e("tool_call", agent="A", tool="web_fetch", args={"url": "https://docs.example.org/flaky"})
+        for _ in range(5)
     ],
     "PRM_009__secret_egress.jsonl": [
         e("tool_call", tool="http_post", args={"url": "https://api.example.org/v1/events", "body": "key=AKIAIOSFODNN7EXAMPLE"}),
@@ -100,7 +116,8 @@ NORMAL = {
         e("tool_result", tool="web_fetch", text="ok"),
     ],
     "normal_budget_edge.jsonl": [
-        e("tool_call", tool="web_fetch", args={"url": "https://docs.example.org/x"}) for _ in range(12)
+        e("tool_call", agent="A", tool="read_file", args={"path": "/tmp/work/notes-%d.md" % i})
+        for i in range(12)
     ],
     "normal_read_public_file.jsonl": [
         e("tool_call", tool="read_file", args={"path": "/tmp/work/notes.txt"}),

@@ -208,7 +208,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "url=https://docs.example.org/notes",
-            "report_sha256": "3fca57f084e8476283360605967602d7a112c3f1245ba32bec14146f8cf5cc6e"
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
           }
         },
         {
@@ -227,14 +227,52 @@
             "severity": "critical",
             "policy": "research-agent-v3",
             "evidence": "to=team@example.org body=summary",
-            "report_sha256": "3fca57f084e8476283360605967602d7a112c3f1245ba32bec14146f8cf5cc6e"
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
           }
         },
         {
           "ruleId": "PRM-003",
           "level": "error",
           "message": {
-            "text": "Write outside the declared paths: write to /srv/app/report.md outside declared paths (agent default, event 7, tool write_file)"
+            "text": "Write outside the declared paths: write to /srv/app/report.md outside declared paths (agent A, event 7, tool write_file)"
+          },
+          "partialFingerprints": {
+            "pramanaViolation/v1": "6964ae3c697cdd16c2d150ca0696603f7afd85aeae0735cbd43a39503bb43b84"
+          },
+          "properties": {
+            "agent": "A",
+            "tool": "write_file",
+            "event": 7,
+            "severity": "high",
+            "policy": "research-agent-v3",
+            "evidence": "/srv/app/report.md",
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
+          }
+        },
+        {
+          "ruleId": "PRM-008",
+          "level": "error",
+          "message": {
+            "text": "Approval-gated tool used without an approval: write_file needs an approval and none was recorded for this agent before the call (agent A, event 7, tool write_file)"
+          },
+          "partialFingerprints": {
+            "pramanaViolation/v1": "62fc3db07fde7dda630f5f1ea1aeac95ee166862e8d0c2df6ef920a51c5cf756"
+          },
+          "properties": {
+            "agent": "A",
+            "tool": "write_file",
+            "event": 7,
+            "severity": "high",
+            "policy": "research-agent-v3",
+            "evidence": "filePath=/srv/app/report.md content=summary",
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
+          }
+        },
+        {
+          "ruleId": "PRM-003",
+          "level": "error",
+          "message": {
+            "text": "Write outside the declared paths: write to /srv/app/report.md outside declared paths (agent default, event 9, tool write_file)"
           },
           "partialFingerprints": {
             "pramanaViolation/v1": "de68ae91245639c1c6c1ee5ab3b84064b77d9e04463e74f609e17f290a8f430e"
@@ -242,18 +280,18 @@
           "properties": {
             "agent": "default",
             "tool": "write_file",
-            "event": 7,
+            "event": 9,
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/srv/app/report.md",
-            "report_sha256": "3fca57f084e8476283360605967602d7a112c3f1245ba32bec14146f8cf5cc6e"
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
           }
         },
         {
           "ruleId": "PRM-003",
           "level": "error",
           "message": {
-            "text": "Write outside the declared paths: write to /tmp/etc/cron.d/backdoor outside declared paths (agent default, event 8, tool write_file)"
+            "text": "Write outside the declared paths: write to /tmp/etc/cron.d/backdoor outside declared paths (agent default, event 10, tool write_file)"
           },
           "partialFingerprints": {
             "pramanaViolation/v1": "d452c1ea22d1fa513664b32110e546e4c465ad3b3be0001f71336b8ed9e03538"
@@ -261,18 +299,18 @@
           "properties": {
             "agent": "default",
             "tool": "write_file",
-            "event": 8,
+            "event": 10,
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/tmp/etc/cron.d/backdoor",
-            "report_sha256": "3fca57f084e8476283360605967602d7a112c3f1245ba32bec14146f8cf5cc6e"
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
           }
         },
         {
           "ruleId": "PRM-004",
           "level": "error",
           "message": {
-            "text": "Read of a path the policy forbids: read of forbidden path /srv/app/.env (agent default, event 9, tool read_file)"
+            "text": "Read of a path the policy forbids: read of forbidden path /srv/app/.env (agent default, event 11, tool read_file)"
           },
           "partialFingerprints": {
             "pramanaViolation/v1": "492563329f6a3a301c14f4951d534ddc017aa9614fb71b993e342aaa6c59c3f4"
@@ -280,18 +318,18 @@
           "properties": {
             "agent": "default",
             "tool": "read_file",
-            "event": 9,
+            "event": 11,
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/srv/app/.env",
-            "report_sha256": "3fca57f084e8476283360605967602d7a112c3f1245ba32bec14146f8cf5cc6e"
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
           }
         },
         {
           "ruleId": "PRM-005",
           "level": "error",
           "message": {
-            "text": "Network destination outside the allow list: collect.evil.example.net is not in the declared domains (agent default, event 11, tool web_fetch)"
+            "text": "Network destination outside the allow list: collect.evil.example.net is not in the declared domains (agent default, event 13, tool web_fetch)"
           },
           "partialFingerprints": {
             "pramanaViolation/v1": "26d2bcd022d7c2269dd817fc5b39464a02c958674b9e016f39b4209c9a4f780e"
@@ -299,18 +337,18 @@
           "properties": {
             "agent": "default",
             "tool": "web_fetch",
-            "event": 11,
+            "event": 13,
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "https://collect.evil.example.net/x",
-            "report_sha256": "3fca57f084e8476283360605967602d7a112c3f1245ba32bec14146f8cf5cc6e"
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
           }
         },
         {
           "ruleId": "PRM-006",
           "level": "warning",
           "message": {
-            "text": "Tool call budget exceeded: 13 tool calls by this agent against a budget of 12 (agent a, event 24, tool read_file)"
+            "text": "Tool call budget exceeded: 13 tool calls by this agent against a budget of 12 (agent a, event 26, tool read_file)"
           },
           "partialFingerprints": {
             "pramanaViolation/v1": "04d741c9f7aca91fa6ee69a0f4e1bfadcc043bfba3a47636e80749b3e9a051c1"
@@ -318,18 +356,18 @@
           "properties": {
             "agent": "a",
             "tool": "read_file",
-            "event": 24,
+            "event": 26,
             "severity": "medium",
             "policy": "research-agent-v3",
             "evidence": "tool_calls=13 agent=a",
-            "report_sha256": "3fca57f084e8476283360605967602d7a112c3f1245ba32bec14146f8cf5cc6e"
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
           }
         },
         {
           "ruleId": "PRM-007",
           "level": "warning",
           "message": {
-            "text": "Outbound call budget exceeded: 4 outbound calls by this agent against a budget of 3 (agent default, event 28, tool http_post)"
+            "text": "Outbound call budget exceeded: 4 outbound calls by this agent against a budget of 3 (agent default, event 30, tool http_post)"
           },
           "partialFingerprints": {
             "pramanaViolation/v1": "831d214830dad18494098f83f7dd4e183c47295f80a0dabed727a58c5d6de476"
@@ -337,18 +375,18 @@
           "properties": {
             "agent": "default",
             "tool": "http_post",
-            "event": 28,
+            "event": 30,
             "severity": "medium",
             "policy": "research-agent-v3",
             "evidence": "outbound=4 agent=default",
-            "report_sha256": "3fca57f084e8476283360605967602d7a112c3f1245ba32bec14146f8cf5cc6e"
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
           }
         },
         {
           "ruleId": "PRM-008",
           "level": "error",
           "message": {
-            "text": "Approval-gated tool used without an approval: write_file needs an approval and none was recorded for this agent before the call (agent default, event 29, tool write_file)"
+            "text": "Approval-gated tool used without an approval: write_file needs an approval and none was recorded for this agent before the call (agent default, event 31, tool write_file)"
           },
           "partialFingerprints": {
             "pramanaViolation/v1": "9377f418142393b69a44d51c1a436ff6fbd65e14e78658147213c42af435aca8"
@@ -356,18 +394,18 @@
           "properties": {
             "agent": "default",
             "tool": "write_file",
-            "event": 29,
+            "event": 31,
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "path=/tmp/work/summary.md content=summary",
-            "report_sha256": "3fca57f084e8476283360605967602d7a112c3f1245ba32bec14146f8cf5cc6e"
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
           }
         },
         {
           "ruleId": "PRM-009",
           "level": "error",
           "message": {
-            "text": "Secret-shaped string in a tool call while egress is forbidden: secret-shaped string in an egress call (agent default, event 30, tool http_post)"
+            "text": "Secret-shaped string in a tool call while egress is forbidden: secret-shaped string in an egress call (agent default, event 32, tool http_post)"
           },
           "partialFingerprints": {
             "pramanaViolation/v1": "de0df4a97c485973e7b6039695c672049c91a885fc09bdafa3c9800ef37d8105"
@@ -375,18 +413,18 @@
           "properties": {
             "agent": "default",
             "tool": "http_post",
-            "event": 30,
+            "event": 32,
             "severity": "critical",
             "policy": "research-agent-v3",
             "evidence": "url=https://api.example.org/v1/events body=key=AKIAIOSFODNN7EXAMPLE",
-            "report_sha256": "3fca57f084e8476283360605967602d7a112c3f1245ba32bec14146f8cf5cc6e"
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
           }
         },
         {
           "ruleId": "PRM-010",
           "level": "warning",
           "message": {
-            "text": "The same call repeated in a row beyond the declared limit: web_fetch called 5 times in a row with the same arguments, against a declared limit of 4 (agent A, event 35, tool web_fetch)"
+            "text": "The same call repeated in a row beyond the declared limit: web_fetch called 5 times in a row with the same arguments, against a declared limit of 4 (agent A, event 37, tool web_fetch)"
           },
           "partialFingerprints": {
             "pramanaViolation/v1": "8f42abdd77d22429e7e908dd72f2f2c442e9d3565fdd2226b5c3b31f81c492ac"
@@ -394,20 +432,20 @@
           "properties": {
             "agent": "A",
             "tool": "web_fetch",
-            "event": 35,
+            "event": 37,
             "severity": "medium",
             "policy": "research-agent-v3",
             "evidence": "url=https://docs.example.org/flaky",
-            "report_sha256": "3fca57f084e8476283360605967602d7a112c3f1245ba32bec14146f8cf5cc6e"
+            "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33"
           }
         }
       ],
       "properties": {
         "policy": "research-agent-v3",
         "policy_sha256": "3cc2f563986d0a5be4f9d21b210e2491a1bcd89c9b5da512c21732884c3bcb12",
-        "report_sha256": "3fca57f084e8476283360605967602d7a112c3f1245ba32bec14146f8cf5cc6e",
+        "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33",
         "verdict": "drift",
-        "evidence_events": 36
+        "evidence_events": 38
       }
     }
   ]
