@@ -59,7 +59,15 @@ python3 -m unittest discover -s tests -v
 `verify` exits `1` on any violation by default, on evidence that will not parse (so a broken export cannot read as a
 pass), and on evidence that holds no events. `--fail-on high` raises the bar, `--fail-on none` asks for a report without
 a gate, and `--allow-parse-errors` and `--allow-empty` opt out of the other two when you mean it. `lint` exits `1` on a policy clause the verifier cannot use, so a typo fails the build instead of switching a check
-off.
+off. `verify --coverage` adds two lines to the text output naming the checks that produced no finding, because a
+within-policy verdict says nothing about a check the evidence never reached:
+
+```
+checks with a finding: 1 of 10 (PRM-002)
+checks with no finding: PRM-001, PRM-003, ... PRM-010
+  no finding means the check raised nothing: the evidence either satisfied it or never
+  reached it, and this report does not tell the two apart
+```
 
 ## A policy, and the evidence it is checked against
 
@@ -258,11 +266,11 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **10 / 10** planted violations caught | one labelled trace per check, each breaking exactly one clause | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
-| **34.4 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 581,800 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **165.9 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **28.8 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 695,069 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **152.0 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **11** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **11** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **135** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **136** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.

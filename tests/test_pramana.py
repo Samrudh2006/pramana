@@ -613,6 +613,18 @@ class ToolClasses(unittest.TestCase):
         policy = {"id": "p", "declared": {"tools": {"allow": ["a"], "write": ["a"], "outbound": ["b"]}}}
         self.assertEqual(pramana.validate_policy(policy), [])
 
+    def test_coverage_names_the_checks_that_found_nothing(self):
+        # a clean verdict must not read as "all ten checks passed"
+        import subprocess
+        result = subprocess.run(
+            [sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+             os.path.join(HERE, "scenarios", "policy.json"),
+             os.path.join(HERE, "scenarios", "planted", "PRM_002__denied_tool.jsonl"), "--coverage"],
+            capture_output=True, text=True)
+        self.assertIn("checks with a finding: 1 of 10 (PRM-002)", result.stdout, result.stdout)
+        self.assertIn("checks with no finding: PRM-001", result.stdout, result.stdout)
+        self.assertIn("never reached it", result.stdout, result.stdout)
+
     def test_a_policy_that_declares_nothing_is_refused(self):
         # a clean verdict from a policy that declares nothing is a false pass
         for policy in ({"id": "p"}, {"id": "p", "declared": {}}):

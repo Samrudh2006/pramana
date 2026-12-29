@@ -1287,6 +1287,18 @@ def cmd_verify(args):
         word = "partial evidence" if errors else report["verdict"]
         print(f"\nverdict: {word}  violations {len(violations)}  evidence {len(events)} events in {len(files)} file(s)")
         print(f"report sha256: {report['report_sha256']}")
+        if args.coverage:
+            # a clean verdict is ten checks' worth of nothing only if the evidence
+            # reached all ten. Naming the checks that found nothing stops a reader
+            # taking silence for satisfaction.
+            fired = sorted({v["check"] for v in violations})
+            quiet = [c for c in sorted(CHECKS) if c not in fired]
+            print(f"checks with a finding: {len(fired)} of {len(CHECKS)}"
+                  + (f" ({', '.join(fired)})" if fired else ""))
+            if quiet:
+                print(f"checks with no finding: {', '.join(quiet)}")
+                print("  no finding means the check raised nothing: the evidence either satisfied it or never "
+                      "reached it, and this report does not tell the two apart")
 
     if errors and not args.allow_parse_errors:
         return 1
@@ -1758,6 +1770,8 @@ def main(argv=None) -> int:
                    help="lowest severity that fails the run; none reports without failing")
     v.add_argument("--allow-empty", action="store_true", help="exit 0 when the evidence holds no events")
     v.add_argument("--allow-parse-errors", action="store_true", help="exit 0 when some evidence lines did not parse")
+    v.add_argument("--coverage", action="store_true",
+                   help="after the verdict, name the checks that produced no finding")
     v.set_defaults(func=cmd_verify)
 
     i = sub.add_parser("ingest", help="turn an agent session export into pramana evidence")
