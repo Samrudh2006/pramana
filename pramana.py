@@ -795,6 +795,7 @@ def verify(policy: dict, events) -> list:
     # the call does not travel backwards in time.
     max_repeats = limits.get("max_repeats")
     approved = set()
+    scopes = {}
     violations = []
     tool_calls = {}
     outbound = {}
@@ -807,7 +808,13 @@ def verify(policy: dict, events) -> list:
         # the same agent spelled "A", "a" and "A " is one agent with one budget:
         # counting the spellings separately let five calls pass a budget of two
         agent_name = event["agent"]
-        scope = (event.get("source") or event["file"], str(agent_name).strip().casefold())
+        # the same agent on the same evidence file is one scope, and a trace repeats it
+        # thousands of times: the strip and casefold ran per event and now run per spelling
+        scope_key = (event.get("source") or event["file"], agent_name)
+        scope = scopes.get(scope_key)
+        if scope is None:
+            scope = (scope_key[0], str(agent_name).strip().casefold())
+            scopes[scope_key] = scope
         if event["type"] == "approval":
             approved.add((scope, event["tool"] or event["text"].strip().lower()))
             continue

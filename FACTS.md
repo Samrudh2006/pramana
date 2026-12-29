@@ -79,7 +79,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 27.4 ms median (21 runs, 3 bursts), 100,000 in 146.9 ms median
+## 4. Load: 20,000 events in 27.0 ms median (21 runs, 3 bursts), 100,000 in 132.6 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over that trace in three
@@ -87,8 +87,8 @@ bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 27.4 ms of 21 runs in 3 bursts (26.3-28.6 ms)
-# load: 100000 generated events, 0 violations, median 146.9 ms of 21 runs in 3 bursts (138.5-163.1 ms)
+# load: 20000 generated events, 0 violations, median 27.0 ms of 21 runs in 3 bursts (26.2-28.3 ms)
+# load: 100000 generated events, 0 violations, median 132.6 ms of 21 runs in 3 bursts (130.2-139.3 ms)
 ```
 
 The figure is a median, not one sample. On this machine a single run of the 100,000-event trace came back at 162, 163
@@ -116,7 +116,7 @@ this machine are not a comparison - it times the old `pramana.py` and the workin
 generated trace and compares medians. Interleaved, 9 runs each: 20,000 events 32.6 -> 29.0 ms, 100,000 events
 171.6 -> 149.7 ms.
 
-A second run uses a trace five times larger (seed 99). Both land at about 730,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 741,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about

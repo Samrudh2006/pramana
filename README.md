@@ -339,8 +339,8 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **27.4 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 26.3-28.6 ms, about 729,927 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **146.9 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 138.5-163.1 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **27.0 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 26.2-28.3 ms, about 740,741 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **132.6 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 130.2-139.3 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
 | **169** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
@@ -619,6 +619,10 @@ Found by running the tool against its own corpus and against hand-built traces, 
   policy that does not change inside a run. Hoisted out of the loop, measured with `scripts/ab_verify.py`, which
   interleaves the old and new verifier on the same trace because a before-run and an after-run on this machine are
   not a comparison: 20,000 events 32.6 -> 29.0 ms and 100,000 events 171.6 -> 149.7 ms, medians of 9 runs each.
+- **The agent's scope was rebuilt for every event.** `str(agent).strip().casefold()` ran once per event to build the
+  key an approval and a budget are counted against, on a trace that names the same agent thousands of times. The
+  spelling is worked out once per agent per evidence file now: interleaved, 100,000 events 146.8 -> 132.7 ms, a
+  median of 9 runs each.
 - **A measurement run recorded a test failure that was its own ordering.** `measure.py` writes
   `results/measurement.json`, and the suite checks `results/figures.json` against it. Run the script twice in a row
   and the second run has the figures one run behind, so the suite reports them stale and the run records
