@@ -1945,3 +1945,39 @@ class ABaselineFromAnotherPolicyExcusesNothing(unittest.TestCase):
         self.assertEqual(result["policy"]["old"]["id"], "old-policy")
         same = pramana.diff_reports(report("p", "c" * 64), report("p", "c" * 64))
         self.assertFalse(same["policy"]["differs"])
+
+
+class MeasureRendersBeforeItRunsTheSuite(unittest.TestCase):
+    """measure.py rewrites results/measurement.json, and the suite checks figures.json
+    against it. Running the script twice in a row left the figures one run behind, so the
+    second run recorded tests.passed false over a green suite - and that state was
+    published once. The order is the fix, so the order is what this checks."""
+
+    def test_the_figures_are_rendered_before_the_suite_and_again_after(self):
+        import measure
+        order = []
+        written = []
+
+        def fake_render():
+            order.append("render")
+            return ""
+
+        def fake_suite():
+            order.append("suite")
+            return {"count": 7, "passed": True}
+
+        original_render, original_suite = measure.render_figures, measure.run_suite
+        measure.render_figures, measure.run_suite = fake_render, fake_suite
+        root = tempfile.mkdtemp()
+        try:
+            path = os.path.join(root, "measurement.json")
+            out = {"load": {"milliseconds": 1.0}, "tests": {"count": 0, "passed": False}}
+            measure.record_measurement(out, path)
+            with open(path, encoding="utf-8") as fh:
+                written.append(json.load(fh))
+        finally:
+            measure.render_figures, measure.run_suite = original_render, original_suite
+            shutil.rmtree(root, ignore_errors=True)
+        # render, then the suite, then render again: the suite never sees stale figures
+        self.assertEqual(order, ["render", "suite", "render"])
+        self.assertEqual(written[0]["tests"], {"count": 7, "passed": True})

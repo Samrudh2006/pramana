@@ -339,11 +339,11 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **27.5 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 26.6-29.9 ms, about 727,273 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **143.8 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 141.3-148.7 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **28.1 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 27.2-30.8 ms, about 711,744 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **143.9 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 137.8-158.9 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **167** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **168** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -393,6 +393,8 @@ file that recompute it, so a reader can check the number instead of trusting the
 - a `--baseline` from another policy, which excused a finding that policy never covered;
 - two things derived from the policy that were recomputed on every event, which the profile put at the top of the
   hot path;
+- a second `measure.py` in a row, which recorded `tests.passed` false over a green suite because the figures were
+  one run behind;
 
 ## Architecture
 
@@ -615,6 +617,11 @@ Found by running the tool against its own corpus and against hand-built traces, 
   policy that does not change inside a run. Hoisted out of the loop, measured with `scripts/ab_verify.py`, which
   interleaves the old and new verifier on the same trace because a before-run and an after-run on this machine are
   not a comparison: 20,000 events 32.6 -> 29.0 ms and 100,000 events 171.6 -> 149.7 ms, medians of 9 runs each.
+- **A measurement run recorded a test failure that was its own ordering.** `measure.py` writes
+  `results/measurement.json`, and the suite checks `results/figures.json` against it. Run the script twice in a row
+  and the second run has the figures one run behind, so the suite reports them stale and the run records
+  `tests.passed: false` over a green suite - which is what the performance commit published. The figures are rendered
+  before the suite now, and again after it with the count it recorded, so the order cannot produce that red.
 
 ## Limits
 

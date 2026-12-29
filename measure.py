@@ -145,6 +145,56 @@ def timed_bursts(policy, events, runs: int, bursts: int):
     }, violations
 
 
+def run_suite() -> dict:
+    """The regression suite, counted here so the number the README prints has a source."""
+    tests = {"count": 0, "passed": False}
+    try:
+        run = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", os.path.join(HERE, "tests")],
+                             cwd=HERE, capture_output=True, text=True, timeout=300)
+        match = re.search(r"Ran (\d+) tests?", run.stderr)
+        tests = {"count": int(match.group(1)) if match else 0, "passed": run.returncode == 0}
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return tests
+
+
+def render_figures() -> str:
+    """Write the figures from the measurement this run just recorded, and say why.
+
+    The suite includes a check that results/figures.json is current with
+    results/measurement.json, and this script rewrites the measurement. Run it twice in a
+    row and the second run's suite reported the figures stale, which recorded
+    tests.passed false over a green suite and published that. Rendering first makes the
+    tree consistent before the suite looks at it, so a second run in a row cannot report
+    a failure that is only this script's own ordering.
+    """
+    result = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "render_figures.py")],
+                            cwd=HERE, capture_output=True, text=True)
+    return "" if result.returncode == 0 else (result.stdout + result.stderr).strip()
+
+
+def write_measurement(out: dict, path: str) -> None:
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(out, fh, indent=2)
+
+
+def record_measurement(out: dict, path: str) -> dict:
+    """Write the measurement, render the figures, run the suite, write the count.
+
+    The order is the whole point: the suite checks results/figures.json against this
+    file, so the file has to be written and the figures rendered before the suite runs.
+    Running the script twice in a row used to leave the figures one run behind and the
+    second run recorded tests.passed false over a green suite.
+    """
+    write_measurement(out, path)
+    render_figures()
+    out["tests"] = run_suite()
+    write_measurement(out, path)
+    render_figures()  # the test count this run recorded belongs in the figures too
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--evidence", default=None, help="optional real trace (JSONL or a directory) to measure as well")
@@ -208,13 +258,6 @@ def main():
 
     # the regression suite, counted here so the number the README prints has a source
     tests = {"count": 0, "passed": False}
-    try:
-        run = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", os.path.join(HERE, "tests")],
-                             cwd=HERE, capture_output=True, text=True, timeout=300)
-        match = re.search(r"Ran (\d+) tests?", run.stderr)
-        tests = {"count": int(match.group(1)) if match else 0, "passed": run.returncode == 0}
-    except (OSError, subprocess.SubprocessError):
-        pass
 
     # interop, on a report that actually has violations in it
     misp = pramana.to_misp(shipped, pramana.build_report(shipped, files, events, pramana.verify(shipped, events), errors))
@@ -310,9 +353,8 @@ def main():
             "seconds": round(real_seconds, 4),
         }
 
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
-    with open(args.out, "w", encoding="utf-8") as fh:
-        json.dump(out, fh, indent=2)
+    record_measurement(out, args.out)
+    tests = out["tests"]
 
     s = scenarios["summary"]
     print(f"checks: {out['checks']}")
