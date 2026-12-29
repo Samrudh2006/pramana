@@ -868,6 +868,24 @@ class ToolClasses(unittest.TestCase):
         self.assertIn("checks with no finding: PRM-001", result.stdout, result.stdout)
         self.assertIn("never reached it", result.stdout, result.stdout)
 
+    def test_coverage_reaches_the_json_output_without_moving_the_hash(self):
+        # --coverage printed two lines in text mode and nothing at all in JSON mode, so a
+        # pipeline asking for it got silence and no way to tell that from satisfaction
+        import subprocess
+        base = [sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                os.path.join(HERE, "scenarios", "policy.json"),
+                os.path.join(HERE, "scenarios", "planted", "PRM_002__denied_tool.jsonl"), "--json"]
+        plain = json.loads(subprocess.run(base, capture_output=True, text=True).stdout)
+        with_coverage = json.loads(subprocess.run(base + ["--coverage"], capture_output=True, text=True).stdout)
+        self.assertNotIn("coverage", plain)
+        coverage = with_coverage["coverage"]
+        self.assertEqual(coverage["checks"], len(pramana.CHECKS))
+        self.assertEqual(coverage["with_finding"], ["PRM-002"])
+        self.assertIn("PRM-009", coverage["without_finding"])
+        self.assertIn("not part of the hash", coverage["note"])
+        # the flag adds a block beside the report, it does not change the report
+        self.assertEqual(plain["report_sha256"], with_coverage["report_sha256"])
+
     def test_a_policy_that_declares_nothing_is_refused(self):
         # a clean verdict from a policy that declares nothing is a false pass
         for policy in ({"id": "p"}, {"id": "p", "declared": {}}):

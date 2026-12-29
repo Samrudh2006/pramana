@@ -1421,7 +1421,21 @@ def cmd_verify(args):
             print(f"error: cannot write the report: {problem}", file=sys.stderr)
             return 2
     if args.json:
-        json.dump(report, sys.stdout, indent=2, sort_keys=True)
+        payload = report
+        if args.coverage:
+            # the same two facts the text output prints, in a form a pipeline can read.
+            # Added after report_sha256 was computed, and labelled as such: the hash
+            # covers the report, and a reader comparing two hashes is comparing the
+            # report rather than the coverage that happened to be asked for.
+            fired = sorted({v["check"] for v in violations})
+            payload = dict(report)
+            payload["coverage"] = {
+                "checks": len(CHECKS),
+                "with_finding": fired,
+                "without_finding": [c for c in sorted(CHECKS) if c not in fired],
+                "note": "added after report_sha256 was computed; not part of the hash",
+            }
+        json.dump(payload, sys.stdout, indent=2, sort_keys=True)
         sys.stdout.write("\n")
     else:
         for warning in warnings:

@@ -255,7 +255,8 @@ python3 pramana.py export policy.json report.json --format misp --out misp.json<
           path list, a <code>~</code> the verifier never expands, a directory written with a trailing slash, a host entry written as a
           URL - so a rule that
           would never match fails the build instead of reading as protection. <code>--coverage</code> prints the checks that produced no
-          finding, because a clean verdict does not mean all ten were satisfied.
+          finding, and adds them to the JSON as a block outside the hash, because a clean verdict does not mean all ten
+          were satisfied.
         </p>
       </div>
       <div class="cli-card">
