@@ -77,6 +77,9 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     failures = 0
     failures += run("staging", ["scripts/check_staged.py", "--intends-all"]) != 0
+    # a clone with no identity does not fail, it takes the environment's - and the
+    # environment's is the agent's name, which must never reach a commit here
+    failures += run("commit identity", ["scripts/check_commit_identity.py"]) != 0
     failures += run("generated numbers", ["scripts/render_figures.py", "--check"]) != 0
     # the page and the verifier it downloads travel as one pair, keyed by the build:
     # a key that lags the code runs last deploy's verifier inside this deploy's page
