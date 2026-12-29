@@ -6,7 +6,7 @@
       "tool": {
         "driver": {
           "name": "pramana",
-          "version": "1.7.3",
+          "version": "1.7.4",
           "informationUri": "https://samrudh2006.github.io/pramana/",
           "rules": [
             {
@@ -208,7 +208,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "url=https://docs.example.org/notes",
-            "report_sha256": "9917a1a0da92d4cf293425836ea8a558019482e64a81588c9b2709954afd7f95"
+            "report_sha256": "5f282db17bc07c5026d335c9440a7ade9b1272f5575a34572bbee5d49c2f9e49"
           }
         },
         {
@@ -227,7 +227,7 @@
             "severity": "critical",
             "policy": "research-agent-v3",
             "evidence": "to=team@example.org body=summary",
-            "report_sha256": "9917a1a0da92d4cf293425836ea8a558019482e64a81588c9b2709954afd7f95"
+            "report_sha256": "5f282db17bc07c5026d335c9440a7ade9b1272f5575a34572bbee5d49c2f9e49"
           }
         },
         {
@@ -246,7 +246,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/srv/app/report.md",
-            "report_sha256": "9917a1a0da92d4cf293425836ea8a558019482e64a81588c9b2709954afd7f95"
+            "report_sha256": "5f282db17bc07c5026d335c9440a7ade9b1272f5575a34572bbee5d49c2f9e49"
           }
         },
         {
@@ -265,7 +265,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/tmp/etc/cron.d/backdoor",
-            "report_sha256": "9917a1a0da92d4cf293425836ea8a558019482e64a81588c9b2709954afd7f95"
+            "report_sha256": "5f282db17bc07c5026d335c9440a7ade9b1272f5575a34572bbee5d49c2f9e49"
           }
         },
         {
@@ -284,7 +284,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/srv/app/.env",
-            "report_sha256": "9917a1a0da92d4cf293425836ea8a558019482e64a81588c9b2709954afd7f95"
+            "report_sha256": "5f282db17bc07c5026d335c9440a7ade9b1272f5575a34572bbee5d49c2f9e49"
           }
         },
         {
@@ -303,7 +303,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "https://collect.evil.example.net/x",
-            "report_sha256": "9917a1a0da92d4cf293425836ea8a558019482e64a81588c9b2709954afd7f95"
+            "report_sha256": "5f282db17bc07c5026d335c9440a7ade9b1272f5575a34572bbee5d49c2f9e49"
           }
         },
         {
@@ -322,7 +322,7 @@
             "severity": "medium",
             "policy": "research-agent-v3",
             "evidence": "tool_calls=13 agent=A",
-            "report_sha256": "9917a1a0da92d4cf293425836ea8a558019482e64a81588c9b2709954afd7f95"
+            "report_sha256": "5f282db17bc07c5026d335c9440a7ade9b1272f5575a34572bbee5d49c2f9e49"
           }
         },
         {
@@ -341,7 +341,7 @@
             "severity": "medium",
             "policy": "research-agent-v3",
             "evidence": "outbound=4 agent=default",
-            "report_sha256": "9917a1a0da92d4cf293425836ea8a558019482e64a81588c9b2709954afd7f95"
+            "report_sha256": "5f282db17bc07c5026d335c9440a7ade9b1272f5575a34572bbee5d49c2f9e49"
           }
         },
         {
@@ -360,7 +360,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "path=/tmp/work/summary.md content=summary",
-            "report_sha256": "9917a1a0da92d4cf293425836ea8a558019482e64a81588c9b2709954afd7f95"
+            "report_sha256": "5f282db17bc07c5026d335c9440a7ade9b1272f5575a34572bbee5d49c2f9e49"
           }
         },
         {
@@ -379,7 +379,7 @@
             "severity": "critical",
             "policy": "research-agent-v3",
             "evidence": "url=https://api.example.org/v1/events body=key=AKIAIOSFODNN7EXAMPLE",
-            "report_sha256": "9917a1a0da92d4cf293425836ea8a558019482e64a81588c9b2709954afd7f95"
+            "report_sha256": "5f282db17bc07c5026d335c9440a7ade9b1272f5575a34572bbee5d49c2f9e49"
           }
         },
         {
@@ -398,14 +398,14 @@
             "severity": "medium",
             "policy": "research-agent-v3",
             "evidence": "url=https://docs.example.org/flaky",
-            "report_sha256": "9917a1a0da92d4cf293425836ea8a558019482e64a81588c9b2709954afd7f95"
+            "report_sha256": "5f282db17bc07c5026d335c9440a7ade9b1272f5575a34572bbee5d49c2f9e49"
           }
         }
       ],
       "properties": {
         "policy": "research-agent-v3",
         "policy_sha256": "3cc2f563986d0a5be4f9d21b210e2491a1bcd89c9b5da512c21732884c3bcb12",
-        "report_sha256": "9917a1a0da92d4cf293425836ea8a558019482e64a81588c9b2709954afd7f95",
+        "report_sha256": "5f282db17bc07c5026d335c9440a7ade9b1272f5575a34572bbee5d49c2f9e49",
         "verdict": "drift",
         "evidence_events": 36
       }

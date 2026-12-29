@@ -162,6 +162,40 @@ class RetryStorm(unittest.TestCase):
         events, _ = events_from(*calls)
         self.assertEqual(pramana.verify(self.policy, events), [])
 
+    def test_an_approval_stamped_after_the_call_is_not_an_approval(self):
+        # the lines say the approval came first; the timestamps say it came after
+        events, _ = events_from(
+            {"type": "approval", "agent": "A", "ts": "2026-12-29T10:05:00Z", "tool": "email"},
+            {"type": "tool_call", "agent": "A", "ts": "2026-12-29T10:00:00Z", "tool": "email",
+             "args": {"to": "x@y.z"}},
+        )
+        policy = {"id": "p", "declared": {"tools": {"allow": ["email"]}, "require_approval": ["email"]}}
+        self.assertEqual(pramana.order_events(events), "timestamp")
+        self.assertEqual([v["check"] for v in pramana.verify(policy, events)], ["PRM-008"])
+
+    def test_an_approval_stamped_before_the_call_still_covers_it(self):
+        events, _ = events_from(
+            {"type": "tool_call", "agent": "A", "ts": "2026-12-29T10:05:00Z", "tool": "email",
+             "args": {"to": "x@y.z"}},
+            {"type": "approval", "agent": "A", "ts": "2026-12-29T10:00:00Z", "tool": "email"},
+        )
+        policy = {"id": "p", "declared": {"tools": {"allow": ["email"]}, "require_approval": ["email"]}}
+        pramana.order_events(events)
+        self.assertEqual(pramana.verify(policy, events), [])
+
+    def test_events_without_a_timestamp_keep_the_file_order(self):
+        events, _ = events_from(
+            {"type": "approval", "agent": "A", "tool": "email"},
+            {"type": "tool_call", "agent": "A", "tool": "email", "args": {"to": "x@y.z"}},
+        )
+        self.assertEqual(pramana.order_events(events), "file")
+        self.assertEqual(events[0]["type"], "approval")
+
+    def test_epoch_milliseconds_are_read_as_a_time(self):
+        self.assertEqual(pramana.parse_ts(1767000000000), pramana.parse_ts(1767000000))
+        self.assertIsNotNone(pramana.parse_ts("2026-12-29 10:00:00"))
+        self.assertIsNone(pramana.parse_ts("yesterday"))
+
     def test_a_utf16_trace_reads_the_same_as_a_utf8_one(self):
         # PowerShell's redirection writes UTF-16 with a byte-order mark; read as
         # UTF-8 every line is a parse error, which blames the user's file for the

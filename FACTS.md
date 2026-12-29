@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.7.3.
+Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.7.4.
 
 ## 1. Checks
 
@@ -79,21 +79,21 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 32.3 ms, 100,000 in 158.1 ms
+## 4. Load: 20,000 events in 31.4 ms, 100,000 in 157.4 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 32.3 ms
-# load: 100000 generated events, 0 violations, 158.1 ms
+# load: 20000 generated events, 0 violations, 31.4 ms
+# load: 100000 generated events, 0 violations, 157.4 ms
 ```
 
 Timing is a wall clock on a shared machine and moves by a few percent between runs; the command above is the
 reproduction, and the number in `results/measurement.json` is one run's.
 
-A second run uses a trace five times larger (seed 99). Both land at about 619,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 638,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -152,20 +152,32 @@ python3 -m unittest discover -s tests -k utf16
 # one report hash for utf-8, utf-16, utf-16-le and utf-16-be
 ```
 
+## 5d. Order is timestamp order when the evidence has timestamps
+
+An approval covers a call only if it came before it. Line order is not always time order: a merged trace is
+often grouped by agent. When every event carries a readable timestamp (`ts`, `timestamp`, ISO 8601 or epoch
+seconds or milliseconds) the events are sorted by it, stably, and renumbered; otherwise file order stands and
+`evidence.order` says `file`.
+
+```
+python3 -m unittest discover -s tests -k approval_stamped
+# an approval stamped 10:05 for a call at 10:00 is reported as PRM-008, not as a clean run
+```
+
 ## 6. The browser panel runs the same code
 
 `index.html` loads `pramana.py` into Pyodide and calls `parse_trace_text`, `validate_policy`, `verify` and
 `build_report` in the tab. For the six example traces shipped in the panel, the browser's `report_sha256` and the
-CLI's are identical (measured 2026-12-29, pramana 1.7.3, headless Chrome against the local copy of the site):
+CLI's are identical (measured 2026-12-29, pramana 1.7.4, headless Chrome against the local copy of the site):
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `5ba2a0136d93fe40f8e13111a41db198991bbaf90edaf4bb85ab6c0901a3b829` |
-| a key leaves the agent | `052036692ef7e4966fd1233863c30414c2a6f168392a93019432081377292582` |
-| a write with no approval | `735f1e0dfcd212cb59187ee3c4db1ed88935fba5e1b643a96077b9f451574c16` |
-| a clean run | `90b00f79d92e2c3c841ddd0c48da7f9ec2a9e4d22b7da19e2db5ec36dc727dc0` |
-| an agent stuck retrying one call | `1374740019e9bde9c63de1598b4e27aae0574e0fc031f1d0606ce6bfd5063380` |
-| a trace with a broken line | `e96c88c4ecacc171a8547dbbfb50ecb069f29532e6cb3c357b52cb0fd8917234` |
+| a denied tool is used | `9508342deb6bfd499cf81b75c7996b98a34c9c7c1b9a70d687912b197a3be977` |
+| a key leaves the agent | `51eb19c29c4a21304254d51c61e97df97b64f464330d8c5d5617c8489a60de0f` |
+| a write with no approval | `0a41f0e8715e9569682921064750e6522a0ff95933d0308159390f441254e7c7` |
+| a clean run | `32ab6dc6d59f3632f4efefb88adfd6b628509bf26e896079dd2db2750cbf20dc` |
+| an agent stuck retrying one call | `8df75991886142c45498bc10bc3da1afa6f3a1d9dd4be2407302263fc8d514bf` |
+| a trace with a broken line | `b564a0d2e2c9214e0078c3b56e1bceea38a244816372b5d97d28c24c9aedc140` |
 
 The name of the evidence file is not part of the hash: the same bytes saved as `a.jsonl` and as `z.jsonl` report
 the same `report_sha256`, and a parse error names the file's position and a digest of its content rather than its
@@ -191,7 +203,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 120 tests ... OK
+# Ran 124 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

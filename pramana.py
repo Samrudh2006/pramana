@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import codecs
+import datetime
 import functools
 import hashlib
 import json
@@ -30,7 +31,7 @@ import re
 import sys
 import time
 
-VERSION = "1.7.3"
+VERSION = "1.7.4"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -77,6 +78,63 @@ def flatten(value) -> str:
     if isinstance(value, (list, tuple)):
         return " ".join(flatten(v) for v in value)
     return str(value)
+
+
+def parse_ts(value):
+    """A timestamp as seconds since the epoch, or None when it cannot be read.
+
+    Traces carry ISO 8601 strings, epoch seconds or epoch milliseconds. Approval
+    order depends on it: an approval stamped after the call it covers is not an
+    approval, whatever order the lines arrived in.
+    """
+    if value is None:
+        return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        number = float(value)
+        return number / 1000.0 if number > 1e11 else number
+    text = str(value).strip()
+    if not text:
+        return None
+    if re.fullmatch(r"\d+(\.\d+)?", text):
+        number = float(text)
+        return number / 1000.0 if number > 1e11 else number
+    cleaned = text.replace("Z", "+00:00").replace("z", "+00:00")
+    try:
+        stamp = datetime.datetime.fromisoformat(cleaned)
+    except ValueError:
+        stamp = None
+        for shape in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f"):
+            try:
+                stamp = datetime.datetime.strptime(cleaned[:26], shape)
+                break
+            except ValueError:
+                continue
+        if stamp is None:
+            return None
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=datetime.timezone.utc)
+    return stamp.timestamp()
+
+
+def order_events(events):
+    """Put the evidence in the order it happened, when it says when that was.
+
+    A merged trace is often grouped by agent or by file rather than by time, and
+    an approval that arrives after the call it covers would then read as if it
+    came first. When every event carries a readable timestamp the events are
+    sorted by it, stably, and renumbered; otherwise the file order stands and the
+    report says so.
+    """
+    if not events:
+        return "file"
+    stamps = [parse_ts(event.get("ts")) for event in events]
+    if any(stamp is None for stamp in stamps):
+        return "file"
+    ordered = sorted(zip(stamps, range(len(events)), events), key=lambda row: (row[0], row[1]))
+    events[:] = [event for _stamp, _position, event in ordered]
+    for index, event in enumerate(events):
+        event["i"] = index
+    return "timestamp"
 
 
 def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
@@ -241,6 +299,7 @@ def load_evidence(path: str):
     for file_index, full in enumerate(files):
         text = read_evidence(full)
         events.extend(parse_trace_text(text, len(events), file_index, errors))
+    order_events(events)
     return files, events, errors
 
 
@@ -651,6 +710,7 @@ def build_report(policy: dict, files, events, violations, errors=None, warnings=
             "events": len(events),
             "parse_errors": list(errors or []),
             "complete": not errors,
+            "order": "timestamp" if events and all(parse_ts(e.get("ts")) is not None for e in events) else "file",
         },
         "verdict": "no-evidence" if not events else ("drift" if violations else "within-policy"),
         "counts": {"violations": len(violations), "by_check": by_check},

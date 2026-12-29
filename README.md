@@ -241,6 +241,8 @@ flowchart LR
 2. **Read the evidence.** A line that will not parse is recorded with its file and line number. A file is read by
    its byte-order mark, so a Windows UTF-16 export and the same trace as UTF-8 produce the same report.
 3. **Check every event.** Each check is scoped to one agent, one evidence file, and the order the events happened in.
+   When every event carries a timestamp the evidence is sorted by it, so an approval stamped after the call it
+   covers does not count; the report says which order it used in `evidence.order`.
 4. **Hash the report.** No clock, no hostname, no run id, sorted keys: the same input hashes the same way.
 
 ## Measured
@@ -253,11 +255,11 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **10 / 10** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **32.3 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 618,861 events/s | `python3 measure.py` |
-| **158.1 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **31.4 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 637,923 events/s | `python3 measure.py` |
+| **157.4 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **11** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
 | **11** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema | `python3 measure.py`, then see FACTS §5b |
-| **120** tests | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **124** tests | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -293,7 +295,8 @@ file that recompute it, so a reader can check the number instead of trusting the
 - a `**/.env` rule that did not match a bare `.env` in the agent's own directory;
 - the panel fetching `pramana.py` without the page's version, so a cached page could verify with older code;
 - the README's measured table, typed by hand, which had drifted to older numbers than the file it cites;
-- a UTF-16 trace from PowerShell, which every line of became a parse error.
+- a UTF-16 trace from PowerShell, which every line of became a parse error;
+- an approval stamped after the call it covers, which line order made look like it came first.
 
 ## Architecture
 
@@ -360,12 +363,12 @@ format or the version string changed; then tag.
 Two tags per release, and the CI tests both:
 
 ```bash
-git tag -a v1.7.3 -m "pramana 1.7.0: what changed"      # immutable, for pinning exactly
+git tag -a v1.7.4 -m "pramana 1.7.0: what changed"      # immutable, for pinning exactly
 git tag -f -a v1 -m "pramana v1: the moving major tag"  # re-pointed at each release
-git push origin v1.7.3 && git push -f origin v1
+git push origin v1.7.4 && git push -f origin v1
 ```
 
-`v1` is what a workflow should use; `v1.7.3` is what a reader uses when they need the exact code. The workflow in this
+`v1` is what a workflow should use; `v1.7.4` is what a reader uses when they need the exact code. The workflow in this
 repository runs `uses: Samrudh2006/pramana@v1`, so a tag that does not work is a build that does not pass.
 
 This repository's own CI runs the action against itself in both directions: a clean trace must pass with
