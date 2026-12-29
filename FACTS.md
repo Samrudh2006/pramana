@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.7.2.
+Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.7.3.
 
 ## 1. Checks
 
@@ -79,21 +79,21 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 31.4 ms, 100,000 in 168.6 ms
+## 4. Load: 20,000 events in 32.3 ms, 100,000 in 158.1 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 31.4 ms
-# load: 100000 generated events, 0 violations, 168.6 ms
+# load: 20000 generated events, 0 violations, 32.3 ms
+# load: 100000 generated events, 0 violations, 158.1 ms
 ```
 
 Timing is a wall clock on a shared machine and moves by a few percent between runs; the command above is the
 reproduction, and the number in `results/measurement.json` is one run's.
 
-A second run uses a trace five times larger (seed 99). Both land at about 638,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 619,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -141,20 +141,31 @@ where the two numbers differ:
 Without `--evidence` no location is written at all: a made-up path in a SARIF log sends a reviewer to a file that does
 not exist.
 
+## 5c. The same trace in any encoding
+
+`read_evidence` decodes by byte-order mark, then falls back to UTF-16 when the bytes carry NULs and no mark.
+One line of evidence saved as UTF-8, UTF-16 with a mark, UTF-16LE without one and UTF-16BE without one reports
+the same `report_sha256`:
+
+```
+python3 -m unittest discover -s tests -k utf16
+# one report hash for utf-8, utf-16, utf-16-le and utf-16-be
+```
+
 ## 6. The browser panel runs the same code
 
 `index.html` loads `pramana.py` into Pyodide and calls `parse_trace_text`, `validate_policy`, `verify` and
 `build_report` in the tab. For the six example traces shipped in the panel, the browser's `report_sha256` and the
-CLI's are identical (measured 2026-12-29, pramana 1.7.2, headless Chrome against the local copy of the site):
+CLI's are identical (measured 2026-12-29, pramana 1.7.3, headless Chrome against the local copy of the site):
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `7ae52ebd7ca33cff1c677443c258cabd6e70bf6cb5eb6339585f5fb7c38f0e58` |
-| a key leaves the agent | `a0d7d7754e1c933112470cb8c1e15d0e6c9a9f0f189291119c878804c5dfb16c` |
-| a write with no approval | `06be31b6c52cae92c77acacc1e5b5864c76abbee11cfbe1d65a4087dc11453eb` |
-| a clean run | `cb302ff1b7ee26ef21de803fb17028f34dc2da6dc096620deb453027a0520603` |
-| an agent stuck retrying one call | `9c95cb850bea0ab703e6116b199521ce542b82333616a36617c6754969ee501b` |
-| a trace with a broken line | `7c182d8c0bc33032a022e5048d0f4e5c8c18da025d4db8a6f5d01df5c752d017` |
+| a denied tool is used | `5ba2a0136d93fe40f8e13111a41db198991bbaf90edaf4bb85ab6c0901a3b829` |
+| a key leaves the agent | `052036692ef7e4966fd1233863c30414c2a6f168392a93019432081377292582` |
+| a write with no approval | `735f1e0dfcd212cb59187ee3c4db1ed88935fba5e1b643a96077b9f451574c16` |
+| a clean run | `90b00f79d92e2c3c841ddd0c48da7f9ec2a9e4d22b7da19e2db5ec36dc727dc0` |
+| an agent stuck retrying one call | `1374740019e9bde9c63de1598b4e27aae0574e0fc031f1d0606ce6bfd5063380` |
+| a trace with a broken line | `e96c88c4ecacc171a8547dbbfb50ecb069f29532e6cb3c357b52cb0fd8917234` |
 
 The name of the evidence file is not part of the hash: the same bytes saved as `a.jsonl` and as `z.jsonl` report
 the same `report_sha256`, and a parse error names the file's position and a digest of its content rather than its
@@ -180,7 +191,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 119 tests ... OK
+# Ran 120 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

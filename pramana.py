@@ -20,6 +20,7 @@ without failing, for a run that only wants the verdict. Standard library only; W
 from __future__ import annotations
 
 import argparse
+import codecs
 import functools
 import hashlib
 import json
@@ -29,7 +30,7 @@ import re
 import sys
 import time
 
-VERSION = "1.7.2"
+VERSION = "1.7.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -183,6 +184,48 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
     return events
 
 
+def decode_evidence(raw: bytes) -> str:
+    """Decode a session file the way the system that wrote it would have.
+
+    PowerShell's redirection and several Windows exports write UTF-16 with a
+    byte-order mark. Read as UTF-8, every line becomes a parse error, which is a
+    confusing way to tell a Windows user that their trace is fine and the reader
+    was wrong. The decoded text is what the report hashes, so the same trace
+    saved as UTF-8 and as UTF-16 gives the same report hash.
+    """
+    if raw.startswith(codecs.BOM_UTF32_LE) or raw.startswith(codecs.BOM_UTF32_BE):
+        return raw.decode("utf-32", "replace")
+    if raw.startswith(codecs.BOM_UTF8):
+        return raw.decode("utf-8-sig", "replace")
+    if raw.startswith(codecs.BOM_UTF16_LE) or raw.startswith(codecs.BOM_UTF16_BE):
+        return raw.decode("utf-16", "replace")
+    text = raw.decode("utf-8", "replace")
+    if "\x00" in text:
+        # no byte-order mark, but NUL bytes between the characters: UTF-16 from a
+        # Windows tool that left the mark off. Both byte orders decode without
+        # raising, and the wrong one produces readable-looking nonsense, so the
+        # one that starts with a JSON bracket wins.
+        fallback = ""
+        for encoding in ("utf-16-le", "utf-16-be"):
+            try:
+                candidate = raw.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+            if "\x00" in candidate:
+                continue
+            if candidate.lstrip().startswith(("{", "[")):
+                return candidate
+            fallback = fallback or candidate
+        if fallback:
+            return fallback
+    return text
+
+
+def read_evidence(path: str) -> str:
+    with open(path, "rb") as fh:
+        return decode_evidence(fh.read())
+
+
 def load_evidence(path: str):
     files = []
     if os.path.isdir(path):
@@ -196,8 +239,7 @@ def load_evidence(path: str):
     events = []
     errors = []
     for file_index, full in enumerate(files):
-        with open(full, "r", encoding="utf-8-sig", errors="replace") as fh:
-            text = fh.read()
+        text = read_evidence(full)
         events.extend(parse_trace_text(text, len(events), file_index, errors))
     return files, events, errors
 
@@ -899,8 +941,7 @@ def ingest_path(path: str, fmt: str = "auto"):
     for full in session_files(path):
         label = os.path.relpath(full, path) if directory else os.path.basename(full)
         try:
-            with open(full, "r", encoding="utf-8-sig", errors="replace") as fh:
-                text = fh.read()
+            text = read_evidence(full)
         except OSError as exc:
             skipped.append({"file": label, "reason": f"unreadable: {exc.strerror or exc}"})
             continue

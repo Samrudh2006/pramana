@@ -16,8 +16,8 @@
     "sha256": "3cc2f563986d0a5be4f9d21b210e2491a1bcd89c9b5da512c21732884c3bcb12",
     "warnings": []
   },
-  "report_sha256": "6cb54b61476f956975003d11f5722605850f79f666d424a8e00c8dc97c7d1735",
-  "tool": "pramana 1.7.2",
+  "report_sha256": "96ef7f8aeecf47c30c7b29f18d32291f39bbb510ac210c4fbcc06e592484b583",
+  "tool": "pramana 1.7.3",
   "verdict": "drift",
   "violations": [
     {

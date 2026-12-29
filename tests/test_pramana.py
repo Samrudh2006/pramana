@@ -162,6 +162,24 @@ class RetryStorm(unittest.TestCase):
         events, _ = events_from(*calls)
         self.assertEqual(pramana.verify(self.policy, events), [])
 
+    def test_a_utf16_trace_reads_the_same_as_a_utf8_one(self):
+        # PowerShell's redirection writes UTF-16 with a byte-order mark; read as
+        # UTF-8 every line is a parse error, which blames the user's file for the
+        # reader's mistake
+        line = '{"type": "tool_call", "agent": "A", "tool": "email", "args": {"to": "x@y.z"}}\n'
+        policy = {"id": "p", "declared": {"tools": {"allow": ["email"]}}}
+        hashes = []
+        for encoding in ("utf-8", "utf-16", "utf-16-le", "utf-16-be"):
+            path = "/tmp/encoding-%s.jsonl" % encoding
+            with open(path, "wb") as fh:
+                fh.write(line.encode(encoding))
+            files, events, errors = pramana.load_evidence(path)
+            self.assertEqual(errors, [], encoding)
+            self.assertEqual(len(events), 1, encoding)
+            report = pramana.build_report(policy, files, events, pramana.verify(policy, events), errors)
+            hashes.append(report["report_sha256"])
+        self.assertEqual(len(set(hashes)), 1)
+
     def test_a_denied_path_is_caught_whatever_its_case(self):
         # macOS and Windows treat .ENV and .env as one file: matching only the
         # lowercase spelling reports a secret read as clean
