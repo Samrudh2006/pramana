@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Name the deployed build on the page itself.
+
+The site is served straight from this branch, so the page a visitor reads is
+whatever `index.html` says at that commit. That makes one question impossible to
+answer from outside the repository: which commit am I looking at? Every
+measurement of the site needs it, and a stale crawl and a real fault look
+identical without it.
+
+A commit cannot contain its own sha, so the answer is one commit behind: this
+script reads HEAD's sha, writes it into the page's `pramana-build` meta tag and
+into `build.json`, and commits only those two files. The stamp commit changes
+nothing a reader sees except the sha it names, so the page's content is the
+commit it points at.
+
+    python3 scripts/stamp_build.py            # stamp HEAD and commit
+    python3 scripts/stamp_build.py --check     # is the stamp current?
+
+A checker that cannot see this repository can read the same fact:
+
+    curl -s https://samrudh2006.github.io/pramana/ | grep pramana-build
+    curl -s https://samrudh2006.github.io/pramana/build.json
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAGE = os.path.join(HERE, "index.html")
+BUILD = os.path.join(HERE, "build.json")
+META = re.compile(r'<meta name="pramana-build" content="([^"]*)">')
+
+
+def git(*args: str) -> str:
+    return subprocess.check_output(["git", "-C", HERE, *args], text=True).strip()
+
+
+def head() -> str:
+    return git("rev-parse", "HEAD")
+
+
+def stamped() -> str:
+    match = META.search(io.open(PAGE, encoding="utf-8").read())
+    if not match:
+        raise SystemExit("index.html has no pramana-build meta tag to stamp")
+    return match.group(1)
+
+
+def main(argv: list[str]) -> int:
+    target = head()
+    if "--check" in argv:
+        current = stamped()
+        if current == target:
+            print("stamp is current: %s" % target[:7])
+            return 0
+        print("stamp is stale: page names %s, HEAD is %s" % (current[:7], target[:7]))
+        return 1
+
+    html = io.open(PAGE, encoding="utf-8").read()
+    if not META.search(html):
+        raise SystemExit("index.html has no pramana-build meta tag to stamp")
+    html = META.sub('<meta name="pramana-build" content="%s">' % target, html, count=1)
+    io.open(PAGE, "w", encoding="utf-8").write(html)
+    assert stamped() == target
+
+    payload = {
+        "commit": target,
+        "short": target[:7],
+        "note": "the stamp commit that follows changes only this file and the meta tag",
+    }
+    io.open(BUILD, "w", encoding="utf-8").write(json.dumps(payload, indent=2) + "\n")
+
+    print("stamped %s into index.html and build.json" % target[:7])
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
