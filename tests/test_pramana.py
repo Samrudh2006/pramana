@@ -1881,3 +1881,67 @@ class DeriveRefusesATraceWithNothingToDescribe(unittest.TestCase):
             self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
         finally:
             shutil.rmtree(root, ignore_errors=True)
+
+
+class ABaselineFromAnotherPolicyExcusesNothing(unittest.TestCase):
+    """A baseline is "the findings we have already accepted under this policy".
+
+    One produced under a different declaration excused a finding it had no business
+    excusing - `verify` exited 0 over a denied tool call because a report made under
+    another policy happened to carry the same finding - which is a gate passing because
+    the comparison was empty rather than because the run was clean.
+    """
+
+    def run_verify(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify"] + list(args),
+                              capture_output=True, text=True)
+
+    def test_a_baseline_from_another_policy_is_refused(self):
+        root = tempfile.mkdtemp()
+        try:
+            other = os.path.join(root, "other.json")
+            mine = os.path.join(root, "mine.json")
+            trace = os.path.join(root, "trace.jsonl")
+            with open(other, "w", encoding="utf-8") as fh:
+                json.dump({"id": "other-policy", "declared": {"tools": {"deny": ["shell"]}}}, fh)
+            with open(mine, "w", encoding="utf-8") as fh:
+                json.dump({"id": "my-policy", "declared": {"tools": {"deny": ["shell"]}}}, fh)
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": "ls"}}) + "\n")
+            baseline = os.path.join(root, "baseline.json")
+            self.assertEqual(self.run_verify(other, trace, "--report", baseline).returncode, 1)
+            result = self.run_verify(mine, trace, "--baseline", baseline)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("different policy", result.stderr)
+            self.assertIn("other-policy", result.stderr)
+            self.assertIn("my-policy", result.stderr)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_a_baseline_from_the_same_policy_still_gates_on_what_is_new(self):
+        root = tempfile.mkdtemp()
+        try:
+            policy = os.path.join(root, "policy.json")
+            trace = os.path.join(root, "trace.jsonl")
+            with open(policy, "w", encoding="utf-8") as fh:
+                json.dump({"id": "p", "declared": {"tools": {"deny": ["shell"]}}}, fh)
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": "ls"}}) + "\n")
+            baseline = os.path.join(root, "baseline.json")
+            self.assertEqual(self.run_verify(policy, trace, "--report", baseline).returncode, 1)
+            result = self.run_verify(policy, trace, "--baseline", baseline)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("1 unchanged", result.stdout)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_a_diff_names_the_policies_it_compared(self):
+        def report(policy_id, sha):
+            return {"tool": "pramana 1.7.7", "verdict": "drift", "report_sha256": "x" * 64,
+                    "policy": {"id": policy_id, "sha256": sha}, "evidence": {"events": 1},
+                    "violations": []}
+        result = pramana.diff_reports(report("old-policy", "a" * 64), report("new-policy", "b" * 64))
+        self.assertTrue(result["policy"]["differs"])
+        self.assertEqual(result["policy"]["old"]["id"], "old-policy")
+        same = pramana.diff_reports(report("p", "c" * 64), report("p", "c" * 64))
+        self.assertFalse(same["policy"]["differs"])

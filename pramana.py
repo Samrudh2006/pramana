@@ -1374,8 +1374,19 @@ def diff_reports(old: dict, new: dict) -> dict:
     # nothing about the agent. The report carries the build, so say it out loud.
     old_tool = str(old.get("tool") or "")
     new_tool = str(new.get("tool") or "")
+    old_policy = old.get("policy") or {}
+    new_policy = new.get("policy") or {}
+    old_sha = str(old_policy.get("sha256") or "")
+    new_sha = str(new_policy.get("sha256") or "")
     return {
         "tool": {"old": old_tool, "new": new_tool, "differs": bool(old_tool and new_tool and old_tool != new_tool)},
+        # Two reports made under different policies are not two measurements of the same
+        # declaration either: a finding can appear or vanish because the policy moved, and
+        # a baseline from another policy excuses nothing. The report carries the policy, so
+        # the comparison names it the way it names the build.
+        "policy": {"old": {"id": old_policy.get("id"), "sha256": old_sha or None},
+                   "new": {"id": new_policy.get("id"), "sha256": new_sha or None},
+                   "differs": bool(old_sha and new_sha and old_sha != new_sha)},
         "old": {"verdict": old.get("verdict"), "violations": len(old.get("violations", [])),
                 "sha256": old.get("report_sha256"), "events": (old.get("evidence") or {}).get("events")},
         "new": {"verdict": new.get("verdict"), "violations": len(new.get("violations", [])),
@@ -1427,6 +1438,19 @@ def cmd_verify(args):
         problem = report_problem(baseline)
         if problem:
             print(f"error: {args.baseline}: {problem}", file=sys.stderr)
+            return 2
+        # A baseline is "the findings we have already accepted under this policy". One
+        # produced under a different declaration excuses nothing - the finding it matches
+        # may be the very thing the new policy was written to catch - and silently passing
+        # the gate on it is the failure this tool exists to prevent.
+        baseline_sha = str((baseline.get("policy") or {}).get("sha256") or "")
+        this_sha = hashlib.sha256(json.dumps(policy, sort_keys=True).encode()).hexdigest()
+        if baseline_sha and baseline_sha != this_sha:
+            print(f"error: {args.baseline} was produced under a different policy: "
+                  f"{(baseline.get('policy') or {}).get('id')} ({baseline_sha[:12]}), and this run uses "
+                  f"{policy.get('id')} ({this_sha[:12]}). A baseline only excuses findings under the policy "
+                  f"that produced it: regenerate it with this policy, or use `policy-diff` to see what the "
+                  f"policy change did", file=sys.stderr)
             return 2
     violations = verify(policy, events)
     report = build_report(policy, files, events, violations, errors, warnings)
@@ -1870,6 +1894,11 @@ def cmd_diff(args):
             print(f"\nwarning: the reports came from different builds: old is {result['tool']['old']}, "
                   f"new is {result['tool']['new']}")
             print("         a difference below may be the checks changing rather than the agent")
+        if result["policy"]["differs"]:
+            print(f"\nwarning: the reports were made under different policies: old is "
+                  f"{result['policy']['old']['id']}, new is {result['policy']['new']['id']}")
+            print("         a difference below may be the policy changing rather than the agent")
+            print("         `policy-diff` names the clause that moved")
         if not result["added"] and not result["cleared"]:
             print("\nno change in the violations reported")
         for v in result["added"]:

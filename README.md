@@ -208,6 +208,13 @@ but it fails only on violations this run adds to the baseline, at or above `--fa
 The comparison travels beside the report in the JSON output, added after the hash the
 same way coverage is, so a baseline never changes the number two runs are compared by.
 
+The baseline has to come from the same policy. A report made under a different declaration
+excuses nothing - the finding it matches may be the very thing the new policy was written
+to catch - so `verify` refuses it with exit 2 and names both policies rather than passing
+the gate on a comparison that is not about this declaration. After a policy change, use
+`policy-diff` to see what moved and regenerate the baseline with the policy you now ship;
+`diff` says the same thing when two reports name different policies.
+
 With a stored report, the action can gate on what is new instead of on everything the agent has ever done:
 
 ```yaml
@@ -332,11 +339,11 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **32.5 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 31.5-34.6 ms, about 615,385 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **161.8 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 158.0-164.9 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **31.6 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 30.3-33.0 ms, about 632,911 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **161.8 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 156.8-172.7 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **164** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **167** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -383,6 +390,7 @@ file that recompute it, so a reader can check the number instead of trusting the
 - a README row guard that read the source file from `origin/main` while checking the index, so it failed every
   commit that regenerated a number;
 - a `derive` on a trace with no tool calls, which wrote a policy the tool's own lint refuses;
+- a `--baseline` from another policy, which excused a finding that policy never covered;
 
 ## Architecture
 
@@ -595,6 +603,11 @@ Found by running the tool against its own corpus and against hand-built traces, 
   clause `lint` rejects because it can never fire - so the documented "derive a starting policy, it lints clean"
   workflow ended in a refusal from the tool that wrote the file. The command now says the evidence holds no tool
   calls, writes nothing, and exits 1.
+- **A baseline from another policy excused a finding.** `--baseline` asks "what did this run add?", and the answer
+  was computed against a report made under a different declaration: a denied tool call exited 0 because a report from
+  another policy carried the same finding, which is a gate passing because the comparison was empty rather than
+  because the run was clean. The baseline's policy hash is checked now, and a mismatch exits 2 naming both policies.
+  `diff` says the same thing about two reports, the way it already names two builds.
 
 ## Limits
 
