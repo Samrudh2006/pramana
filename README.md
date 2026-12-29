@@ -319,9 +319,10 @@ flowchart LR
 
 Every figure here is written by `measure.py` into `results/measurement.json` and rendered on the site from that file.
 The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the method in full. The two load figures are a
-median of 7 timed runs with the range beside them, not one wall-clock sample: on this machine a single run of the
-100,000-event trace came back 18% apart within one evening, and a gate fails when a re-timing lands outside the
-recorded spread.
+median of 21 timed runs in 3 bursts with the range beside them, not one wall-clock sample: a single run of the
+100,000-event trace came back 18% apart within one evening, and one burst is not enough either, because the machine
+has a speed of its own that lasts a few seconds. A gate fails when a re-timing lands more than 10% outside the
+recorded range on the machine that recorded it, and holds the growth ratio everywhere.
 
 | Figure | What it is | Source | How to reproduce |
 | --- | --- | --- | --- |
@@ -329,11 +330,11 @@ recorded spread.
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **32.2 ms** median for 20,000 events | median of 7 timed runs on Linux-7.3.4-x86_64-with-glibc2.35, 31.6-33.9 ms, about 621,118 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **158.7 ms** median for 100,000 events | median of 7 timed runs, 153.5-187.5 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **30.7 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 29.1-33.7 ms, about 651,466 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **156.2 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 152.9-160.5 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **157** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **162** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.

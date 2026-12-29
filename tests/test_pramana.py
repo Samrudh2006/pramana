@@ -1796,3 +1796,49 @@ class TheRowGuardReadsTheCommitItIsGiven(unittest.TestCase):
         result = self.guard(self.snapshot())
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("STALE", result.stdout, result.stdout)
+
+
+class TheLoadSpreadGuard(unittest.TestCase):
+    """The load figures are a median with a range; a gate holds a later run to it.
+
+    Two properties, deliberately not the same one: the absolute spread is only
+    meaningful on the machine that recorded it, and the growth ratio - five times the
+    evidence for about five times the time - travels, because both numbers move together.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_load_spread  # noqa: E402
+        cls.guard = check_load_spread
+
+    BLOCK = {"fastest_milliseconds": 31.1, "slowest_milliseconds": 39.2}
+
+    def test_a_median_inside_the_recorded_spread_is_not_a_problem(self):
+        problem, note = self.guard.spread_problem("20,000", 33.0, self.BLOCK, "linux-box", "linux-box")
+        self.assertEqual((problem, note), ("", ""))
+
+    def test_a_median_far_outside_the_recorded_spread_is_a_problem(self):
+        # a real regression, not machine noise: 60 ms against a recorded 31.1-39.2
+        problem, note = self.guard.spread_problem("20,000", 60.0, self.BLOCK, "linux-box", "linux-box")
+        self.assertIn("outside the recorded spread", problem)
+        self.assertIn("linux-box", problem)
+        self.assertEqual(note, "")
+
+    def test_the_edges_are_not_exact(self):
+        # a fresh median is not the recorded sample: 29.0 is just under 31.1 and is the
+        # same machine doing the same work, so it must not fail the gate
+        problem, _note = self.guard.spread_problem("20,000", 29.0, self.BLOCK, "linux-box", "linux-box")
+        self.assertEqual(problem, "")
+
+    def test_another_machine_gets_a_note_rather_than_a_failure(self):
+        # a CI runner is slower than the laptop the figure came from; the spread says
+        # nothing there, and a gate that fails anyway is one people switch off
+        problem, note = self.guard.spread_problem("20,000", 90.0, self.BLOCK, "linux-box", "github-runner")
+        self.assertEqual(problem, "")
+        self.assertIn("not enforced here", note)
+
+    def test_the_growth_ratio_is_held_whatever_the_machine(self):
+        self.assertEqual(self.guard.growth_problem(32.1, 156.7), "")
+        self.assertIn("outside", self.guard.growth_problem(32.1, 400.0))
+        self.assertIn("outside", self.guard.growth_problem(32.1, 40.0))

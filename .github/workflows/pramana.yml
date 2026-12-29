@@ -26,6 +26,21 @@ jobs:
       - name: Drawn numbers against docs/svg-claims.json
         run: python3 scripts/check_svg_claims.py --repo .
 
+  timing:
+    # The load figures are a median with a range, and this job re-times both traces. The
+    # spread was recorded on one machine, so on a runner it is reported as a note rather
+    # than enforced; the growth ratio - five times the events for about five times the
+    # time - is the part that travels, because both numbers move together.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: The load figures are inside their recorded spread
+        run: python3 scripts/check_load_spread.py
+
   verify:
     runs-on: ubuntu-22.04   # 3.8 is not in the tool cache on the newest image
     strategy:

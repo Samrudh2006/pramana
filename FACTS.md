@@ -79,25 +79,35 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 32.2 ms median (7 runs), 100,000 in 158.7 ms median
+## 4. Load: 20,000 events in 30.7 ms median (21 runs, 3 bursts), 100,000 in 156.2 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
-before every write), derives a policy that describes those agents, and times the verifier over that trace seven times:
+before every write), derives a policy that describes those agents, and times the verifier over that trace in three
+bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 32.2 ms of 7 runs (31.6-33.9 ms)
-# load: 100000 generated events, 0 violations, median 158.7 ms of 7 runs (153.5-187.5 ms)
+# load: 20000 generated events, 0 violations, median 30.7 ms of 21 runs in 3 bursts (29.1-33.7 ms)
+# load: 100000 generated events, 0 violations, median 156.2 ms of 21 runs in 3 bursts (152.9-160.5 ms)
 ```
 
 The figure is a median, not one sample. On this machine a single run of the 100,000-event trace came back at 162, 163
 and 192 ms within one evening - about 18% apart - so one wall clock reading published as "the cost" is a number a
-reader could check tomorrow and find a fifth different. The statistic is the median of `--runs` timed runs (7 by
-default), the fastest and slowest runs are printed beside it, and `results/measurement.json` keeps every sample and
-the platform string it was taken on. `scripts/check_load_spread.py` re-times both traces and fails when a median
-lands outside the recorded spread, so drift is a red gate rather than a quiet rewrite of the published number.
+reader could check tomorrow and find a fifth different.
 
-A second run uses a trace five times larger (seed 99). Both land at about 621,000 events per second, so the cost
+One burst is not enough either, which is why there are three. Seven runs of the 20,000-event trace took 34.9-35.9 ms,
+and five runs six seconds later took 30.0 ms: the machine has a speed of its own that lasts a few seconds, so a range
+recorded inside one burst does not bound the next. The statistic is the median of every sample across `--bursts`
+bursts of `--runs` runs (3 and 7 by default), the fastest and slowest samples are printed beside it, and
+`results/measurement.json` keeps every sample, the per-burst medians and the platform string.
+
+`scripts/check_load_spread.py` re-times both traces and fails when a median is more than 10% outside the recorded
+range on the machine that recorded it, so drift is a red gate rather than a quiet rewrite of the published number.
+On a different machine the spread says nothing - a CI runner is slower than the laptop the figure came from - so
+there it reports a note instead, and the part that travels is the growth ratio: five times the events for about five
+times the time is what "nothing in the verifier is quadratic" means.
+
+A second run uses a trace five times larger (seed 99). Both land at about 651,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -227,7 +237,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 157 tests ... OK
+# Ran 162 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

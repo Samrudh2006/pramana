@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-"""Fail when a timed run of the load traces lands outside the spread already recorded.
+"""Hold the published load figures to the spread they were recorded from.
 
-The published load figure is a median of timed runs with its range beside it, and
-`results/measurement.json` keeps every sample. That fixes the number's shape, not its
-drift: a later run could come back far slower - a busier machine, a slower interpreter,
-a regression in the verifier - and the honest-looking way to publish it would be to
-re-run `measure.py` and commit whatever came out, which is a quiet rewrite of a number a
-reader was told is measured.
+The load figure is a median of timed runs with its range beside it, and
+`results/measurement.json` keeps every sample and the platform string. That fixes the
+number's shape, not its drift: a later run could come back far slower and the
+honest-looking way to publish it would be to re-run `measure.py` and commit whatever
+came out, which is a quiet rewrite of a number a reader was told is measured.
 
-So this gate re-times both traces and compares the median it gets with the fastest and
-slowest samples already recorded. Inside that spread is a normal machine; outside it the
-number on the page is no longer the number the code produces, and someone has to look at
-why. Re-recording is deliberate: run `python3 measure.py`, read the new spread, commit it
-with the change that caused it.
+Two properties are held, and they are not the same property:
+
+  the spread     a median outside the recorded fastest-to-slowest range, measured on the
+                 same machine that recorded it. On another machine the comparison says
+                 nothing - a CI runner is slower than the laptop the figure came from -
+                 so it is reported as a note instead of a failure there.
+  the ratio      the 100,000-event trace against the 20,000-event trace, both timed here
+                 in the same run. Five times the evidence costing about five times the
+                 time is what "nothing in the verifier is quadratic" means, and that
+                 claim travels between machines because the two numbers move together.
 
     python3 scripts/check_load_spread.py
-    python3 scripts/check_load_spread.py --runs 9 --measurement results/measurement.json
+    python3 scripts/check_load_spread.py --runs 9 --machine other-host
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import statistics
 import sys
 
@@ -32,8 +37,49 @@ sys.path.insert(0, HERE)
 import measure  # noqa: E402
 import pramana  # noqa: E402
 
+# Five times the events should cost somewhere near five times the time. The band is wide
+# because a shared machine is noisy at both sizes; what it excludes is a cost that grew
+# faster than the evidence, which is what a quadratic path looks like.
+GROWTH_MIN = 3.0
+GROWTH_MAX = 7.5
 
-def median_milliseconds(policy, events, runs: int) -> float:
+# A median from a fresh set of runs is not the same sample as the recorded one, so the
+# edges are not exact: 10% outside the recorded spread is still the same machine doing the
+# same work. A regression big enough to matter clears that easily.
+TOLERANCE = 0.10
+
+
+def spread_problem(label: str, median: float, block: dict, recorded_machine: str,
+                   machine: str) -> tuple[str, str]:
+    """(problem, note) for one trace's absolute spread. One of them is always ""."""
+    fastest = block.get("fastest_milliseconds")
+    slowest = block.get("slowest_milliseconds")
+    if fastest is None or slowest is None:
+        return ("%s events: no recorded spread, so there is nothing to hold a run to" % label, "")
+    if machine != recorded_machine:
+        return ("", "%s events: timed on %s, spread recorded on %s, so the spread is not "
+                    "enforced here" % (label, machine, recorded_machine or "an unrecorded machine"))
+    if median < fastest * (1 - TOLERANCE) or median > slowest * (1 + TOLERANCE):
+        return ("%s events: median %.1f ms is more than %d%% outside the recorded spread %s-%s ms on %s; "
+                "re-time and commit the new spread deliberately if this is real"
+                % (label, median, int(TOLERANCE * 100), fastest, slowest, recorded_machine), "")
+    return ("", "")
+
+
+def growth_problem(median: float, larger_median: float) -> str:
+    if not median or not larger_median:
+        return "growth: one of the two traces was not timed, so the ratio says nothing"
+    ratio = larger_median / median
+    if ratio < GROWTH_MIN or ratio > GROWTH_MAX:
+        return ("growth: five times the events cost %.2fx the time (%.1f ms against %.1f ms), "
+                "outside %.1f-%.1f; the cost is not growing with the evidence"
+                % (ratio, larger_median, median, GROWTH_MIN, GROWTH_MAX))
+    return ""
+
+
+def time_trace(scale: int, seed: int, runs: int) -> float:
+    events = measure.generate_trace(scale, seed=seed)
+    policy = measure.derived_policy(events)
     samples = []
     for _ in range(max(1, runs)):
         timing, _violations = measure.timed_runs(policy, events, 1)
@@ -41,37 +87,42 @@ def median_milliseconds(policy, events, runs: int) -> float:
     return statistics.median(samples)
 
 
-def check(measurement: dict, runs: int) -> tuple[list[str], list[str]]:
-    problems = []
-    lines = []
+def check(measurement: dict, runs: int, machine: str = "") -> tuple[list[str], list[str], list[str]]:
+    """(problems, notes, lines)."""
+    problems, notes, lines = [], [], []
     load = measurement.get("load") or {}
-    for key, label in (("", "20,000"), ("larger", "100,000")):
+    recorded_machine = load.get("machine", "")
+    machine = machine or platform.platform()
+    medians = {}
+    for key, label, seed in (("", "20,000", 1234), ("larger", "100,000", 99)):
         block = load.get(key) if key else load
-        if not block or "fastest_milliseconds" not in block:
-            problems.append("%s events: %s carries no recorded spread, so there is nothing to hold a run to"
-                            % (label, "results/measurement.json"))
+        if not block or "events" not in block:
+            problems.append("%s events: results/measurement.json carries no timing for it" % label)
             continue
-        scale = block.get("events") or 0
-        seed = block.get("seed", 1234) if not key else 99
-        events = measure.generate_trace(scale, seed=seed)
-        policy = measure.derived_policy(events)
-        median = median_milliseconds(policy, events, runs)
-        fastest = block["fastest_milliseconds"]
-        slowest = block["slowest_milliseconds"]
+        median = time_trace(block["events"], seed, runs)
+        medians[key] = median
         lines.append("%s events: median %.1f ms over %d runs, recorded spread %s-%s ms"
-                     % (label, median, runs, fastest, slowest))
-        if median < fastest or median > slowest:
-            problems.append("%s events: median %.1f ms is outside the recorded spread %s-%s ms "
-                            "(recorded on %s); re-time and commit the new spread deliberately if this is real"
-                            % (label, median, fastest, slowest,
-                               block.get("machine") or load.get("machine", "an unrecorded machine")))
-    return problems, lines
+                     % (label, median, runs, block.get("fastest_milliseconds"),
+                        block.get("slowest_milliseconds")))
+        problem, note = spread_problem(label, median, block, recorded_machine, machine)
+        if problem:
+            problems.append(problem)
+        if note:
+            notes.append(note)
+    growth = growth_problem(medians.get("", 0), medians.get("larger", 0))
+    if growth:
+        problems.append(growth)
+    elif medians.get("") and medians.get("larger"):
+        lines.append("growth: %.2fx the time for 5x the events (band %.1f-%.1f)"
+                     % (medians["larger"] / medians[""], GROWTH_MIN, GROWTH_MAX))
+    return problems, notes, lines
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--measurement", default=os.path.join(HERE, "results", "measurement.json"))
     ap.add_argument("--runs", type=int, default=5, help="timed runs per trace in this check")
+    ap.add_argument("--machine", default="", help="treat this run as coming from that machine")
     args = ap.parse_args()
     try:
         with open(args.measurement, encoding="utf-8") as fh:
@@ -82,12 +133,15 @@ def main() -> int:
     except ValueError as exc:
         print("%s is not JSON: %s" % (args.measurement, exc))
         return 1
-    problems, lines = check(measurement, args.runs)
+    problems, notes, lines = check(measurement, args.runs, args.machine)
     for line in lines:
         print(line)
+    for note in notes:
+        print("  note " + note)
     for problem in problems:
         print("  - " + problem)
-    print("load spread: %d trace(s) timed, %d problem(s)" % (len(lines), len(problems)))
+    timed = len([line for line in lines if line.startswith(("20,000", "100,000"))])
+    print("load spread: %d trace(s) timed, %d problem(s)" % (timed, len(problems)))
     return 1 if problems else 0
 
 

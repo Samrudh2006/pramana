@@ -110,12 +110,49 @@ def timed_runs(policy, events, runs: int):
     }, violations
 
 
+def timed_bursts(policy, events, runs: int, bursts: int):
+    """Time the same trace in several bursts of runs, and keep every sample.
+
+    One wall-clock sample on a shared machine moved 18% between runs - 162, 163 and 192
+    ms on the same 100,000-event trace - so a single number published as the cost is a
+    sample printed as a measurement. A median of one burst is better, but a burst has its
+    own speed: seven runs of the 20,000-event trace took 34.9-35.9 ms, and five runs six
+    seconds later took 30.0 ms, so a spread recorded inside one burst does not bound the
+    next one. The figure is the median of every sample across `bursts` bursts, and the
+    range is the fastest to the slowest of them, which is the spread a later run is held
+    to.
+    """
+    samples = []
+    burst_medians = []
+    violations = []
+    for _ in range(max(1, bursts)):
+        timing, violations = timed_runs(policy, events, runs)
+        samples.extend(timing["samples_milliseconds"])
+        burst_medians.append(timing["milliseconds"])
+    ordered = sorted(samples)
+    median = statistics.median(ordered)
+    return {
+        "runs": len(ordered),
+        "bursts": len(burst_medians),
+        "runs_per_burst": max(1, runs),
+        "milliseconds": round(median, 1),
+        "median_milliseconds": round(median, 1),
+        "fastest_milliseconds": round(ordered[0], 1),
+        "slowest_milliseconds": round(ordered[-1], 1),
+        "burst_medians_milliseconds": burst_medians,
+        "samples_milliseconds": [round(value, 1) for value in ordered],
+        "seconds": round(median / 1000, 4),
+    }, violations
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--evidence", default=None, help="optional real trace (JSONL or a directory) to measure as well")
     ap.add_argument("--scale", type=int, default=20000, help="events in the generated timing trace")
     ap.add_argument("--runs", type=int, default=7,
-                    help="timed runs of each trace; the median is the figure and the range is printed with it")
+                    help="timed runs of each trace in a burst; the median is the figure and the range is printed with it")
+    ap.add_argument("--bursts", type=int, default=3,
+                    help="bursts of runs, because a burst has its own speed; the range spans them")
     ap.add_argument("--out", default=os.path.join(HERE, "results", "measurement.json"))
     args = ap.parse_args()
 
@@ -161,13 +198,13 @@ def main():
     # load: a generated trace, timed
     scale_events = generate_trace(args.scale)
     scale_policy = derived_policy(scale_events)
-    scale_timing, scale_violations = timed_runs(scale_policy, scale_events, args.runs)
+    scale_timing, scale_violations = timed_bursts(scale_policy, scale_events, args.runs, args.bursts)
     scale_report = pramana.build_report(scale_policy, ["generated.jsonl"], scale_events, scale_violations)
 
     # the same trace five times over, to show how the cost grows
     bigger_events = generate_trace(args.scale * 5, seed=99)
     bigger_policy = derived_policy(bigger_events)
-    bigger_timing, bigger_violations = timed_runs(bigger_policy, bigger_events, args.runs)
+    bigger_timing, bigger_violations = timed_bursts(bigger_policy, bigger_events, args.runs, args.bursts)
 
     # the regression suite, counted here so the number the README prints has a source
     tests = {"count": 0, "passed": False}
@@ -237,6 +274,8 @@ def main():
             "generated": True,
             "seed": 1234,
             "machine": platform.platform(),
+            "growth_ratio": round(bigger_timing["milliseconds"] / scale_timing["milliseconds"], 2)
+                            if scale_timing["milliseconds"] else None,
             "note": "generated so the timing can be reproduced; it measures speed, not detection quality",
             "events_per_second": round(len(scale_events) / (scale_timing["seconds"] or 1)),
             "larger": {
@@ -280,10 +319,11 @@ def main():
     print(f"labelled corpus: {s['caught']}/{s['planted']} planted caught, {s['clean']}/{s['normal']} normal clean")
     print(f"determinism: {out['determinism']['identical']} across {len(hashes)} runs ({hashes[0][:16]}...)")
     print(f"load: {len(scale_events)} generated events, {len(scale_violations)} violations, "
-          f"median {out['load']['milliseconds']} ms of {out['load']['runs']} runs "
+          f"median {out['load']['milliseconds']} ms of {out['load']['runs']} runs in {out['load']['bursts']} bursts "
           f"({out['load']['fastest_milliseconds']}-{out['load']['slowest_milliseconds']} ms)")
     print(f"load: {len(bigger_events)} generated events, {len(bigger_violations)} violations, "
-          f"median {out['load']['larger']['milliseconds']} ms of {out['load']['larger']['runs']} runs "
+          f"median {out['load']['larger']['milliseconds']} ms of {out['load']['larger']['runs']} runs in "
+          f"{out['load']['larger']['bursts']} bursts "
           f"({out['load']['larger']['fastest_milliseconds']}-{out['load']['larger']['slowest_milliseconds']} ms)")
     print(f"tests: {tests['count']} run, passed={tests['passed']}")
     print(f"misp: {out['interop']['misp_attributes']} attributes, parsed={misp_ok}")
