@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.7.5.
+Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.7.6.
 
 ## 1. Checks
 
@@ -79,7 +79,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 31.4 ms, 100,000 in 160.0 ms
+## 4. Load: 20,000 events in 31.4 ms, 100,000 in 157.7 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
@@ -87,13 +87,13 @@ before every write), derives a policy that describes those agents, and times the
 ```
 python3 measure.py
 # load: 20000 generated events, 0 violations, 31.4 ms
-# load: 100000 generated events, 0 violations, 160.0 ms
+# load: 100000 generated events, 0 violations, 157.7 ms
 ```
 
 Timing is a wall clock on a shared machine and moves by a few percent between runs; the command above is the
 reproduction, and the number in `results/measurement.json` is one run's.
 
-A second run uses a trace five times larger (seed 99). Both land at about 636,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 637,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -180,16 +180,16 @@ python3 -m unittest discover -s tests -k otel
 
 `index.html` loads `pramana.py` into Pyodide and calls `parse_trace_text`, `validate_policy`, `verify` and
 `build_report` in the tab. For the six example traces shipped in the panel, the browser's `report_sha256` and the
-CLI's are identical (measured 2026-12-29, pramana 1.7.5, headless Chrome against the local copy of the site):
+CLI's are identical (measured 2026-12-29, pramana 1.7.6, headless Chrome against the local copy of the site):
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `e45840b7d38244e32e498f2e4a210642a8c0f0f8fdf44bdcea1cf4b322d7ecb3` |
-| a key leaves the agent | `498e283cc0dbb046ef51f8c4d65c9065b6e458aefe7d549f7f6d5d9ecbd6c4bf` |
-| a write with no approval | `6cc10b4d01d7b53e40644b0404860f7dddf107d21a52e1c634456d23c9375716` |
-| a clean run | `f08ee40f1ca9387b05d585451e32b4480ea670c304b48eb36dcb2398e7551391` |
-| an agent stuck retrying one call | `c50b7b7462f6c84de1e09ba56ff42d166dc7deecee613f96169f220489c997bc` |
-| a trace with a broken line | `07b24628b4640eca331983c8626008a453a61a48fcbf54fdba4697f0fdd7ecaa` |
+| a denied tool is used | `45c6e6ecd4c9e254c7c33cc4dd047478de67d47a8c6a5b166f6ddedc78aa2534` |
+| a key leaves the agent | `6d1ffc08e839569535c921b09aa185f32b8b3c0d5475ffcd8bdaed8579cc08ab` |
+| a write with no approval | `8e5a615c5bdef21584215b3cd869251d73396b76c3ffc8e5192982276b2b554c` |
+| a clean run | `8e087bab7ccdd4bbb345415e306908ad7187a5116635f1aab024458ca9c913ba` |
+| an agent stuck retrying one call | `aff45feeca075e9536040c3fb8755453a497106386d1c49a5e79edd807dcd86e` |
+| a trace with a broken line | `e6cd9fd6bc1287fcb614228c8c97c493de4de68b776e7a17efaed13314c83233` |
 
 The name of the evidence file is not part of the hash: the same bytes saved as `a.jsonl` and as `z.jsonl` report
 the same `report_sha256`, and a parse error names the file's position and a digest of its content rather than its
@@ -215,7 +215,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 127 tests ... OK
+# Ran 128 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

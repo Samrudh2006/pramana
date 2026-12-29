@@ -183,6 +183,22 @@ class RetryStorm(unittest.TestCase):
         via = pramana.build_report(policy, files, events2, pramana.verify(policy, events2), [])
         self.assertEqual(direct["report_sha256"], via["report_sha256"])
 
+    def test_the_panel_reader_and_the_file_reader_agree_on_an_export(self):
+        # the panel pastes text, the command line reads a file: both go through
+        # events_from_text now, so an OTLP export reads the same in both
+        doc = {"resourceSpans": [{"scopeSpans": [{"spans": [
+            {"name": "execute_tool email", "attributes": [
+                {"key": "gen_ai.tool.name", "value": {"stringValue": "email"}}]}]}]}]}
+        text = json.dumps(doc)
+        path = "/tmp/otel-panel.json"
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        from_panel = pramana.events_from_text(text, 0, 0, [])
+        _files, from_file, _errors = pramana.load_evidence(path)
+        self.assertEqual([e["tool"] for e in from_panel], ["email"])
+        self.assertEqual([e["tool"] for e in from_file], ["email"])
+        self.assertEqual([e["type"] for e in from_panel], [e["type"] for e in from_file])
+
     def test_an_evidence_file_with_a_role_is_not_read_as_a_chat_log(self):
         line = '{"type": "approval", "agent": "A", "role": "user", "tool": "email"}'
         self.assertEqual(pramana.detect_format(line), "evidence")

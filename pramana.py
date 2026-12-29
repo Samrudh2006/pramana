@@ -31,7 +31,7 @@ import re
 import sys
 import time
 
-VERSION = "1.7.5"
+VERSION = "1.7.6"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -284,6 +284,32 @@ def read_evidence(path: str) -> str:
         return decode_evidence(fh.read())
 
 
+def events_from_text(text: str, start: int = 0, file_index: int = 0, errors=None) -> list:
+    """Read one session file into normalised events, whatever format it is in.
+
+    `verify`, `ingest` and the browser panel all come through here, so an export
+    read from disk and the same export pasted into the panel produce the same
+    events and the same report.
+    """
+    chosen = detect_format(text)
+    try:
+        if chosen == "otel":
+            found = ingest_otel(text)
+        elif chosen == "openai":
+            found = ingest_openai(text)
+        else:
+            found = None
+    except json.JSONDecodeError as exc:
+        if errors is not None:
+            source = "sha256:" + hashlib.sha256((text or "").strip().encode("utf-8")).hexdigest()[:16]
+            errors.append({"source": source, "file": file_index + 1, "line": exc.lineno,
+                           "error": f"not {chosen} JSON: {exc.msg}"})
+        return []
+    if found is None:
+        return parse_trace_text(text, start, file_index, errors)
+    return [normalise(raw, start + index, file_index) for index, raw in enumerate(found)]
+
+
 def load_evidence(path: str):
     files = []
     if os.path.isdir(path):
@@ -297,28 +323,7 @@ def load_evidence(path: str):
     events = []
     errors = []
     for file_index, full in enumerate(files):
-        text = read_evidence(full)
-        chosen = detect_format(text)
-        try:
-            if chosen == "otel":
-                found = ingest_otel(text)
-            elif chosen == "openai":
-                found = ingest_openai(text)
-            else:
-                found = None
-        except json.JSONDecodeError as exc:
-            errors.append({"source": "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16],
-                           "file": file_index + 1, "line": exc.lineno,
-                           "error": f"not {chosen} JSON: {exc.msg}"})
-            continue
-        if found is None:
-            events.extend(parse_trace_text(text, len(events), file_index, errors))
-            continue
-        # the adapters return the fields they found; everything downstream reads
-        # the same normalised event, so verifying an export directly and
-        # ingesting it first give the same report
-        for raw in found:
-            events.append(normalise(raw, len(events), file_index))
+        events.extend(events_from_text(read_evidence(full), len(events), file_index, errors))
     order_events(events)
     return files, events, errors
 
