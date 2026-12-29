@@ -912,8 +912,16 @@ def otel_to_events(doc) -> list:
                 stamp = ""
         approval = attributes.get("pramana.approval")
         if approval:
-            events.append({"type": "approval", "agent": agent, "role": "user", "tool": str(approval),
-                           "ts": stamp, "text": f"approved {approval}"})
+            # the attribute marks the span as approved. The tool it approves is the
+            # span's own tool; the attribute's value is only a tool name when it is
+            # a string. Reading the value as the name turned "pramana.approval:
+            # true" into an approval of the tool "True", which matched nothing, so
+            # an approved write was reported as an unapproved one.
+            named = approval if isinstance(approval, str) and approval.strip() else ""
+            approved_tool = named or tool
+            if approved_tool:
+                events.append({"type": "approval", "agent": agent, "role": "user", "tool": approved_tool,
+                               "ts": stamp, "text": f"approved {approved_tool}"})
         if tool:
             arguments = attributes.get("gen_ai.tool.call.arguments")
             if isinstance(arguments, str):

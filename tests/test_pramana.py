@@ -726,6 +726,28 @@ class OpenTelemetry(unittest.TestCase):
         self.assertEqual({e["agent"] for e in events}, {"planner"})
         self.assertEqual(events[0]["args"], {"url": "https://docs.example.org/guide"})
 
+    def test_an_approval_attribute_approves_the_span_it_sits_on(self):
+        # the attribute's value is a flag, not a tool name. Reading it as the name
+        # produced an approval of the tool "True", which matched nothing, so an
+        # approved write was reported as an unapproved one.
+        doc = [{"name": "execute_tool write_file",
+                "attributes": {"gen_ai.tool.name": "write_file",
+                               "pramana.approval": True,
+                               "gen_ai.tool.call.arguments": '{"path": "/tmp/work/x"}'}}]
+        events = pramana.otel_to_events(doc)
+        approvals = [e for e in events if e["type"] == "approval"]
+        self.assertEqual([a["tool"] for a in approvals], ["write_file"])
+        policy = {"id": "p", "declared": {"tools": {"allow": ["write_file"], "deny": []},
+                                          "require_approval": ["write_file"]}}
+        checked, _ = events_from(*events)
+        self.assertNotIn("PRM-008", checks(pramana.verify(policy, checked)))
+
+    def test_an_approval_attribute_that_names_a_tool_is_used_as_given(self):
+        doc = [{"name": "execute_tool write_file",
+                "attributes": {"gen_ai.tool.name": "write_file", "pramana.approval": "shell"}}]
+        events = pramana.otel_to_events(doc)
+        self.assertEqual([e["tool"] for e in events if e["type"] == "approval"], ["shell"])
+
     def test_flat_spans_and_flat_attributes(self):
         doc = [{"name": "execute_tool read_file", "startTimeUnixNano": "1",
                 "attributes": {"gen_ai.tool.name": "read_file",
