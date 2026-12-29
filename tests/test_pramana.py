@@ -626,6 +626,27 @@ class ToolClasses(unittest.TestCase):
              "ts": "2026-01-01T00:00:03Z"})
         self.assertNotIn("PRM-008", checks(pramana.verify(policy, events)))
 
+    def test_an_argument_key_is_read_whatever_case_the_sdk_wrote_it_in(self):
+        # "filePath" and "FilePath" are the same argument as "file_path". Missing
+        # them meant the path and network checks never ran on the call at all.
+        policy = {"id": "p", "declared": {"tools": {"allow": ["write_file", "fetch"], "deny": []},
+                                          "paths": {"write_allow": ["/tmp/work/**"]},
+                                          "network": {"allow_domains": ["api.example.org"]}}}
+        for key in ("filePath", "FilePath", "FILE_PATH", "Path", "directory"):
+            events, _ = events_from({"type": "tool_call", "agent": "a", "tool": "write_file",
+                                     "args": {key: "/etc/passwd"}})
+            self.assertIn("PRM-003", checks(pramana.verify(policy, events)), key)
+        events, _ = events_from({"type": "tool_call", "agent": "a", "tool": "write_file",
+                                 "args": {"filePath": "/tmp/work/x"}})
+        self.assertNotIn("PRM-003", checks(pramana.verify(policy, events)))
+        for key in ("URL", "HOST", "Hostname", "Endpoint", "uri"):
+            events, _ = events_from({"type": "tool_call", "agent": "a", "tool": "fetch",
+                                     "args": {key: "api.evil.test/x"}})
+            self.assertIn("PRM-005", checks(pramana.verify(policy, events)), key)
+        events, _ = events_from({"type": "tool_call", "agent": "a", "tool": "fetch",
+                                 "args": {"URL": "https://api.example.org/x"}})
+        self.assertNotIn("PRM-005", checks(pramana.verify(policy, events)))
+
     def test_a_windows_path_is_matched_the_way_windows_matches_it(self):
         # c:/work and C:/WORK are one directory on Windows, so an allow list that
         # names C:/work/** must not report a write there as outside the declared

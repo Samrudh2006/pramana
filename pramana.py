@@ -214,19 +214,26 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
                 event["text"] = flatten(raw[key])
                 break
     if not event["path"]:
-        m = re.search(r"(?:path|file)\s*[=:]\s*([^\s,}]+)", event["args"])
+        # Argument keys are written by whichever SDK produced the trace, so the
+        # key is matched case-insensitively: a call naming "filePath" or "FilePath"
+        # is the same argument as "file_path", and missing it meant the path checks
+        # never ran on the call at all.
+        m = re.search(r"(?:path|file|filename|filepath|dir|directory)\s*[=:]\s*([^\s,}]+)",
+                      event["args"], re.IGNORECASE)
         if m:
             event["path"] = m.group(1).strip("\"'")
     event["path"] = normalise_path(event["path"])
     if not event["url"]:
-        m = re.search(r"https?://[^\s\"',}]+", event["args"] or event["text"])
+        m = re.search(r"https?://[^\s\"',}]+", event["args"] or event["text"], re.IGNORECASE)
         if m:
             event["url"] = m.group(0)
     if not event["url"]:
         # a call can name its destination without a scheme: "url": "api.example.org"
         # is what an SDK argument looks like, and it used to produce no host at all,
-        # so the network check never ran on it.
-        m = re.search(r"(?:url|uri|host|domain|endpoint)\s*[=:]\s*([^\s,}]+)", event["args"] or "")
+        # so the network check never ran on it. The key is matched the same way as
+        # the path key, for the same reason.
+        m = re.search(r"(?:url|uri|host|hostname|domain|endpoint)\s*[=:]\s*([^\s,}]+)",
+                      event["args"] or "", re.IGNORECASE)
         if m:
             event["url"] = m.group(1).strip("\"'")
     if not event["domain"] and event["url"]:
