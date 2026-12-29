@@ -695,6 +695,14 @@ class ToolClasses(unittest.TestCase):
         for label, (document, needle) in cases.items():
             warnings = pramana.validate_policy(document)
             self.assertTrue(any(needle in w for w in warnings), "%s: %s" % (label, warnings))
+        # a directory written with a trailing separator reads as "everything under it"
+        # and matches only the directory itself, so every file below it is flagged
+        directory = policy(write_allow=["/tmp/work/"])
+        warnings = pramana.validate_policy(directory)
+        self.assertTrue(any("ends with a separator" in w for w in warnings), warnings)
+        # while an exact file, and a glob, are silent
+        self.assertEqual(pramana.validate_policy(policy(write_allow=["/tmp/work/out.md"])), [])
+        self.assertEqual(pramana.validate_policy(policy(write_allow=["/tmp/work/**"])), [])
         for entry, needle in (("https://api.example.org", "is a URL"),
                               ("*.example.org", "wildcard")):
             document = policy()

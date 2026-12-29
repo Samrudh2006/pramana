@@ -604,6 +604,10 @@ def validate_policy(policy: dict) -> list:
             continue
         for entry in entries:
             text = str(entry)
+            if text.endswith("/") or text.endswith("\\"):
+                warnings.append(
+                    f"declared.paths.{key} entry {text} ends with a separator and has no pattern after it, "
+                    "so it matches only the directory's own path: add ** to cover the files under it")
             if text.startswith("~"):
                 warnings.append(
                     f"declared.paths.{key} entry {text} starts with ~, which the verifier never expands: "

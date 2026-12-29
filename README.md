@@ -60,8 +60,8 @@ python3 -m unittest discover -s tests -v
 `verify` exits `1` on any violation by default, on evidence that will not parse (so a broken export cannot read as a
 pass), and on evidence that holds no events. `--fail-on high` raises the bar, `--fail-on none` asks for a report without
 a gate, and `--allow-parse-errors` and `--allow-empty` opt out of the other two when you mean it. `lint` exits `1` on a policy clause the verifier cannot use - a typo, an empty path list, a `~` the verifier never
-expands, a host entry written as a URL or a wildcard - so a rule that would never match fails the build instead of
-reading as protection. `verify --coverage` adds two lines to the text output naming the checks that produced no finding, because a
+expands, a directory written with a trailing slash, a host entry written as a URL or a wildcard - so a rule that would
+never match fails the build instead of reading as protection. `verify --coverage` adds two lines to the text output naming the checks that produced no finding, because a
 within-policy verdict says nothing about a check the evidence never reached:
 
 ```
@@ -289,8 +289,8 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **33.2 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 602,214 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **163.3 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **33.3 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 601,278 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **167.1 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
 | **150** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
