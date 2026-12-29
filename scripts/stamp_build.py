@@ -8,8 +8,11 @@ measurement of the site needs it, and a stale crawl and a real fault look
 identical without it.
 
 A commit cannot contain its own sha, so the answer is one commit behind: this
-script reads HEAD's sha, writes it into the page's `pramana-build` meta tag and
-into `build.json`, and commits only those two files. The stamp commit changes
+script reads HEAD's sha, writes it into the page's `pramana-build` meta tag, into
+`build.json` and into the `?v=` key the page fetches its scripts with, and commits
+only those files. The `?v=` key matters as much as the meta tag: the browser panel
+fetches `pramana.py` with that key, so a key that only changes when `app.js` changes
+lets a visitor run last deploy's verifier against this deploy's page. The stamp commit changes
 nothing a reader sees except the sha it names, so the page's content is the
 commit it points at.
 
@@ -35,6 +38,8 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(HERE, "index.html")
 BUILD = os.path.join(HERE, "build.json")
 META = re.compile(r'<meta name="pramana-build" content="([^"]*)">')
+ASSET = re.compile(r'app\.js\?v=([^"]*)')
+VERSION = re.compile(r'^VERSION = "([^"]+)"', re.M)
 
 
 def git(*args: str) -> str:
@@ -66,6 +71,14 @@ def main(argv: list[str]) -> int:
     if not META.search(html):
         raise SystemExit("index.html has no pramana-build meta tag to stamp")
     html = META.sub('<meta name="pramana-build" content="%s">' % target, html, count=1)
+    # the fetch key moves with every deploy, so a cached pramana.py can never be
+    # paired with a page it does not belong to
+    version = VERSION.search(io.open(os.path.join(HERE, "pramana.py"), encoding="utf-8").read())
+    if not version:
+        raise SystemExit("pramana.py has no VERSION line to name the asset key")
+    if not ASSET.search(html):
+        raise SystemExit("index.html has no app.js?v= key to stamp")
+    html = ASSET.sub('app.js?v=%s-%s' % (version.group(1), target[:7]), html, count=1)
     io.open(PAGE, "w", encoding="utf-8").write(html)
     assert stamped() == target
 

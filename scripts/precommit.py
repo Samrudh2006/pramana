@@ -78,6 +78,9 @@ def main(argv: list[str] | None = None) -> int:
     failures = 0
     failures += run("staging", ["scripts/check_staged.py", "--intends-all"]) != 0
     failures += run("generated numbers", ["scripts/render_figures.py", "--check"]) != 0
+    # the page and the verifier it downloads travel as one pair, keyed by the build:
+    # a key that lags the code runs last deploy's verifier inside this deploy's page
+    failures += run("asset key names this build", ["scripts/check_asset_version.py"]) != 0
     # the index, not HEAD: a README row that changes in this commit has to be the
     # one checked, or the guard passes by reading yesterday's file
     failures += run("README figures against their sources",

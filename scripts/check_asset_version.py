@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""The page fetches its verifier with a key that must name this build.
+
+The browser panel downloads `pramana.py` with `?v=<version>-<sha>` taken from its
+own script tag, so the pair the page runs is the pair this commit contains. That
+guarantee only holds while the key is current: a key that lags behind the code lets
+a visitor run last deploy's verifier inside this deploy's page, and nothing about
+the page would look wrong.
+
+`scripts/stamp_build.py` writes the key, and this checks the result:
+
+    python3 scripts/check_asset_version.py            # is the key this build's?
+    python3 scripts/check_asset_version.py --repo DIR   # the same, in another tree
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import re
+
+ASSET = re.compile(r'app\.js\?v=([^"]*)')
+META = re.compile(r'<meta name="pramana-build" content="([^"]*)">')
+VERSION = re.compile(r'^VERSION = "([^"]+)"', re.M)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repo", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    args = parser.parse_args(argv)
+
+    page = io.open(os.path.join(args.repo, "index.html"), encoding="utf-8").read()
+    asset = ASSET.search(page)
+    if not asset:
+        print("index.html has no app.js?v= key: the page would fetch its verifier with no key at all")
+        return 1
+    key = asset.group(1)
+    prefix, _, suffix = key.rpartition("-")
+    problems = []
+
+    version = VERSION.search(io.open(os.path.join(args.repo, "pramana.py"), encoding="utf-8").read())
+    if not version:
+        problems.append("pramana.py has no VERSION line")
+    elif prefix != version.group(1):
+        problems.append("the key names version %s, pramana.py says %s" % (prefix, version.group(1)))
+
+    build = json.load(io.open(os.path.join(args.repo, "build.json"), encoding="utf-8"))
+    if suffix != build.get("short"):
+        problems.append("the key names build %s, build.json names %s" % (suffix or "(nothing)", build.get("short")))
+
+    meta = META.search(page)
+    if not meta:
+        problems.append("index.html has no pramana-build meta tag")
+    elif meta.group(1)[:7] != build.get("short"):
+        problems.append("the meta tag names build %s, build.json names %s"
+                        % (meta.group(1)[:7], build.get("short")))
+
+    if problems:
+        for problem in problems:
+            print("  - %s" % problem)
+        print("asset key %s is not this build's: run python3 scripts/stamp_build.py" % key)
+        return 1
+    print("asset key %s matches pramana.py %s and build.json" % (key, prefix))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
