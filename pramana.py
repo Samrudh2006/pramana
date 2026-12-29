@@ -31,7 +31,7 @@ import re
 import sys
 import time
 
-VERSION = "1.7.4"
+VERSION = "1.7.5"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -298,7 +298,27 @@ def load_evidence(path: str):
     errors = []
     for file_index, full in enumerate(files):
         text = read_evidence(full)
-        events.extend(parse_trace_text(text, len(events), file_index, errors))
+        chosen = detect_format(text)
+        try:
+            if chosen == "otel":
+                found = ingest_otel(text)
+            elif chosen == "openai":
+                found = ingest_openai(text)
+            else:
+                found = None
+        except json.JSONDecodeError as exc:
+            errors.append({"source": "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16],
+                           "file": file_index + 1, "line": exc.lineno,
+                           "error": f"not {chosen} JSON: {exc.msg}"})
+            continue
+        if found is None:
+            events.extend(parse_trace_text(text, len(events), file_index, errors))
+            continue
+        # the adapters return the fields they found; everything downstream reads
+        # the same normalised event, so verifying an export directly and
+        # ingesting it first give the same report
+        for raw in found:
+            events.append(normalise(raw, len(events), file_index))
     order_events(events)
     return files, events, errors
 
@@ -926,7 +946,7 @@ def ingest_otel(text: str):
 
 
 OTEL_DOC_KEYS = {"resourceSpans", "resource_spans", "scopeSpans", "scope_spans", "instrumentationLibrarySpans"}
-OPENAI_RECORD_KEYS = {"choices", "role", "tool_calls", "function_call"}
+OPENAI_RECORD_KEYS = {"choices", "role", "tool_calls", "function_call", "messages"}
 EVIDENCE_TYPES = {"tool_call", "approval", "message"}
 
 
@@ -960,12 +980,14 @@ def detect_format(text: str) -> str:
         return ""
     if any(key in record for key in OTEL_DOC_KEYS):
         return "otel"
+    # Evidence first, before the chat-completions shape: pramana's own approval
+    # event carries `role`, so an evidence file read as a chat log finds nothing
+    # and reports a clean verdict over zero events.
+    if str(record.get("type") or "").lower() in EVIDENCE_TYPES:
+        return "evidence"
     if any(key in record for key in OPENAI_RECORD_KEYS):
         return "openai"
-    # a file that is already pramana evidence, or an agent log that names its
-    # tools directly: reading it as OTLP would find nothing and report a clean
-    # verdict over zero events.
-    if "tool" in record or str(record.get("type") or "").lower() in EVIDENCE_TYPES:
+    if "tool" in record:
         return "evidence"
     return ""
 

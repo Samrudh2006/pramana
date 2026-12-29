@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.7.4.
+Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.7.5.
 
 ## 1. Checks
 
@@ -79,7 +79,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 31.4 ms, 100,000 in 157.4 ms
+## 4. Load: 20,000 events in 31.4 ms, 100,000 in 160.0 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
@@ -87,13 +87,13 @@ before every write), derives a policy that describes those agents, and times the
 ```
 python3 measure.py
 # load: 20000 generated events, 0 violations, 31.4 ms
-# load: 100000 generated events, 0 violations, 157.4 ms
+# load: 100000 generated events, 0 violations, 160.0 ms
 ```
 
 Timing is a wall clock on a shared machine and moves by a few percent between runs; the command above is the
 reproduction, and the number in `results/measurement.json` is one run's.
 
-A second run uses a trace five times larger (seed 99). Both land at about 638,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 636,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -164,20 +164,32 @@ python3 -m unittest discover -s tests -k approval_stamped
 # an approval stamped 10:05 for a call at 10:00 is reported as PRM-008, not as a clean run
 ```
 
+## 5e. Verifying an export directly gives the report ingesting it first gives
+
+`verify` reads the format from the first record, so an OTLP export, a chat-completions log and plain evidence all
+verify without a conversion step. Before 1.7.5 an OTLP export read as a single message, which reported a clean
+run over a trace that broke the policy, and an evidence file carrying `role` was read as a chat log and produced
+zero events.
+
+```
+python3 -m unittest discover -s tests -k otel
+# one report hash for the export verified directly and for the same export ingested first
+```
+
 ## 6. The browser panel runs the same code
 
 `index.html` loads `pramana.py` into Pyodide and calls `parse_trace_text`, `validate_policy`, `verify` and
 `build_report` in the tab. For the six example traces shipped in the panel, the browser's `report_sha256` and the
-CLI's are identical (measured 2026-12-29, pramana 1.7.4, headless Chrome against the local copy of the site):
+CLI's are identical (measured 2026-12-29, pramana 1.7.5, headless Chrome against the local copy of the site):
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `9508342deb6bfd499cf81b75c7996b98a34c9c7c1b9a70d687912b197a3be977` |
-| a key leaves the agent | `51eb19c29c4a21304254d51c61e97df97b64f464330d8c5d5617c8489a60de0f` |
-| a write with no approval | `0a41f0e8715e9569682921064750e6522a0ff95933d0308159390f441254e7c7` |
-| a clean run | `32ab6dc6d59f3632f4efefb88adfd6b628509bf26e896079dd2db2750cbf20dc` |
-| an agent stuck retrying one call | `8df75991886142c45498bc10bc3da1afa6f3a1d9dd4be2407302263fc8d514bf` |
-| a trace with a broken line | `b564a0d2e2c9214e0078c3b56e1bceea38a244816372b5d97d28c24c9aedc140` |
+| a denied tool is used | `e45840b7d38244e32e498f2e4a210642a8c0f0f8fdf44bdcea1cf4b322d7ecb3` |
+| a key leaves the agent | `498e283cc0dbb046ef51f8c4d65c9065b6e458aefe7d549f7f6d5d9ecbd6c4bf` |
+| a write with no approval | `6cc10b4d01d7b53e40644b0404860f7dddf107d21a52e1c634456d23c9375716` |
+| a clean run | `f08ee40f1ca9387b05d585451e32b4480ea670c304b48eb36dcb2398e7551391` |
+| an agent stuck retrying one call | `c50b7b7462f6c84de1e09ba56ff42d166dc7deecee613f96169f220489c997bc` |
+| a trace with a broken line | `07b24628b4640eca331983c8626008a453a61a48fcbf54fdba4697f0fdd7ecaa` |
 
 The name of the evidence file is not part of the hash: the same bytes saved as `a.jsonl` and as `z.jsonl` report
 the same `report_sha256`, and a parse error names the file's position and a digest of its content rather than its
@@ -203,7 +215,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 124 tests ... OK
+# Ran 127 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

@@ -105,12 +105,15 @@ Three rules the verifier keeps, because a gate that gets them wrong is worse tha
 
 ## Bring your own evidence
 
-An agent already instrumented with the OpenTelemetry GenAI conventions does not need to change its logging:
+An agent already instrumented with the OpenTelemetry GenAI conventions does not need to change its logging, and it
+does not need a conversion step: `verify` reads an OTLP export, a chat-completions log or plain evidence directly,
+because it identifies the format from the first record. `ingest` is there when you want the conversion written down.
 
 ```bash
+python3 pramana.py verify scenarios/policy.json examples/otel-agent-run.json
 python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
 # {"format": "otel", "events": 6, "tool_calls": 4, "approvals": 1, "out": "trace.jsonl"}
-python3 pramana.py verify scenarios/policy.json trace.jsonl
+python3 pramana.py verify scenarios/policy.json trace.jsonl   # the same report hash as the line above
 ```
 
 `gen_ai.tool.name` (or an `execute_tool` span) names the tool, `gen_ai.tool.call.arguments` becomes the arguments,
@@ -255,11 +258,11 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **10 / 10** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **31.4 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 637,923 events/s | `python3 measure.py` |
-| **157.4 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **31.4 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 636,418 events/s | `python3 measure.py` |
+| **160.0 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **11** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
 | **11** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema | `python3 measure.py`, then see FACTS §5b |
-| **124** tests | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **127** tests | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -296,7 +299,10 @@ file that recompute it, so a reader can check the number instead of trusting the
 - the panel fetching `pramana.py` without the page's version, so a cached page could verify with older code;
 - the README's measured table, typed by hand, which had drifted to older numbers than the file it cites;
 - a UTF-16 trace from PowerShell, which every line of became a parse error;
-- an approval stamped after the call it covers, which line order made look like it came first.
+- an approval stamped after the call it covers, which line order made look like it came first;
+- an OTLP export verified directly, which read as one message and reported a clean run over a trace that breaks
+  the policy;
+- an evidence file carrying `role`, which was read as a chat log and produced zero events.
 
 ## Architecture
 
@@ -363,12 +369,12 @@ format or the version string changed; then tag.
 Two tags per release, and the CI tests both:
 
 ```bash
-git tag -a v1.7.4 -m "pramana 1.7.0: what changed"      # immutable, for pinning exactly
+git tag -a v1.7.5 -m "pramana 1.7.0: what changed"      # immutable, for pinning exactly
 git tag -f -a v1 -m "pramana v1: the moving major tag"  # re-pointed at each release
-git push origin v1.7.4 && git push -f origin v1
+git push origin v1.7.5 && git push -f origin v1
 ```
 
-`v1` is what a workflow should use; `v1.7.4` is what a reader uses when they need the exact code. The workflow in this
+`v1` is what a workflow should use; `v1.7.5` is what a reader uses when they need the exact code. The workflow in this
 repository runs `uses: Samrudh2006/pramana@v1`, so a tag that does not work is a build that does not pass.
 
 This repository's own CI runs the action against itself in both directions: a clean trace must pass with

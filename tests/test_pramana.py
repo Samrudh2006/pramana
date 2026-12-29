@@ -162,6 +162,50 @@ class RetryStorm(unittest.TestCase):
         events, _ = events_from(*calls)
         self.assertEqual(pramana.verify(self.policy, events), [])
 
+    def test_verifying_an_otel_export_matches_ingesting_it_first(self):
+        # reading an OTLP export as one message found nothing and reported a clean
+        # verdict over a trace that breaks the policy
+        doc = {"resourceSpans": [{"resource": {"attributes": [
+            {"key": "service.name", "value": {"stringValue": "A"}}]}, "scopeSpans": [{"spans": [
+            {"name": "execute_tool email", "startTimeUnixNano": "1767000000000000000", "attributes": [
+                {"key": "gen_ai.tool.name", "value": {"stringValue": "email"}},
+                {"key": "gen_ai.tool.call.arguments", "value": {"stringValue": '{"to": "x@y.z"}'}}]}]}]}]}
+        path = "/tmp/otel-direct.json"
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        policy = {"id": "p", "declared": {"tools": {"allow": ["email"]}, "require_approval": ["email"]}}
+        files, events, errors = pramana.load_evidence(path)
+        direct = pramana.build_report(policy, files, events, pramana.verify(policy, events), errors)
+        self.assertEqual(sorted({v["check"] for v in direct["violations"]}), ["PRM-008"])
+        ingested, _per_file, _skipped = pramana.ingest_path(path)
+        events2 = [pramana.normalise(event, index) for index, event in enumerate(ingested)]
+        pramana.order_events(events2)
+        via = pramana.build_report(policy, files, events2, pramana.verify(policy, events2), [])
+        self.assertEqual(direct["report_sha256"], via["report_sha256"])
+
+    def test_an_evidence_file_with_a_role_is_not_read_as_a_chat_log(self):
+        line = '{"type": "approval", "agent": "A", "role": "user", "tool": "email"}'
+        self.assertEqual(pramana.detect_format(line), "evidence")
+        path = "/tmp/evidence-with-role.jsonl"
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(line + "\n" + '{"type": "tool_call", "agent": "A", "tool": "email", "args": {"to": "x@y.z"}}\n')
+        events, per_file, skipped = pramana.ingest_path(path)
+        self.assertEqual(len(events), 2)
+        self.assertEqual(per_file[0]["format"], "evidence")
+
+    def test_a_chat_completions_log_verifies_without_ingesting(self):
+        log = {"messages": [
+            {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "c1", "type": "function", "function": {"name": "email", "arguments": '{"to": "x@y.z"}'}}]},
+            {"role": "tool", "tool_call_id": "c1", "content": "sent"}]}
+        path = "/tmp/chat-direct.json"
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(log, fh)
+        policy = {"id": "p", "declared": {"tools": {"allow": ["email"]}, "require_approval": ["email"]}}
+        files, events, errors = pramana.load_evidence(path)
+        report = pramana.build_report(policy, files, events, pramana.verify(policy, events), errors)
+        self.assertEqual(sorted({v["check"] for v in report["violations"]}), ["PRM-008"])
+
     def test_an_approval_stamped_after_the_call_is_not_an_approval(self):
         # the lines say the approval came first; the timestamps say it came after
         events, _ = events_from(
