@@ -380,6 +380,24 @@
     gapEl.hidden = false;
   }
 
+  /* ------------------------------------------------------------------ */
+  /* the verdict belongs to a run, not to whatever is in the boxes now   */
+  /* ------------------------------------------------------------------ */
+
+  function syncStale() {
+    var notice = $("stale");
+    if (!notice) return;
+    var active = runs.filter(function (x) { return x.id === activeId; })[0];
+    if (!active) { notice.hidden = true; return; }
+    if (active.policyText === policyInput.value && active.traceText === traceInput.value) {
+      notice.hidden = true;
+      return;
+    }
+    notice.innerHTML = "<b>not checked</b> These boxes have changed since the run at " + esc(active.time) +
+      ". The verdict below is that run's, not this text. Press <b>Run verify</b> to check what is here now.";
+    notice.hidden = false;
+  }
+
   function stamp() {
     var d = new Date();
     return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
@@ -412,6 +430,7 @@
       writeStore();
       paintRail();
       paintGap(py);
+      syncStale();
       status("ran locally, kept in the rail");
     }).catch(function (err) {
       paintReport({ error: err.message || String(err) });
@@ -431,6 +450,7 @@
     paintRail();
     var gapEl = $("gap");
     if (gapEl) { gapEl.hidden = true; gapEl.innerHTML = ""; }
+    syncStale();
     status("showing a run from " + r.time);
   }
 
@@ -442,6 +462,7 @@
       activeId = runs[0].id;
       if (examples) examples.value = "";
       paintReport(runs[0].report);
+      syncStale();
     } else {
       policyInput.value = EXAMPLE_POLICY;
       traceInput.value = EXAMPLES.denied;
@@ -464,11 +485,16 @@
     examples.addEventListener("change", function () {
       if (!examples.value) return;              // "your own trace": leave the box alone
       traceInput.value = EXAMPLES[examples.value] || EXAMPLES.denied;
+      syncStale();
       status("example loaded, press run");
     });
 
+    policyInput.addEventListener("input", syncStale);
+    traceInput.addEventListener("input", syncStale);
+
     $("reset-policy").addEventListener("click", function () {
       policyInput.value = EXAMPLE_POLICY;
+      syncStale();
       status("policy reset");
     });
 
