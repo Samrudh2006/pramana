@@ -13,7 +13,7 @@
     <text x="114" y="29" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="16" fill="#1c1a1b" letter-spacing="4">DETERMINISTIC</text>
   </g>
 
-  <text x="880" y="152" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6d676a" letter-spacing="1">9 checks</text>
+  <text x="880" y="152" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6d676a" letter-spacing="1">10 checks</text>
   <text x="880" y="174" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6d676a" letter-spacing="1">no model in the loop</text>
   <text x="880" y="196" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#6d676a" letter-spacing="1">sha256 in every report</text>
 

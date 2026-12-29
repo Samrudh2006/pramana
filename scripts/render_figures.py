@@ -23,7 +23,7 @@ MEASUREMENT = "results/measurement.json"
 OUT = os.path.join(HERE, "results", "figures.json")
 README = os.path.join(HERE, "README.md")
 FACTS = os.path.join(HERE, "FACTS.md")
-TABLE_HEAD = "| Figure | What it is | How to reproduce |"
+TABLE_HEAD = "| Figure | What it is | Source | How to reproduce |"
 
 COMMENT = (
     "Every figure this tool publishes, with the file it lives in and the keys inside it. "
@@ -155,26 +155,30 @@ def readme_table(document):
     identical = "identical" if document.get("determinism", {}).get("identical") else "differing"
     rows = [
         TABLE_HEAD,
-        "| --- | --- | --- |",
+        "| --- | --- | --- | --- |",
         f"| **{corpus.get('caught', 0)} / {corpus.get('planted', 0)}** planted violations caught "
-        "| one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |",
+        "| one labelled trace per check, each breaking exactly one clause "
+        "| `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |",
         f"| **{corpus.get('false_positive_pct', 0)}%** false positives "
-        f"| {corpus.get('normal', 0)} normal traces, including a 12-call run at the budget edge and a message "
-        "that mentions a secret without sending one | `python3 pramana.py scenarios` |",
+        f"| {corpus.get('normal', 0)} normal traces, including a run at the budget edge and a message "
+        "that mentions a secret without sending one "
+        "| `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |",
         f"| **{identical}** hash across {runs} runs | three runs in memory, one after reloading the evidence "
-        "from disk | `python3 measure.py` |",
+        "from disk | `results/measurement.json -> determinism` | `python3 measure.py` |",
         f"| **{load.get('milliseconds', 0)} ms** for {load.get('events', 0):,} events "
         f"| generated timing trace, {load.get('agents', 0)} agents, seed {load.get('seed', 0)}, about "
-        f"{load.get('events_per_second', 0):,} events/s | `python3 measure.py` |",
+        f"{load.get('events_per_second', 0):,} events/s "
+        "| `results/measurement.json -> load` | `python3 measure.py` |",
         f"| **{larger.get('milliseconds', 0)} ms** for {larger.get('events', 0):,} events "
-        "| the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |",
-        f"| **{interop.get('misp_attributes', 0)}** MISP attributes | one per violation, capped at 200, parsed "
-        "back before counting | `python3 pramana.py export …` |",
+        "| the same shape five times larger, same rate, so cost grows with the evidence "
+        "| `results/measurement.json -> load.larger` | `python3 measure.py` |",
+        f"| **{interop.get('misp_attributes', 0)}** MISP attributes | one per violation, capped per event, "
+        "parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |",
         f"| **{interop.get('sarif_results', 0)}** SARIF results, {interop.get('sarif_rules', 0)} rules "
-        "| one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema "
-        "| `python3 measure.py`, then see FACTS §5b |",
+        "| one result per violation, the whole check set as rules, validated against the OASIS SARIF schema "
+        "| `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |",
         f"| **{tests}** tests | regression tests for defects found by running the tool "
-        "| `python3 -m unittest discover -s tests -v` |",
+        "| `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |",
     ]
     return "\n".join(rows)
 

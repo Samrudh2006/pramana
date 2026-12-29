@@ -253,16 +253,16 @@ flowchart LR
 Every figure here is written by `measure.py` into `results/measurement.json` and rendered on the site from that file.
 The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the method in full.
 
-| Figure | What it is | How to reproduce |
-| --- | --- | --- |
-| **10 / 10** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
-| **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
-| **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **33.2 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 601,713 events/s | `python3 measure.py` |
-| **174.8 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
-| **11** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
-| **11** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema | `python3 measure.py`, then see FACTS §5b |
-| **131** tests | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| Figure | What it is | Source | How to reproduce |
+| --- | --- | --- | --- |
+| **10 / 10** planted violations caught | one labelled trace per check, each breaking exactly one clause | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
+| **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
+| **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
+| **33.2 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 601,713 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **174.8 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **11** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
+| **11** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
+| **131** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -360,6 +360,24 @@ Without the action, the same thing by hand:
     name: pramana-report
     path: pramana-report.json
 ```
+
+## Before you commit
+
+Three guards run before a commit and again in CI. Each one prints how many things it examined and fails when that
+number is zero, because "0 checks, ok" is the way a guard watches nothing and reports a pass.
+
+```bash
+python3 scripts/precommit.py --staged
+# == staging                 every file the commit intends to change, staged with a different blob than HEAD
+# == generated numbers       results/figures.json, the README table and the FACTS numbers match measurement.json
+# == README figures          every row's numbers against the file its own Source column names
+# == drawn numbers           every number docs/banner.svg draws against docs/svg-claims.json
+```
+
+`check_staged.py` exists because this sandbox sets `core.checkStat=false`: a same-size edit keeps the old mtime,
+`git add` skips the file silently and `git status` calls the tree clean. It compares `git hash-object` against
+`HEAD`'s blob rather than trusting the status output, and names the remedy
+(`git update-index --cacheinfo 100644,$(git hash-object FILE),FILE`). It cost this lane a commit before it was written.
 
 ## Releasing
 

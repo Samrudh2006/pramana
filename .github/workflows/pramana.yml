@@ -7,6 +7,25 @@ on:
   workflow_dispatch:
 
 jobs:
+  claims:
+    # the shared guards from soc-suite: a README row against the file its own row
+    # names, and a picture against the figures it draws. Both read origin/main, so
+    # this job checks what the branch actually published.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: README figures against the file each row names
+        run: python3 scripts/check_readme_numbers.py --repo . --ref origin/main
+
+      - name: Drawn numbers against docs/svg-claims.json
+        run: python3 scripts/check_svg_claims.py --repo .
+
   verify:
     runs-on: ubuntu-22.04   # 3.8 is not in the tool cache on the newest image
     strategy:
