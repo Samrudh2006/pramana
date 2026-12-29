@@ -588,6 +588,39 @@ def validate_policy(policy: dict) -> list:
         for name in sorted({str(t) for t in allow} & {str(t) for t in deny}):
             warnings.append(
                 f"declared.tools.{name} is in both allow and deny: the deny wins, so the allow entry never applies")
+    # A pattern that cannot match what the check compares against is a clause that
+    # looks protective and is not: the reader sees a rule, the verifier sees a rule
+    # that never applies, and the verdict comes back clean either way.
+    paths = declared.get("paths") or {}
+    for key in ("write_allow", "read_deny"):
+        entries = paths.get(key)
+        if entries is None:
+            continue
+        if not isinstance(entries, list):
+            warnings.append(f"declared.paths.{key} must be a list of patterns")
+            continue
+        if not entries:
+            warnings.append(f"declared.paths.{key} is an empty list, so no path check fires here")
+            continue
+        for entry in entries:
+            text = str(entry)
+            if text.startswith("~"):
+                warnings.append(
+                    f"declared.paths.{key} entry {text} starts with ~, which the verifier never expands: "
+                    "it can only match a path the evidence states with a literal tilde")
+    network = declared.get("network") or {}
+    domains = network.get("allow_domains")
+    if isinstance(domains, list):
+        for entry in domains:
+            text = str(entry)
+            if "://" in text or "/" in text:
+                warnings.append(
+                    f"declared.network.allow_domains entry {text} is a URL, not a host: the check compares "
+                    "hosts exactly, so this entry can never match")
+            elif "*" in text:
+                warnings.append(
+                    f"declared.network.allow_domains entry {text} contains a wildcard, and the check compares "
+                    "hosts exactly, so this entry can never match")
     approvals = declared.get("require_approval")
     if approvals is not None and not isinstance(approvals, list):
         warnings.append("declared.require_approval must be a list of tool names")

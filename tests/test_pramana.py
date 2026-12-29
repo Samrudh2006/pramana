@@ -629,6 +629,32 @@ class ToolClasses(unittest.TestCase):
              "ts": "2026-01-01T00:00:03Z"})
         self.assertNotIn("PRM-008", checks(pramana.verify(policy, events)))
 
+    def test_lint_names_a_rule_that_can_never_match(self):
+        # Each of these reads as protection and matches nothing, so the verdict comes
+        # back clean with the clause apparently in force.
+        def policy(**paths):
+            declared = {"tools": {"allow": ["web_fetch", "write_file"], "deny": ["shell"]},
+                        "paths": {"write_allow": ["/tmp/work/**"], "read_deny": ["**/.env"]},
+                        "network": {"allow_domains": ["api.example.org"]}}
+            declared["paths"].update(paths)
+            return {"id": "p", "declared": declared}
+
+        cases = {
+            "tilde": (policy(read_deny=["~/.ssh/id_rsa"]), "never expands"),
+            "empty write_allow": (policy(write_allow=[]), "empty list"),
+            "empty read_deny": (policy(read_deny=[]), "empty list"),
+        }
+        for label, (document, needle) in cases.items():
+            warnings = pramana.validate_policy(document)
+            self.assertTrue(any(needle in w for w in warnings), "%s: %s" % (label, warnings))
+        for entry, needle in (("https://api.example.org", "is a URL"),
+                              ("*.example.org", "wildcard")):
+            document = policy()
+            document["declared"]["network"]["allow_domains"] = [entry]
+            warnings = pramana.validate_policy(document)
+            self.assertTrue(any(needle in w for w in warnings), "%s: %s" % (entry, warnings))
+        self.assertEqual(pramana.validate_policy(policy()), [])
+
     def test_the_secret_prefilter_admits_every_shape_it_guards(self):
         # The prefilter is a substring check in front of the pattern: it can only
         # save work, never decide a call is clean, as long as every branch of the
