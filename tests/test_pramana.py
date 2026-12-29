@@ -15,6 +15,7 @@ import json
 import re
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -900,6 +901,49 @@ class ToolClasses(unittest.TestCase):
             self.assertEqual(place["artifactLocation"]["uri"], "02-second.jsonl")
             self.assertEqual(place["region"]["startLine"], 2)
 
+    def test_a_directory_name_with_a_space_still_makes_a_valid_uri(self):
+        # artifactLocation.uri is a URI reference: a space in a folder name made the whole
+        # log invalid, so code scanning rejected the upload instead of showing the finding,
+        # and a # in a file name turned the rest of the path into a fragment
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            folder = os.path.join(temp, "week 1")
+            os.makedirs(folder)
+            with open(os.path.join(folder, "02 second#1.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "read_file",
+                                     "args": {"path": "/tmp/work/a.md"}}) + "\n")
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell",
+                                     "args": {"command": "ls"}}) + "\n")
+            report = os.path.join(temp, "report.json")
+            subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                            os.path.join(HERE, "scenarios", "policy.json"), temp, "--report", report],
+                           capture_output=True, text=True)
+            sarif = os.path.join(temp, "out.sarif")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "export",
+                                     os.path.join(HERE, "scenarios", "policy.json"), report,
+                                     "--format", "sarif", "--out", sarif, "--evidence", temp],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            doc = json.load(open(sarif, encoding="utf-8"))
+            located = [r for r in doc["runs"][0]["results"] if r.get("locations")]
+            self.assertEqual(len(located), 1, doc["runs"][0]["results"])
+            place = located[0]["locations"][0]["physicalLocation"]
+            self.assertEqual(place["artifactLocation"]["uri"], "week%201/02%20second%231.jsonl")
+            self.assertEqual(place["region"]["startLine"], 2)
+            # nothing a URI cannot carry, in any uri the log writes
+            for uri in [r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+                        for r in doc["runs"][0]["results"] if r.get("locations")]:
+                for bad in (" ", "#", "?"):
+                    self.assertNotIn(bad, uri, uri)
+
+    def test_a_windows_path_becomes_a_uri_with_forward_slashes(self):
+        # a backslash is not a separator in a URI, and a drive-relative path is not either
+        self.assertEqual(pramana.sarif_uri("week 1\\sub#2\\a.jsonl"), "week%201/sub%232/a.jsonl")
+        self.assertEqual(pramana.sarif_uri("planted/PRM_002__denied_tool.jsonl"),
+                         "planted/PRM_002__denied_tool.jsonl")
+        self.assertEqual(pramana.sarif_uri("100%_done.jsonl"), "100%25_done.jsonl")
+
     def test_a_baseline_gates_on_new_findings_only(self):
         # a team that already has findings needs "nothing new", not "nothing at all"
         import subprocess
@@ -1680,3 +1724,75 @@ class PublishedClaims(unittest.TestCase):
             figures = json.load(fh)["figures"]
         entry = [f for f in figures if f["name"].startswith("Browser examples")][0]
         self.assertEqual(entry["value"], str(len(rows)))
+
+
+class TheRowGuardReadsTheCommitItIsGiven(unittest.TestCase):
+    """precommit asks the README row guard about the index, not about the last push.
+
+    The guard took the ref it was handed for README.md and then resolved a
+    same-repository source at origin/main, so every commit that regenerated a
+    measured number came back STALE: the README about to be committed stated the
+    new figure and the file it cites was read from the previous push. The same
+    slip passes a stale README that happens to agree with origin/main while the
+    staged source file has already moved.
+    """
+
+    ROW = ("| **{n} ms** for 20,000 events | the generated timing trace, {n} ms per run "
+           "| `results/measurement.json -> load` | `python3 measure.py` |")
+    HEAD = ("| Metric | Detail | Source | Command |\n"
+            "| --- | --- | --- | --- |\n")
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.repo = os.path.join(self.root, "pramana")
+        os.makedirs(os.path.join(self.repo, "results"))
+        self.env = dict(os.environ,
+                        GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
+                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        self.git("init", "-q")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", self.repo] + list(args), capture_output=True,
+                              text=True, env=self.env, check=True).stdout.strip()
+
+    def write(self, readme_number, source_number):
+        with open(os.path.join(self.repo, "README.md"), "w", encoding="utf-8") as fh:
+            fh.write("# t\n\n## Measured\n\n" + self.HEAD + self.ROW.format(n=readme_number) + "\n")
+        with open(os.path.join(self.repo, "results", "measurement.json"), "w", encoding="utf-8") as fh:
+            json.dump({"load": {"milliseconds": source_number}}, fh)
+
+    def snapshot(self):
+        tree = self.git("write-tree")
+        parent = self.git("rev-parse", "HEAD")
+        return self.git("commit-tree", tree, "-p", parent, "-m", "snapshot")
+
+    def guard(self, ref):
+        return subprocess.run([sys.executable, os.path.join(HERE, "scripts", "check_readme_row_numbers.py"),
+                               "--repo", self.repo, "--ref", ref],
+                              capture_output=True, text=True)
+
+    def test_a_regenerated_number_is_checked_against_the_staged_source(self):
+        self.write("30.0", 30.0)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "first")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("34.3", 34.3)
+        self.git("add", "-A")
+        result = self.guard(self.snapshot())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("STALE", result.stdout, result.stdout)
+
+    def test_a_number_the_source_does_not_carry_is_still_stale(self):
+        self.write("30.0", 30.0)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "first")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("99.9", 34.3)
+        self.git("add", "-A")
+        result = self.guard(self.snapshot())
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("STALE", result.stdout, result.stdout)

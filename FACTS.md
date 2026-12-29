@@ -79,21 +79,21 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 33.4 ms, 100,000 in 167.5 ms
+## 4. Load: 20,000 events in 31.1 ms, 100,000 in 163.4 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 33.4 ms
-# load: 100000 generated events, 0 violations, 167.5 ms
+# load: 20000 generated events, 0 violations, 31.1 ms
+# load: 100000 generated events, 0 violations, 163.4 ms
 ```
 
 Timing is a wall clock on a shared machine and moves by a few percent between runs; the command above is the
 reproduction, and the number in `results/measurement.json` is one run's.
 
-A second run uses a trace five times larger (seed 99). Both land at about 598,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 644,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -115,13 +115,17 @@ python3 pramana.py export scenarios/policy.json report.json --format misp --out 
 and 10 rules, because every check is a rule whether or not it fired, at version 2.1.0.
 
 Validated against the OASIS schema rather than a shape I invented. The schema comes from SchemaStore, whose `$id` is the
-OASIS file, and the document was checked with the `jsonschema` package:
+OASIS file, and the document was checked with the `jsonschema` package, format checking included:
 
 ```
 curl -sL -o /tmp/sarif.json https://json.schemastore.org/sarif-2.1.0.json
-python3 -c "import json, jsonschema; s=json.load(open('/tmp/sarif.json')); jsonschema.validate(json.load(open('results/sarif-log.json')), s); print('valid against', s['$id'])"
+python3 -c "import json, jsonschema; s=json.load(open('/tmp/sarif.json')); jsonschema.validate(json.load(open('results/sarif-log.json')), s, format_checker=jsonschema.FormatChecker()); print('valid against', s['$id'])"
 # valid against https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json
 ```
+
+The `format_checker` is the part that matters: `jsonschema` does not check a `"format"` unless it is given one, and
+`artifactLocation.uri` is declared `uri-reference`. Without it a log whose uri was `week 1/02 second.jsonl` validated,
+and code scanning rejects that log outright, so the finding never appears. Each path segment is percent-encoded now.
 
 `jsonschema` is not a dependency of the tool: it was used here, once, to check the output. The tool stays on the
 standard library and its own tests assert the structure instead.
@@ -140,6 +144,10 @@ where the two numbers differ:
 
 Without `--evidence` no location is written at all: a made-up path in a SARIF log sends a reviewer to a file that does
 not exist.
+
+The uri is a path, written as a URI. Measured on a directory named `week 1` holding `02 second#1.jsonl`, with a denied
+`shell` call on line 2 of that file: before, the uri was `week 1/02 second.jsonl` and the log failed the schema's
+`uri-reference` format; after, `week%201/02%20second%231.jsonl`, the same line 2, and the log validates.
 
 ## 5c. The same trace in any encoding
 
@@ -215,7 +223,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 153 tests ... OK
+# Ran 157 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

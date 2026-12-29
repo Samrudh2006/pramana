@@ -28,7 +28,7 @@ import json
 import os
 import posixpath
 import re
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 import sys
 import time
 
@@ -1950,6 +1950,17 @@ def evidence_lines(path: str) -> dict:
 SARIF_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "informational": "note"}
 
 
+def sarif_uri(label: str) -> str:
+    """A path as an artifactLocation uri: forward slashes, each segment percent-encoded.
+
+    artifactLocation.uri is a URI reference, so a space in a directory name made the whole
+    log invalid - code scanning rejects the upload rather than showing the finding - and a
+    # in a file name turned everything after it into a fragment, sending a reviewer to a
+    file that is not there. A Windows path separator is not a separator in a URI either.
+    """
+    return "/".join(quote(segment, safe="") for segment in label.replace("\\", "/").split("/"))
+
+
 def to_sarif(policy: dict, report: dict, evidence: str = "") -> dict:
     """A SARIF 2.1.0 log, so findings land in code scanning next to the evidence.
 
@@ -1999,7 +2010,7 @@ def to_sarif(policy: dict, report: dict, evidence: str = "") -> dict:
         if found:
             label, line = found
             result["locations"] = [
-                {"physicalLocation": {"artifactLocation": {"uri": label},
+                {"physicalLocation": {"artifactLocation": {"uri": sarif_uri(label)},
                                       "region": {"startLine": line}}}
             ]
         results.append(result)

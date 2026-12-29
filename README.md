@@ -266,6 +266,11 @@ python3 pramana.py export policy.json report.json --format sarif --out pramana.s
 `02-second.jsonl` line 2, not line 2 of whichever file happened to be first. Without that mapping a week of sessions
 produced findings with no location at all, which code scanning cannot show anywhere.
 
+The location is a URI, so the path is written as one: `week 1/02 second#1.jsonl` becomes
+`week%201/02%20second%231.jsonl`. A space in a folder name used to make the whole log invalid - code scanning rejects
+an invalid log instead of showing the finding inside it - and a `#` in a file name turned the rest of the path into a
+fragment, which points a reviewer at a file that is not there.
+
 Every check is a rule, not only the ones that fired, so the rule list is the tool's actual surface. Each result carries
 the check id, the severity as a SARIF level (`critical` and `high` are `error`, `medium` is `warning`, the rest `note`),
 the agent, tool and event index, the report hash it came from, and a fingerprint so a re-run is recognised as the same
@@ -321,11 +326,11 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **33.4 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 598,241 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **167.5 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **31.1 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 643,966 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **163.4 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **153** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **157** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -367,7 +372,10 @@ file that recompute it, so a reader can check the number instead of trusting the
   the policy;
 - an evidence file carrying `role`, which was read as a chat log and produced zero events;
 - an OpenAI key written `sk-proj-…`, which the secret pattern stopped reading at the hyphen;
-- one agent spelled `A`, `a` and `A `, whose calls were counted against three budgets instead of one.
+- one agent spelled `A`, `a` and `A `, whose calls were counted against three budgets instead of one;
+- a SARIF `uri` carrying a space or a `#` from a directory name, which made the whole log invalid;
+- a README row guard that read the source file from `origin/main` while checking the index, so it failed every
+  commit that regenerated a number;
 
 ## Architecture
 
@@ -566,6 +574,16 @@ Found by running the tool against its own corpus and against hand-built traces, 
 - **A merged directory lost its file boundaries.** Ingesting a directory flattened every session into one stream, so an
   approval in one session could excuse a call in another, which is the bug the approval scoping fix had already closed
   for separate files. Every event now carries the session it came from, and the scope follows it.
+- **A SARIF location was not a URI.** The path was written into `artifactLocation.uri` as it sat on disk, so a folder
+  named `week 1` produced a log that is not valid SARIF at all - code scanning rejects the upload rather than showing
+  the finding - and a `#` in a file name turned the rest of the path into a fragment. A schema check without format
+  checking passed it, which is why it took a directory with a space in its name to find. Each segment is
+  percent-encoded now, and a Windows separator becomes a forward slash.
+- **The row guard read the wrong commit.** `precommit` hands the README row guard a snapshot of the index, so the
+  README about to be committed is checked against the file it cites as it will be committed. The guard used that ref
+  for the README and `origin/main` for a same-repository source, so every commit that regenerated a measured number
+  came back STALE, and the same slip would pass a stale README that agreed with the last push while the staged source
+  had already moved. A same-repository source is read at the ref being checked, in both directions, as a test now.
 
 ## Limits
 

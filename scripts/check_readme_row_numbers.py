@@ -151,12 +151,18 @@ def pin_of(repo: str, other: str) -> str | None:
     return None
 
 
-def source_numbers(repo: str, name: str, path: str, pointer: str, cache: dict) -> set[str] | None:
-    key = (name, path, pointer)
+def source_numbers(repo: str, name: str, path: str, pointer: str, cache: dict,
+                   ref: str = "origin/main") -> set[str] | None:
+    key = (name, path, pointer, ref)
     if key in cache:
         return cache[key]
     target = repo
-    ref = "origin/main"
+    # A same-repository source is read at the ref the caller is checking. Reading it at
+    # origin/main instead made precommit red on every commit that regenerates a measured
+    # number - the README about to be committed stated the new figure and the file it cites
+    # was read from the last push - and the same slip would pass a stale README that agreed
+    # with origin/main while the staged source file had already moved.
+    local_ref = ref
     # A lane that writes "phishscope/weights.json" inside phishscope means weights.json: the
     # path repeats the repository it is already in. Strip it rather than resolve a doubled path.
     own = os.path.basename(repo.rstrip("/"))
@@ -172,10 +178,10 @@ def source_numbers(repo: str, name: str, path: str, pointer: str, cache: dict) -
         if not os.path.isdir(target):
             cache[key] = None
             return None
-        ref = pin_of(repo, name) or "origin/main"
+        local_ref = pin_of(repo, name) or "origin/main"
     raw = None
     for candidate in candidates:
-        result = subprocess.run(["git", "-C", target, "show", "%s:%s" % (ref, candidate)],
+        result = subprocess.run(["git", "-C", target, "show", "%s:%s" % (local_ref, candidate)],
                                 capture_output=True, text=True)
         if result.returncode == 0:
             raw = result.stdout
@@ -282,7 +288,7 @@ def check(repo: str, ref: str = "origin/main") -> tuple[list[str], int, int]:
         known: set[str] = set()
         resolved = False
         for name, path, pointer in matches:
-            numbers = source_numbers(repo, name, path, pointer or "", cache)
+            numbers = source_numbers(repo, name, path, pointer or "", cache, ref)
             if numbers is None:
                 problems.append("UNOWNED %r: names %s%s, which does not resolve" %
                                 (label, (name + ":" if name else ""), path))
@@ -300,7 +306,7 @@ def check(repo: str, ref: str = "origin/main") -> tuple[list[str], int, int]:
         known = set()
         names = []
         for name, path, pointer in matches:
-            numbers = source_numbers(repo, name, path, pointer or "", cache)
+            numbers = source_numbers(repo, name, path, pointer or "", cache, ref)
             if numbers is None:
                 continue
             known |= numbers
