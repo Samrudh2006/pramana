@@ -8,7 +8,11 @@ cache. Each has its own guard; this runs them in the order that costs least to
 fix.
 
     python3 scripts/precommit.py            # before `git commit`
-    python3 scripts/precommit.py --staged   # also fail if a changed file is not staged
+
+The staging guard always runs. A pre-commit hook is not guaranteed to fire in
+this environment - the sandbox passes core.hooksPath=/dev/null on the git command
+line, which beats the repository's own setting - so the guard is run by hand and
+the hook in .githooks/ is a convenience, not the evidence.
 
 `check_staged` needs the list of files the commit intends to change, and in a
 working tree that is "every file that differs from HEAD", so that is what it is
@@ -44,15 +48,13 @@ def staged_snapshot() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    with_staged = "--staged" in argv
     failures = 0
-    if with_staged:
-        failures += run("staging", ["scripts/check_staged.py", "--intends-all"]) != 0
+    failures += run("staging", ["scripts/check_staged.py", "--intends-all"]) != 0
     failures += run("generated numbers", ["scripts/render_figures.py", "--check"]) != 0
     # the index, not HEAD: a README row that changes in this commit has to be the
     # one checked, or the guard passes by reading yesterday's file
     failures += run("README figures against their sources",
-                    ["scripts/check_readme_numbers.py", "--repo", ".", "--ref", staged_snapshot()]) != 0
+                    ["scripts/check_readme_row_numbers.py", "--repo", ".", "--ref", staged_snapshot()]) != 0
     failures += run("drawn numbers against the claims file",
                     ["scripts/check_svg_claims.py", "--repo", "."]) != 0
     if failures:

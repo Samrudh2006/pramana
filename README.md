@@ -367,15 +367,17 @@ Three guards run before a commit and again in CI. Each one prints how many thing
 number is zero, because "0 checks, ok" is the way a guard watches nothing and reports a pass.
 
 ```bash
-python3 scripts/precommit.py --staged
+python3 scripts/precommit.py
 # == staging                 every file the commit intends to change, staged with a different blob than HEAD
 # == generated numbers       results/figures.json, the README table and the FACTS numbers match measurement.json
 # == README figures          every row's numbers against the file its own Source column names
 # == drawn numbers           every number docs/banner.svg draws against docs/svg-claims.json
 ```
 
-`check_staged.py` exists because this sandbox sets `core.checkStat=false`: a same-size edit keeps the old mtime,
-`git add` skips the file silently and `git status` calls the tree clean. It compares `git hash-object` against
+`check_staged.py` exists because a same-size edit can keep the old mtime, so `git add` skips the file silently and
+`git status` calls the tree clean. It compares `git hash-object` against `HEAD`'s blob rather than trusting the status
+output, names the remedy (`git update-index --cacheinfo 100644,$(git hash-object FILE),FILE`), and passes a staged
+deletion instead of failing it. It compares `git hash-object` against
 `HEAD`'s blob rather than trusting the status output, and names the remedy
 (`git update-index --cacheinfo 100644,$(git hash-object FILE),FILE`). It cost this lane a commit before it was written.
 

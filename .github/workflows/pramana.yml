@@ -21,7 +21,7 @@ jobs:
           python-version: "3.10"
 
       - name: README figures against the file each row names
-        run: python3 scripts/check_readme_numbers.py --repo . --ref origin/main
+        run: python3 scripts/check_readme_row_numbers.py --repo . --ref origin/main
 
       - name: Drawn numbers against docs/svg-claims.json
         run: python3 scripts/check_svg_claims.py --repo .

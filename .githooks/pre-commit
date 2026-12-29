@@ -1,0 +1,10 @@
+#!/bin/sh
+# The staging guard, run by hand before every commit as well as by this hook.
+#
+# A hook is not guaranteed to run in this environment: core.hooksPath has been
+# found at /dev/null in a clone, which turns hooks off entirely, and setting it
+# reads back correctly while the effective value stays empty. So this file is a
+# convenience, not the evidence. scripts/precommit.py runs the same checks by
+# hand, and that is what a commit is expected to pass.
+set -e
+exec python3 scripts/check_staged.py --intends-all
