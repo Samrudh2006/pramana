@@ -12,6 +12,7 @@
 
   var STORE = "pramana.runs.v1";
   var MAX_RUNS = 12;
+  var MAX_ROWS = 100;   // the table is a reading surface, the report JSON is the record
 
   var EXAMPLE_POLICY = [
     "{",
@@ -243,7 +244,24 @@
   }
 
   function writeStore() {
-    try { window.localStorage.setItem(STORE, JSON.stringify(runs.slice(0, MAX_RUNS))); } catch (e) { /* private mode */ }
+    // a long trace is megabytes of text and the browser's store is about five:
+    // drop the oldest runs until it fits, and say so rather than losing them quietly
+    var kept = runs.slice(0, MAX_RUNS);
+    for (var attempt = 0; attempt < MAX_RUNS; attempt++) {
+      try {
+        window.localStorage.setItem(STORE, JSON.stringify(kept));
+        if (kept.length < runs.length) {
+          return "this browser's storage is full: keeping the newest " + kept.length + " run(s), not all " + runs.length;
+        }
+        return "";
+      } catch (e) {
+        if (kept.length <= 1) {
+          try { window.localStorage.removeItem(STORE); } catch (ignored) { /* private mode */ }
+          return "this browser will not store runs: the page still works, the rail empties on reload";
+        }
+        kept = kept.slice(0, kept.length - 1);
+      }
+    }
   }
 
   function verdictClass(report) {
@@ -303,12 +321,18 @@
     }
 
     if (n) {
+      var shown = report.violations.slice(0, MAX_ROWS);
       html += "<table class='findings'><tr><th>check</th><th>finding</th><th class='sev'>severity</th></tr>" +
-        report.violations.map(function (v) {
+        shown.map(function (v) {
           return "<tr class='" + esc(v.severity) + "'><td class='id'>" + esc(v.check) + "</td><td class='what'><b>" +
             esc(v.title) + "</b><span>agent " + esc(v.agent) + " &middot; event " + v.event + " &middot; " +
             esc(v.detail) + "</span></td><td class='sev'>" + esc(v.severity) + "</td></tr>";
         }).join("") + "</table>";
+      if (n > shown.length) {
+        html += '<p class="idle">' + (n - shown.length) + " more finding" + (n - shown.length === 1 ? "" : "s") +
+          " are in the report JSON, not in this table: " + n + " rows of HTML is not a faster answer, and the hash is " +
+          "the record. <b>Copy report JSON</b> has all of them.</p>";
+      }
     } else if (report.verdict === "no-evidence") {
       html += '<p class="idle">No events in that evidence. An empty trace is not a pass, and the command line exits 1 here.</p>';
     } else if (report.evidence.parse_errors.length) {
@@ -427,11 +451,11 @@
       runs.unshift(entry);
       runs = runs.slice(0, MAX_RUNS);
       activeId = entry.id;
-      writeStore();
+      var stored = writeStore();
       paintRail();
       paintGap(py);
       syncStale();
-      status("ran locally, kept in the rail");
+      status(stored || "ran locally, kept in the rail");
     }).catch(function (err) {
       paintReport({ error: err.message || String(err) });
     }).then(function () {
