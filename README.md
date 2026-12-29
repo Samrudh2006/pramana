@@ -134,7 +134,9 @@ run took. It is a description, not an approval: every list says what this run di
 the deny rules and approvals a real policy needs are decisions only a reviewer can
 make. Derive from a run you trust, then tighten it. The command prints the same
 warning, and the result lints clean, so it is a starting point rather than a policy
-with a clause that silently checks nothing.
+with a clause that silently checks nothing. A trace with no tool calls has nothing to
+derive: the policy would carry an empty tool list, which is the clause the lint refuses,
+so the command says that and exits 1 instead of writing the file.
 
 ## Bring your own evidence
 
@@ -330,11 +332,11 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **30.7 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 29.1-33.7 ms, about 651,466 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **156.2 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 152.9-160.5 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **32.5 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 31.5-34.6 ms, about 615,385 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **161.8 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 158.0-164.9 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **162** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **164** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -380,6 +382,7 @@ file that recompute it, so a reader can check the number instead of trusting the
 - a SARIF `uri` carrying a space or a `#` from a directory name, which made the whole log invalid;
 - a README row guard that read the source file from `origin/main` while checking the index, so it failed every
   commit that regenerated a number;
+- a `derive` on a trace with no tool calls, which wrote a policy the tool's own lint refuses;
 
 ## Architecture
 
@@ -588,6 +591,10 @@ Found by running the tool against its own corpus and against hand-built traces, 
   for the README and `origin/main` for a same-repository source, so every commit that regenerated a measured number
   came back STALE, and the same slip would pass a stale README that agreed with the last push while the staged source
   had already moved. A same-repository source is read at the ref being checked, in both directions, as a test now.
+- **`derive` wrote a policy its own lint refuses.** A trace with no tool calls produced an empty tool list - the
+  clause `lint` rejects because it can never fire - so the documented "derive a starting policy, it lints clean"
+  workflow ended in a refusal from the tool that wrote the file. The command now says the evidence holds no tool
+  calls, writes nothing, and exits 1.
 
 ## Limits
 

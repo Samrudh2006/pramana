@@ -1600,6 +1600,14 @@ def cmd_derive(args):
     if not events:
         print("error: no events in that evidence, so there is nothing to describe", file=sys.stderr)
         return 2
+    if not any(e["type"] == "tool_call" for e in events):
+        # The README promises the derived policy lints clean, and a trace with no tool
+        # calls can only produce an empty tool list - the clause lint refuses because it
+        # can never fire. Writing that file would break the promise quietly.
+        print("error: the evidence holds no tool calls, so a derived policy would carry an empty "
+              "tool list, which lint refuses as a clause that can never fire; nothing was written",
+              file=sys.stderr)
+        return 1
     policy = derive_policy(events)
     body = json.dumps(policy, indent=2) + "\n"
     if args.out:

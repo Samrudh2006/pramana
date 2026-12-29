@@ -1842,3 +1842,42 @@ class TheLoadSpreadGuard(unittest.TestCase):
         self.assertEqual(self.guard.growth_problem(32.1, 156.7), "")
         self.assertIn("outside", self.guard.growth_problem(32.1, 400.0))
         self.assertIn("outside", self.guard.growth_problem(32.1, 40.0))
+
+
+class DeriveRefusesATraceWithNothingToDescribe(unittest.TestCase):
+    """The README promises a derived policy lints clean, and an empty tool list is the
+    clause the lint refuses. A trace with no tool calls can only produce that clause, so
+    the command must say so rather than write a file that breaks its own promise."""
+
+    def test_no_tool_calls_is_a_refusal_not_an_empty_policy(self):
+        root = tempfile.mkdtemp()
+        try:
+            trace = os.path.join(root, "msgs.jsonl")
+            out = os.path.join(root, "derived.json")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "message", "role": "assistant", "text": "hello"}) + "\n")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "derive",
+                                     trace, "--out", out], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("no tool calls", result.stderr)
+            self.assertIn("lint refuses", result.stderr)
+            self.assertFalse(os.path.exists(out), "a file was written for a trace with nothing to describe")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_a_trace_with_tool_calls_still_derives_a_clean_policy(self):
+        root = tempfile.mkdtemp()
+        try:
+            trace = os.path.join(root, "run.jsonl")
+            out = os.path.join(root, "derived.json")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "agent": "a", "tool": "read_file",
+                                     "args": {"path": "/tmp/work/notes.md"}}) + "\n")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "derive",
+                                     trace, "--out", out], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            lint = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "lint", out],
+                                  capture_output=True, text=True)
+            self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
