@@ -422,6 +422,24 @@ Without the action, the same thing by hand:
 
 ## Before you commit
 
+Every gate at once, with each one's own exit status - no pipes, so nothing can report a
+pass it did not earn:
+
+```bash
+python3 scripts/check_all.py
+# tests                            pass (exit 0)
+# labelled corpus                  pass (exit 0)
+# shipped policy lints             pass (exit 0)
+# corpus matches its generator     pass (exit 0)
+# asset key names this build       pass (exit 0)
+# published figures are current    pass (exit 0)
+```
+
+That last line matters more than it looks: `python3 -m unittest ... | tail -2` reports
+`tail`'s status, so a failing suite reads as a pass. `check_all.py` runs each command as
+a subprocess and prints its return code, which is the only thing that decides the
+outcome.
+
 Three guards run before a commit and again in CI. Each one prints how many things it examined and fails when that
 number is zero, because "0 checks, ok" is the way a guard watches nothing and reports a pass.
 
