@@ -241,6 +241,7 @@
       <div>
         <pre class="cli">python3 pramana.py verify policy.json trace.jsonl
 python3 pramana.py verify policy.json traces/ --json --fail-on high
+python3 pramana.py verify policy.json trace.jsonl --coverage
 python3 pramana.py lint policy.json
 python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
 python3 pramana.py ingest examples/openai-agent-log.jsonl --format openai --out trace.jsonl
@@ -250,7 +251,8 @@ python3 pramana.py export policy.json report.json --format misp --out misp.json<
         <p class="fineprint">
           <code>verify</code> exits 1 on a violation at or above <code>--fail-on</code>, on evidence that will not parse,
           and on evidence that is empty. <code>lint</code> exits 1 on a policy clause the verifier cannot use, so a typo
-          fails the build instead of switching a check off.
+          fails the build instead of switching a check off. <code>--coverage</code> prints the checks that produced no
+          finding, because a clean verdict does not mean all ten were satisfied.
         </p>
       </div>
       <div class="cli-card">
