@@ -26,6 +26,16 @@ jobs:
       - name: Drawn numbers against docs/svg-claims.json
         run: python3 scripts/check_svg_claims.py --repo .
 
+      - name: The page's six examples, through the command line
+        run: python3 scripts/check_example_hashes.py
+
+      # The steps above name their guards one by one, and a gate added to check_all does
+      # not reach CI on its own: that happened twice tonight. This runs every gate in one
+      # command, so a new one is covered the moment it exists, and the named steps above
+      # stay for per-check attribution in the UI.
+      - name: Every gate in one command
+        run: python3 scripts/check_all.py
+
   timing:
     # The load figures are a median with a range, and this job re-times both traces. The
     # spread was recorded on one machine, so on a runner it is reported as a note rather

@@ -1981,3 +1981,24 @@ class MeasureRendersBeforeItRunsTheSuite(unittest.TestCase):
         # render, then the suite, then render again: the suite never sees stale figures
         self.assertEqual(order, ["render", "suite", "render"])
         self.assertEqual(written[0]["tests"], {"count": 7, "passed": True})
+
+
+class TheWorkflowRunsEveryGate(unittest.TestCase):
+    """A gate that only exists locally is not a gate.
+
+    The workflow named its guards one by one, so gates added to check_all tonight reached
+    it not at all - and each time the report said CI ran them. This fails when a gate in
+    check_all is not named in the workflow, or when the one-command step that covers them
+    all is dropped.
+    """
+
+    def test_every_check_all_gate_is_reachable_from_the_workflow(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_all  # noqa: E402
+        with open(os.path.join(HERE, ".github", "workflows", "pramana.yml"), encoding="utf-8") as fh:
+            workflow = fh.read()
+        self.assertIn("scripts/check_all.py", workflow,
+                      "the workflow does not run check_all, so a new gate is not covered")
+        missing = sorted({script for _name, command in check_all.gates(False) for script in command
+                          if script.startswith(("scripts/", "pramana.py")) and script not in workflow})
+        self.assertEqual(missing, [], "gates in check_all that the workflow never names: %s" % missing)
