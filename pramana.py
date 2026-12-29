@@ -1438,7 +1438,17 @@ def cmd_verify(args):
         print(f"error: {exc}", file=sys.stderr)
         return 2
     try:
-        files, events, errors = load_evidence(args.evidence)
+        if args.evidence == "-":
+            # a pipeline is how a stranger hands evidence over: `cat trace.jsonl | pramana.py
+            # verify policy.json -`. Reading it as a path said "evidence not found: -", which
+            # names a file that was never meant to exist. The bytes go through the same
+            # decoder a file does, so a UTF-16 export piped in behaves the same way.
+            text = decode_evidence(sys.stdin.buffer.read())
+            errors = []
+            events = events_from_text(text, 0, 0, errors)
+            files = ["stdin"]
+        else:
+            files, events, errors = load_evidence(args.evidence)
     except FileNotFoundError:
         print(f"error: evidence not found: {args.evidence}", file=sys.stderr)
         return 2

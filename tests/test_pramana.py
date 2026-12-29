@@ -2053,3 +2053,51 @@ class PrecommitRetriesAnUnreadableObject(unittest.TestCase):
             self.assertEqual(len(calls), 1, "a real failure was retried")
         finally:
             self.precommit.attempt = real
+
+
+class EvidenceOnStdin(unittest.TestCase):
+    """A pipeline is how a stranger hands evidence over, and `-` used to be read as a
+    path: "evidence not found: -", naming a file that was never meant to exist."""
+
+    TRACE = json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": "ls"}}) + "\n"
+
+    def run_verify(self, args, stdin: bytes = b""):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify"] + args,
+                              input=stdin, capture_output=True)
+
+    def test_stdin_gives_the_same_report_as_the_file(self):
+        root = tempfile.mkdtemp()
+        try:
+            policy = os.path.join(root, "policy.json")
+            trace = os.path.join(root, "trace.jsonl")
+            with open(policy, "w", encoding="utf-8") as fh:
+                json.dump({"id": "p", "declared": {"tools": {"deny": ["shell"]}}}, fh)
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(self.TRACE)
+            from_file = self.run_verify([policy, trace, "--json"])
+            from_stdin = self.run_verify([policy, "-", "--json"], self.TRACE.encode("utf-8"))
+            self.assertEqual(from_file.returncode, 1, from_file.stderr)
+            self.assertEqual(from_stdin.returncode, 1, from_stdin.stderr)
+            self.assertEqual(json.loads(from_file.stdout)["report_sha256"],
+                             json.loads(from_stdin.stdout)["report_sha256"])
+            self.assertEqual(json.loads(from_stdin.stdout)["evidence"]["files"], 1)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_a_utf16_export_piped_in_reads_like_one_from_disk(self):
+        root = tempfile.mkdtemp()
+        try:
+            policy = os.path.join(root, "policy.json")
+            trace = os.path.join(root, "trace.jsonl")
+            with open(policy, "w", encoding="utf-8") as fh:
+                json.dump({"id": "p", "declared": {"tools": {"deny": ["shell"]}}}, fh)
+            with open(trace, "wb") as fh:
+                fh.write(self.TRACE.encode("utf-16"))
+            from_file = self.run_verify([policy, trace, "--json"])
+            from_stdin = self.run_verify([policy, "-", "--json"], self.TRACE.encode("utf-16"))
+            self.assertEqual(from_file.returncode, 1, from_file.stderr)
+            self.assertEqual(from_stdin.returncode, 1, from_stdin.stderr)
+            self.assertEqual(json.loads(from_file.stdout)["report_sha256"],
+                             json.loads(from_stdin.stdout)["report_sha256"])
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
