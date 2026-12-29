@@ -15,12 +15,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MEASUREMENT = "results/measurement.json"
 OUT = os.path.join(HERE, "results", "figures.json")
 README = os.path.join(HERE, "README.md")
+FACTS = os.path.join(HERE, "FACTS.md")
 TABLE_HEAD = "| Figure | What it is | How to reproduce |"
 
 COMMENT = (
@@ -197,6 +199,43 @@ def rewrite_readme(_document=None):
     return "\n".join(replaced)
 
 
+def rewrite_facts():
+    """Return FACTS.md with the numbers a measurement writes replaced, or None.
+
+    FACTS says every number on the page and in the README is there with its
+    method. The load figures and the test count were still typed by hand, and
+    they drifted from results/measurement.json in the same commit that fixed the
+    README's table. They are written here now, and `--check` fails when stale.
+    """
+    with open(os.path.join(HERE, MEASUREMENT), encoding="utf-8") as fh:
+        document = json.load(fh)
+    try:
+        with open(FACTS, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        return None
+    load = document.get("load", {})
+    larger = load.get("larger", {})
+    tests = document.get("tests", {}).get("count", 0)
+    version = document.get("tool", {}).get("version")
+    pairs = [
+        (r"## 4\. Load: 20,000 events in [\d.]+ ms, 100,000 in [\d.]+ ms",
+         f"## 4. Load: 20,000 events in {load.get('milliseconds')} ms, 100,000 in {larger.get('milliseconds')} ms"),
+        (r"# load: 20000 generated events, 0 violations, [\d.]+ ms",
+         f"# load: 20000 generated events, 0 violations, {load.get('milliseconds')} ms"),
+        (r"# load: 100000 generated events, 0 violations, [\d.]+ ms",
+         f"# load: 100000 generated events, 0 violations, {larger.get('milliseconds')} ms"),
+        (r"Both land at about [\d,]+ events per second",
+         f"Both land at about {int(round(load.get('events_per_second', 0), -3)):,} events per second"),
+        (r"# Ran \d+ tests \.\.\. OK", f"# Ran {tests} tests ... OK"),
+        (r"pramana \d+\.\d+\.\d+\.", f"pramana {version}."),
+        (r"\(measured [\d-]+, pramana \d+\.\d+\.\d+,", f"(measured {document.get('generated', '')[:10]}, pramana {version},"),
+    ]
+    for pattern, replacement in pairs:
+        text = re.sub(pattern, replacement, text)
+    return text
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="exit 1 when the file on disk is stale")
@@ -204,11 +243,17 @@ def main(argv=None):
     document = build()
     body = json.dumps(document, indent=2) + "\n"
     readme = rewrite_readme(document)
+    facts = rewrite_facts()
     if args.check:
         if readme is not None:
             with open(README, encoding="utf-8") as fh:
                 if fh.read() != readme:
                     print("README.md's Measured table is stale; run python3 scripts/render_figures.py", file=sys.stderr)
+                    return 1
+        if facts is not None:
+            with open(FACTS, encoding="utf-8") as fh:
+                if fh.read() != facts:
+                    print("FACTS.md's numbers are stale; run python3 scripts/render_figures.py", file=sys.stderr)
                     return 1
         try:
             with open(OUT, encoding="utf-8") as fh:
@@ -227,6 +272,10 @@ def main(argv=None):
         with open(README, "w", encoding="utf-8") as fh:
             fh.write(readme)
         print("rewrote the Measured table in README.md from the same file")
+    if facts is not None:
+        with open(FACTS, "w", encoding="utf-8") as fh:
+            fh.write(facts)
+        print("rewrote the load figures and test count in FACTS.md")
     print(f"wrote {OUT}: {len(document['figures'])} figures")
     return 0
 
