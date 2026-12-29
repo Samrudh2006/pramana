@@ -79,7 +79,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 31.6 ms median (21 runs, 3 bursts), 100,000 in 161.8 ms median
+## 4. Load: 20,000 events in 29.1 ms median (21 runs, 3 bursts), 100,000 in 149.7 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over that trace in three
@@ -87,8 +87,8 @@ bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 31.6 ms of 21 runs in 3 bursts (30.3-33.0 ms)
-# load: 100000 generated events, 0 violations, median 161.8 ms of 21 runs in 3 bursts (156.8-172.7 ms)
+# load: 20000 generated events, 0 violations, median 29.1 ms of 21 runs in 3 bursts (28.6-30.1 ms)
+# load: 100000 generated events, 0 violations, median 149.7 ms of 21 runs in 3 bursts (140.7-165.1 ms)
 ```
 
 The figure is a median, not one sample. On this machine a single run of the 100,000-event trace came back at 162, 163
@@ -107,7 +107,16 @@ On a different machine the spread says nothing - a CI runner is slower than the 
 there it reports a note instead, and the part that travels is the growth ratio: five times the events for about five
 times the time is what "nothing in the verifier is quadratic" means.
 
-A second run uses a trace five times larger (seed 99). Both land at about 633,000 events per second, so the cost
+Two costs in the hot path were work with one answer, done once per event: the allowed-domain list was rebuilt and
+lowercased for every event that named a domain, and the path patterns were turned back into strings on every match.
+Both come from the policy, which does not change inside a run, so both are computed once.
+
+`scripts/ab_verify.py` measures that the way the load figures are measured, because a before-run and an after-run on
+this machine are not a comparison - it times the old `pramana.py` and the working tree alternately on the same
+generated trace and compares medians. Interleaved, 9 runs each: 20,000 events 32.6 -> 29.0 ms, 100,000 events
+171.6 -> 149.7 ms.
+
+A second run uses a trace five times larger (seed 99). Both land at about 687,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about

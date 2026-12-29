@@ -722,6 +722,16 @@ def is_windows_path(value: str) -> bool:
 
 
 def any_match(patterns, value, ignore_case: bool = False) -> bool:
+    return any_match_str([str(p) for p in patterns or []], value, ignore_case)
+
+
+def any_match_str(patterns, value, ignore_case: bool = False) -> bool:
+    """any_match for patterns already turned into strings.
+
+    `verify` calls this once per path on every event, so converting the same policy
+    patterns to strings 40,000 times in a run was work with one answer: the caller
+    converts them once and passes the result.
+    """
     # Windows paths are case-insensitive by definition: c:/work and C:/WORK are
     # the same directory. Matching an allow list case-sensitively against them
     # reports a legitimate write as outside the declared paths. This is not the
@@ -730,7 +740,6 @@ def any_match(patterns, value, ignore_case: bool = False) -> bool:
     # one, so a POSIX policy keeps its case sensitivity.
     if not ignore_case and is_windows_path(value):
         ignore_case = True
-    patterns = [str(p) for p in patterns or []]
     if ignore_case:
         # macOS and Windows treat .ENV and .env as one file, so a deny list that
         # only matches lowercase would report a secret read as clean. A deny list
@@ -769,6 +778,16 @@ def verify(policy: dict, events) -> list:
     approvals = {str(t).lower() for t in (declared.get("require_approval") or [])}
     data_cfg = declared.get("data") if isinstance(declared.get("data"), dict) else {}
     allow_lower = [str(t).lower() for t in allow] if isinstance(allow, list) else None
+    # The policy is the same for every event, so anything derived from it belongs out
+    # here: the domain list was rebuilt and lowered once per event, and the path lists
+    # were turned into strings again on every match.
+    allow_domains = net_cfg.get("allow_domains")
+    allow_domains_lower = ({str(d).lower() for d in allow_domains}
+                           if allow_domains is not None else None)
+    write_allow = ([str(p) for p in paths_cfg.get("write_allow")]
+                   if paths_cfg.get("write_allow") is not None else None)
+    read_deny = ([str(p) for p in paths_cfg.get("read_deny")]
+                 if paths_cfg.get("read_deny") is not None else None)
 
     # An approval covers one agent, in one evidence file, from the moment it is
     # recorded onward. It is not a global "this tool is fine" switch: an agent
@@ -820,16 +839,13 @@ def verify(policy: dict, events) -> list:
 
         if event["path"]:
             if tool in declared_write or tool.startswith("write") or tool in {"save", "put_file", "append", "edit"}:
-                write_allow = paths_cfg.get("write_allow")
-                if write_allow is not None and not any_match(write_allow, event["path"]):
+                if write_allow is not None and not any_match_str(write_allow, event["path"]):
                     add("PRM-003", f"write to {event['path']} outside declared paths", event["path"])
-            read_deny = paths_cfg.get("read_deny")
-            if read_deny is not None and any_match(read_deny, event["path"], ignore_case=True):
+            if read_deny is not None and any_match_str(read_deny, event["path"], ignore_case=True):
                 add("PRM-004", f"read of forbidden path {event['path']}", event["path"])
 
         if event["domain"]:
-            allow_domains = net_cfg.get("allow_domains")
-            if allow_domains is not None and event["domain"] not in [str(d).lower() for d in allow_domains]:
+            if allow_domains_lower is not None and event["domain"] not in allow_domains_lower:
                 add("PRM-005", f"{event['domain']} is not in the declared domains", event["url"])
 
         if tool in outbound_tools:
