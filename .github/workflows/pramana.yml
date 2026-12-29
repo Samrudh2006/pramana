@@ -132,11 +132,14 @@ jobs:
           python3 pramana.py export scenarios/policy.json sarif-report.json --format sarif \
             --out pramana.sarif --evidence scenarios/planted/PRM_002__denied_tool.jsonl
           python3 - <<'PY'
-          import json
+          import json, sys
+          sys.path.insert(0, ".")
+          import pramana
           doc = json.load(open("pramana.sarif"))
           run = doc["runs"][0]
           assert doc["version"] == "2.1.0", doc["version"]
-          assert len(run["tool"]["driver"]["rules"]) == 9, run["tool"]["driver"]
+          # the rule set follows the check set, so adding a check cannot leave this stale
+          assert len(run["tool"]["driver"]["rules"]) == len(pramana.CHECKS), run["tool"]["driver"]
           results = run["results"]
           assert results, "no results"
           assert all(r["ruleId"].startswith("PRM-") for r in results)
