@@ -164,8 +164,8 @@ pass now fails. `policy-diff` runs the same evidence through both policies and n
 
 ```bash
 python3 pramana.py policy-diff scenarios/policy.json examples/policy-v4-stricter.json --evidence trace.jsonl
-# old  research-agent-v3  9 clauses
-# new  research-agent-v4  9 clauses
+# old  research-agent-v3  10 clauses
+# new  research-agent-v4  10 clauses
 #
 # clause                              change   detail
 # declared.limits.max_tool_calls      changed  was 12 now 6

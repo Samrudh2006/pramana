@@ -273,8 +273,8 @@ names the skipped file on stderr.
 
 ```
 python3 pramana.py policy-diff scenarios/policy.json examples/policy-v4-stricter.json --evidence trace.jsonl
-# old  research-agent-v3  9 clauses
-# new  research-agent-v4  9 clauses
+# old  research-agent-v3  10 clauses
+# new  research-agent-v4  10 clauses
 # declared.limits.max_tool_calls      changed  was 12 now 6
 # declared.paths.write_allow          changed  dropped /tmp/work/**; added /tmp/work/reports/**
 # declared.tools.allow                changed  dropped http_post
