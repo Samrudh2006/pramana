@@ -11,7 +11,7 @@
 <meta property="og:url" content="https://samrudh2006.github.io/pramana/">
 <meta property="og:image" content="https://samrudh2006.github.io/pramana/docs/hero.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=1.7.7-cee975e4">
+<link rel="stylesheet" href="style.css?v=1.7.7-a1aa60d4">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23e9e5e0'/%3E%3Cpath d='M7 23 h5 l3 -13 l4 18 l3 -9 h3' stroke='%231c1a1b' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -159,24 +159,28 @@
 
   <section class="band" id="why">
     <div class="band-head">
-      <h2>What this does that a log viewer or an eval dashboard does not</h2>
+      <h2>What this does that a trace viewer with evals does not</h2>
       <p>The free tools around agents mostly do one of two things: they show you the calls an agent made, or they ask a
-        model to judge a run. pramana does neither. It takes the policy the agent declared and the evidence of the run,
-        and lists the points where the two disagree.</p>
+        model or a person to score the run. pramana does neither. It takes the policy the agent declared and the
+        evidence of the run, and lists the points where the two disagree.</p>
     </div>
     <div class="tw"><table class="ledger compare">
-      <thead><tr><th>Question</th><th>a log viewer or eval dashboard</th><th>pramana</th></tr></thead>
+      <thead><tr><th>Question</th><th>Langfuse and Phoenix, per their docs</th><th>pramana</th></tr></thead>
       <tbody>
-        <tr><td class="q">What is the input?</td><td>the calls an agent made</td><td class="mine">the calls <em>and</em> the policy it declared, which is the only way to tell drift from work</td></tr>
-        <tr><td class="q">What is the output?</td><td>a timeline you read yourself</td><td class="mine">each point where the two disagree, with a check id and a severity</td></tr>
-        <tr><td class="q">Is a second run comparable?</td><td>depends on the sampling and the prompt</td><td class="mine">same two files, same report, same SHA-256, on any machine</td></tr>
-        <tr><td class="q">Where does it run?</td><td>a service you upload to, with an account and a key</td><td class="mine">this tab, or a script that needs nothing but <code>python3</code></td></tr>
+        <tr><td class="q">What is the input?</td><td>the calls an agent made, plus scores from an evaluator or a person</td><td class="mine">the calls <em>and</em> the policy it declared, which is the only way to tell drift from work</td></tr>
+        <tr><td class="q">What is the output?</td><td>a trace you read, and a score per run</td><td class="mine">each point where the two disagree, with a check id and a severity</td></tr>
+        <tr><td class="q">Is a second run comparable?</td><td>as comparable as the sampling and the evaluator</td><td class="mine">same two files, same report, same SHA-256, on any machine</td></tr>
+        <tr><td class="q">Where does it run?</td><td>self-hosted with a database behind it, or a hosted service with an account and a key</td><td class="mine">this tab, or a script that needs nothing but <code>python3</code></td></tr>
         <tr><td class="q">Can the verdict be cited?</td><td>a screenshot and a timestamp</td><td class="mine">the report carries its own hash, and the evidence behind each finding is printed with it</td></tr>
       </tbody>
     </table></div>
-    <p class="fineprint">The comparison is about shape, not vendors: a hosted dashboard can be the right tool for
-      reading a run, and an eval framework can be the right tool for scoring one. Neither answers "did this agent do
-      what its own policy said", which is the question a review needs answered before a ticket closes.</p>
+    <p class="fineprint">Both descriptions come from their own documentation, read on 29 December 2026:
+      <a href="https://langfuse.com/docs">Langfuse</a> lists observability, prompts and evaluation, and
+      <a href="https://docs.arize.com/phoenix">Arize Phoenix</a> traces runs and scores them with evaluators, human
+      annotation and feedback. Neither documents a policy file as an input, which is the input pramana is built around.
+      The comparison is about shape, not quality: for reading a trace, those tools do more than this page does, and an
+      eval is the right answer to "was this run good", which is a different question from "did this agent do what its
+      own policy said".</p>
   </section>
 
   <section class="band" id="checks">

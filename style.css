@@ -520,6 +520,7 @@ textarea:focus { background: var(--paper); box-shadow: inset 0 0 0 1px var(--mag
   overflow-x: auto;
 }
 .fineprint { font-size: var(--t-14); color: var(--muted); max-width: 78ch; margin: 0; }
+.band > .fineprint { margin-top: 14px; }
 .fineprint code { font-size: var(--t-13); background: var(--rule-2); padding: 1px 4px; border: 1px solid var(--rule); }
 
 /* footer ----------------------------------------------------------------- */
@@ -762,7 +763,7 @@ a:hover, .foot a:hover { color: var(--magenta); }
     display: block; font-family: var(--mono); font-size: var(--t-13);
     letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 1px;
   }
-  .compare td:nth-child(2)::before { content: "a log viewer"; color: var(--muted); }
+  .compare td:nth-child(2)::before { content: "langfuse, phoenix"; color: var(--muted); }
   .compare td.mine::before { content: "pramana"; color: var(--magenta); }
   .bar-row { grid-template-columns: 96px 1fr 64px; gap: 8px; }
   .chart-head { flex-direction: column; align-items: flex-start; gap: 2px; }
