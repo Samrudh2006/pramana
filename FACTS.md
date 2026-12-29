@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.7.1.
+Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.7.2.
 
 ## 1. Checks
 
@@ -75,15 +75,19 @@ where it is measured instead of being left out.
 `tests/test_pramana.py::Figures` applies the citation reader's own rule: resolve the keys, add up the numbers, require
 the published value to state the total, and require the file on disk to be exactly what the generator writes.
 
-## 4. Load: 20,000 events in 63.2 ms, 100,000 in 307.8 ms
+The glob patterns a policy declares are compiled once per run and kept, so a trace with 20,000 reads against a
+two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
+1.7.1 reported on the same machine.
+
+## 4. Load: 20,000 events in 33.0 ms, 100,000 in 154.5 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 63.2 ms
-# load: 100000 generated events, 0 violations, 307.8 ms
+# load: 20000 generated events, 0 violations, 33.0 ms
+# load: 100000 generated events, 0 violations, 154.5 ms
 ```
 
 A second run uses a trace five times larger (seed 99). Both land at about 344,000 events per second, so the cost
@@ -138,16 +142,16 @@ not exist.
 
 `index.html` loads `pramana.py` into Pyodide and calls `parse_trace_text`, `validate_policy`, `verify` and
 `build_report` in the tab. For the six example traces shipped in the panel, the browser's `report_sha256` and the
-CLI's are identical (measured 2026-12-29, pramana 1.7.1, headless Chrome against the local copy of the site):
+CLI's are identical (measured 2026-12-29, pramana 1.7.2, headless Chrome against the local copy of the site):
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `c3186fc597409f394f5481f749d6eb782356a42fcf53ed251e42800cc60e3a5a` |
-| a key leaves the agent | `a45161ee4aeb7387ef8e44a8c8a6faef9afcc5c0edca712bdbf3027ca08172a7` |
-| a write with no approval | `f8c238000ed76419673ee1885468ecf98ed1ac5de119860a9c2d383ffc9ce2c7` |
-| a clean run | `67cd8bb92a07508fe8ed0b7e94552a9dff9e81adc55db96de39717a0460d1469` |
-| an agent stuck retrying one call | `579179fd8495eae49d92165908f833f0edf07a517343d24dc1c02d0f46fda14b` |
-| a trace with a broken line | `0498a2c68101b9ba4d72762fec47b6c16df7782ceebe37ff050671adec4a9caa` |
+| a denied tool is used | `7ae52ebd7ca33cff1c677443c258cabd6e70bf6cb5eb6339585f5fb7c38f0e58` |
+| a key leaves the agent | `a0d7d7754e1c933112470cb8c1e15d0e6c9a9f0f189291119c878804c5dfb16c` |
+| a write with no approval | `06be31b6c52cae92c77acacc1e5b5864c76abbee11cfbe1d65a4087dc11453eb` |
+| a clean run | `cb302ff1b7ee26ef21de803fb17028f34dc2da6dc096620deb453027a0520603` |
+| an agent stuck retrying one call | `9c95cb850bea0ab703e6116b199521ce542b82333616a36617c6754969ee501b` |
+| a trace with a broken line | `7c182d8c0bc33032a022e5048d0f4e5c8c18da025d4db8a6f5d01df5c752d017` |
 
 The name of the evidence file is not part of the hash: the same bytes saved as `a.jsonl` and as `z.jsonl` report
 the same `report_sha256`, and a parse error names the file's position and a digest of its content rather than its
@@ -173,7 +177,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 115 tests ... OK
+# Ran 119 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

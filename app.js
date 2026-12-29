@@ -65,6 +65,18 @@
     ].join("\n")
   };
 
+  // the version this page was deployed with, taken from its own script tag, so
+  // pramana.py and app.js are always fetched as one pair
+  var ASSET_VERSION = (function () {
+    var tag = document.currentScript;
+    if (!tag) {
+      var all = document.getElementsByTagName("script");
+      tag = all[all.length - 1];
+    }
+    var m = tag && tag.src ? tag.src.match(/[?&]v=([^&]+)/) : null;
+    return m ? m[1] : "";
+  })();
+
   var PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
   var BOOTSTRAP = [
     "import sys, json",
@@ -218,7 +230,9 @@
       script.onerror = function () { reject(new Error("the Python runtime could not be loaded")); };
       script.onload = function () {
         window.loadPyodide({ indexURL: PYODIDE_URL }).then(function (py) {
-          return fetch("pramana.py").then(function (r) {
+          // the code that runs in the tab has to be the code in the repository:
+          // a page cached from an older deploy would otherwise verify with it
+          return fetch("pramana.py" + (ASSET_VERSION ? "?v=" + ASSET_VERSION : "")).then(function (r) {
             if (!r.ok) throw new Error("pramana.py could not be loaded");
             return r.text();
           }).then(function (src) {

@@ -20,6 +20,7 @@ without failing, for a run that only wants the verdict. Standard library only; W
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -28,7 +29,7 @@ import re
 import sys
 import time
 
-VERSION = "1.7.1"
+VERSION = "1.7.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -384,7 +385,26 @@ def normalise_path(value: str) -> str:
 
 
 def glob_match(pattern: str, value: str) -> bool:
-    """Minimal glob: ** spans separators, * does not."""
+    """Minimal glob: ** spans separators, * does not, and a leading **/ may match no directory."""
+    if _glob_match(pattern, value):
+        return True
+    # `**/.env` has to match a bare `.env`: ** covers zero directories as well as
+    # many, and an agent reading the file beside its own working directory is
+    # reading the same denied file.
+    while pattern.startswith("**/"):
+        pattern = pattern[3:]
+        if _glob_match(pattern, value):
+            return True
+    return False
+
+
+@functools.lru_cache(maxsize=512)
+def glob_regex(pattern: str):
+    """The compiled form of one glob pattern.
+
+    Compiled once and kept: a trace with 20,000 reads against a two-pattern deny
+    list would otherwise rebuild the same two regexes 20,000 times.
+    """
     regex = ""
     i = 0
     while i < len(pattern):
@@ -400,11 +420,23 @@ def glob_match(pattern: str, value: str) -> bool:
         else:
             regex += re.escape(pattern[i])
             i += 1
-    return re.fullmatch(regex, value) is not None
+    return re.compile(regex)
 
 
-def any_match(patterns, value) -> bool:
-    return any(glob_match(p, value) for p in patterns or [])
+def _glob_match(pattern: str, value: str) -> bool:
+    return glob_regex(pattern).fullmatch(value) is not None
+
+
+def any_match(patterns, value, ignore_case: bool = False) -> bool:
+    patterns = [str(p) for p in patterns or []]
+    if ignore_case:
+        # macOS and Windows treat .ENV and .env as one file, so a deny list that
+        # only matches lowercase would report a secret read as clean. A deny list
+        # is widened here on purpose; an allow list is not, because widening an
+        # allow list is the unsafe direction.
+        value = str(value or "").lower()
+        patterns = [p.lower() for p in patterns]
+    return any(glob_match(p, value) for p in patterns)
 
 
 # ---------------------------------------------------------------------------
@@ -487,7 +519,7 @@ def verify(policy: dict, events) -> list:
                 if write_allow is not None and not any_match(write_allow, event["path"]):
                     add("PRM-003", f"write to {event['path']} outside declared paths", event["path"])
             read_deny = paths_cfg.get("read_deny")
-            if read_deny is not None and any_match(read_deny, event["path"]):
+            if read_deny is not None and any_match(read_deny, event["path"], ignore_case=True):
                 add("PRM-004", f"read of forbidden path {event['path']}", event["path"])
 
         if event["domain"]:

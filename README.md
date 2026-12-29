@@ -11,7 +11,7 @@ put in a ticket or a CI gate.
 
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-`10 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `115 tests`
+`10 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `119 tests`
 
 <img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
@@ -252,11 +252,11 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **10 / 10** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **61.4 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 323,224 events/s | `python3 measure.py` |
-| **308.2 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
-| **10** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
-| **10** SARIF results, 9 rules | one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema | `python3 measure.py`, then see FACTS §5b |
-| **115 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **31.4 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 637,853 events/s | `python3 measure.py` |
+| **168.6 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **11** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
+| **11** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema | `python3 measure.py`, then see FACTS §5b |
+| **119** tests | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -267,7 +267,7 @@ file that recompute it, so a reader can check the number instead of trusting the
 
 ## Tests
 
-115 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
+119 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
 - an approval travelling between agents;
 - an approval that worked backwards in time;
@@ -287,7 +287,11 @@ file that recompute it, so a reader can check the number instead of trusting the
 - a wrong output path, which raised a traceback instead of saying the directory was missing;
 - a retry storm that a declared limit could not catch, because there was no clause for one;
 - a limit of `true`, which Python reads as one, and a limit of zero, which made a single call a repeat;
-- a report hash that moved when the same evidence was saved under a different file name.
+- a report hash that moved when the same evidence was saved under a different file name;
+- a denied path spelled in another case (`.ENV`), which macOS and Windows read as the same file;
+- a `**/.env` rule that did not match a bare `.env` in the agent's own directory;
+- the panel fetching `pramana.py` without the page's version, so a cached page could verify with older code;
+- the README's measured table, typed by hand, which had drifted to older numbers than the file it cites.
 
 ## Architecture
 
@@ -354,12 +358,12 @@ format or the version string changed; then tag.
 Two tags per release, and the CI tests both:
 
 ```bash
-git tag -a v1.7.1 -m "pramana 1.7.0: what changed"      # immutable, for pinning exactly
+git tag -a v1.7.2 -m "pramana 1.7.0: what changed"      # immutable, for pinning exactly
 git tag -f -a v1 -m "pramana v1: the moving major tag"  # re-pointed at each release
-git push origin v1.7.1 && git push -f origin v1
+git push origin v1.7.2 && git push -f origin v1
 ```
 
-`v1` is what a workflow should use; `v1.7.1` is what a reader uses when they need the exact code. The workflow in this
+`v1` is what a workflow should use; `v1.7.2` is what a reader uses when they need the exact code. The workflow in this
 repository runs `uses: Samrudh2006/pramana@v1`, so a tag that does not work is a build that does not pass.
 
 This repository's own CI runs the action against itself in both directions: a clean trace must pass with

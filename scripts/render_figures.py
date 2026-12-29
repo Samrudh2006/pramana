@@ -20,6 +20,8 @@ import sys
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MEASUREMENT = "results/measurement.json"
 OUT = os.path.join(HERE, "results", "figures.json")
+README = os.path.join(HERE, "README.md")
+TABLE_HEAD = "| Figure | What it is | How to reproduce |"
 
 COMMENT = (
     "Every figure this tool publishes, with the file it lives in and the keys inside it. "
@@ -118,11 +120,11 @@ def build():
         figures.append(entry)
     figures.append({
         "name": "Browser examples whose report hash equals the command line's",
-        "value": "5",
+        "value": "6",
         "file": "results/sample-report.json",
         "keys": [],
         "note": "measured in a headless browser against the deployed page, which is not a "
-                "file in this repository; FACTS.md section 6 lists the five hashes",
+                "file in this repository; FACTS.md section 6 lists the six hashes",
         "derivable": False,
     })
     return {
@@ -134,13 +136,80 @@ def build():
     }
 
 
+def readme_table(document):
+    """The README's Measured table, written from the same file the site reads.
+
+    The README says every figure in it comes from measure.py, so the table is
+    rendered here rather than typed: a typed table drifted once already, and a
+    stale number in a README is exactly the kind of claim this tool exists to
+    catch in other people's work.
+    """
+    corpus = document.get("labelled_corpus", {}).get("summary", {})
+    load = document.get("load", {})
+    larger = load.get("larger", {})
+    interop = document.get("interop", {})
+    tests = document.get("tests", {}).get("count", 0)
+    runs = document.get("determinism", {}).get("runs", 0)
+    identical = "identical" if document.get("determinism", {}).get("identical") else "differing"
+    rows = [
+        TABLE_HEAD,
+        "| --- | --- | --- |",
+        f"| **{corpus.get('caught', 0)} / {corpus.get('planted', 0)}** planted violations caught "
+        "| one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |",
+        f"| **{corpus.get('false_positive_pct', 0)}%** false positives "
+        f"| {corpus.get('normal', 0)} normal traces, including a 12-call run at the budget edge and a message "
+        "that mentions a secret without sending one | `python3 pramana.py scenarios` |",
+        f"| **{identical}** hash across {runs} runs | three runs in memory, one after reloading the evidence "
+        "from disk | `python3 measure.py` |",
+        f"| **{load.get('milliseconds', 0)} ms** for {load.get('events', 0):,} events "
+        f"| generated timing trace, {load.get('agents', 0)} agents, seed {load.get('seed', 0)}, about "
+        f"{load.get('events_per_second', 0):,} events/s | `python3 measure.py` |",
+        f"| **{larger.get('milliseconds', 0)} ms** for {larger.get('events', 0):,} events "
+        "| the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |",
+        f"| **{interop.get('misp_attributes', 0)}** MISP attributes | one per violation, capped at 200, parsed "
+        "back before counting | `python3 pramana.py export …` |",
+        f"| **{interop.get('sarif_results', 0)}** SARIF results, {interop.get('sarif_rules', 0)} rules "
+        "| one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema "
+        "| `python3 measure.py`, then see FACTS §5b |",
+        f"| **{tests}** tests | regression tests for defects found by running the tool "
+        "| `python3 -m unittest discover -s tests -v` |",
+    ]
+    return "\n".join(rows)
+
+
+def rewrite_readme(_document=None):
+    """Return the README with its Measured table replaced, or None if it has no table."""
+    with open(os.path.join(HERE, MEASUREMENT), encoding="utf-8") as fh:
+        document = json.load(fh)
+    try:
+        with open(README, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        return None
+    lines = text.split("\n")
+    start = next((i for i, line in enumerate(lines) if line.strip() == TABLE_HEAD), None)
+    if start is None:
+        return None
+    end = start
+    while end + 1 < len(lines) and lines[end + 1].startswith("|"):
+        end += 1
+    replaced = lines[:start] + readme_table(document).split("\n") + lines[end + 1:]
+    return "\n".join(replaced)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="exit 1 when the file on disk is stale")
     args = parser.parse_args(argv)
     document = build()
     body = json.dumps(document, indent=2) + "\n"
+    readme = rewrite_readme(document)
     if args.check:
+        if readme is not None:
+            with open(README, encoding="utf-8") as fh:
+                if fh.read() != readme:
+                    print("README.md's Measured table is stale; run python3 scripts/render_figures.py", file=sys.stderr)
+                    return 1
         try:
             with open(OUT, encoding="utf-8") as fh:
                 on_disk = fh.read()
@@ -154,6 +223,10 @@ def main(argv=None):
         return 0
     with open(OUT, "w", encoding="utf-8") as fh:
         fh.write(body)
+    if readme is not None:
+        with open(README, "w", encoding="utf-8") as fh:
+            fh.write(readme)
+        print("rewrote the Measured table in README.md from the same file")
     print(f"wrote {OUT}: {len(document['figures'])} figures")
     return 0
 

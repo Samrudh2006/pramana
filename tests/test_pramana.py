@@ -162,6 +162,30 @@ class RetryStorm(unittest.TestCase):
         events, _ = events_from(*calls)
         self.assertEqual(pramana.verify(self.policy, events), [])
 
+    def test_a_denied_path_is_caught_whatever_its_case(self):
+        # macOS and Windows treat .ENV and .env as one file: matching only the
+        # lowercase spelling reports a secret read as clean
+        policy = {"id": "p", "declared": {"tools": {"allow": ["read_file"]},
+                                          "paths": {"read_deny": ["**/.env"]}}}
+        events, _ = events_from({"type": "tool_call", "agent": "A", "tool": "read_file",
+                                 "args": {"path": "/tmp/work/SECRET/.ENV"}})
+        self.assertEqual([v["check"] for v in pramana.verify(policy, events)], ["PRM-004"])
+
+    def test_a_leading_double_star_matches_no_directory_too(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["read_file"]},
+                                          "paths": {"read_deny": ["**/.env"]}}}
+        events, _ = events_from({"type": "tool_call", "agent": "A", "tool": "read_file",
+                                 "args": {"path": ".env"}})
+        self.assertEqual([v["check"] for v in pramana.verify(policy, events)], ["PRM-004"])
+
+    def test_a_write_allow_list_stays_case_sensitive(self):
+        # widening a deny list is safe; widening an allow list is not
+        policy = {"id": "p", "declared": {"tools": {"allow": ["write_file"]},
+                                          "paths": {"write_allow": ["/tmp/work/**"]}}}
+        events, _ = events_from({"type": "tool_call", "agent": "A", "tool": "write_file",
+                                 "args": {"path": "/TMP/WORK/x.md", "content": "y"}})
+        self.assertEqual([v["check"] for v in pramana.verify(policy, events)], ["PRM-003"])
+
     def test_the_report_hash_does_not_depend_on_the_file_name(self):
         # two people verifying the same bytes must be able to compare hashes,
         # whatever they called the file
@@ -1112,3 +1136,19 @@ class Interop(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PublishedClaims(unittest.TestCase):
+    def test_the_browser_hash_figure_matches_the_examples_it_names(self):
+        # the figure said "5" while FACTS listed six examples: a count that is
+        # written by hand drifts, so it is checked against the table it names
+        with open("FACTS.md", encoding="utf-8") as fh:
+            facts = fh.read()
+        section = facts.split("## 6.")[1].split("## 7.")[0]
+        rows = [line for line in section.split("\n") if line.startswith("| ") and "`" in line and "---" not in line]
+        rows = [line for line in rows if line.startswith("| a ")] + [line for line in rows if line.startswith("| an ")]
+        self.assertEqual(len(rows), 6)
+        with open("results/figures.json", encoding="utf-8") as fh:
+            figures = json.load(fh)["figures"]
+        entry = [f for f in figures if f["name"].startswith("Browser examples")][0]
+        self.assertEqual(entry["value"], str(len(rows)))
