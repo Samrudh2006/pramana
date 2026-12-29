@@ -179,7 +179,7 @@
   function paintMeasured(m) {
     var s = m.labelled_corpus.summary;
     var rows = [
-      [s.caught + " / " + s.planted, "planted violations caught", "labelled corpus, one trace per check", "python3 pramana.py scenarios"],
+      [s.caught + " / " + s.planted, "planted violations caught", "labelled corpus, at least one trace per check", "python3 pramana.py scenarios"],
       [s.false_positive_pct + "%", "false positives", s.clean + " of " + s.normal + " normal traces clean", "python3 pramana.py scenarios"],
       [m.determinism.identical ? "identical" : "differing", "report hash across " + m.determinism.runs + " runs", "three in memory, one after a reload from disk", "python3 measure.py"],
       [typeof m.determinism.renamed_identical === "boolean" ? (m.determinism.renamed_identical ? "identical" : "differing") : "not measured",
