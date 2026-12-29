@@ -815,3 +815,15 @@ a:hover, .foot a:hover { color: var(--magenta); }
 /* a sticky bar sits over the top of the page; an anchor jump must not park a
    heading underneath it */
 section[id] { scroll-margin-top: 88px; }
+
+/* two columns of one grid must end level, or the shorter one draws a box around
+   nothing and the space beside the taller one reads as a hole */
+.hero { align-items: stretch; }
+.hero-meta { grid-column: 1 / -1; }
+.sheet { display: flex; flex-direction: column; }
+.sheet-rows { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-around; }
+.cli-grid { align-items: stretch; }
+.cli-grid > div { display: flex; flex-direction: column; }
+.cli-grid .cli { flex: 1 1 auto; }
+.cli-card { display: flex; flex-direction: column; }
+.cli-card pre { flex: 1 1 auto; }
