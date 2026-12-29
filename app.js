@@ -176,7 +176,7 @@
     $("checks-table").innerHTML = "<tr><th>check</th><th>what it catches</th><th class='sev'>severity</th></tr>" + rows;
   }
 
-  function paintMeasured(m) {
+  function paintMeasured(m, examples) {
     var s = m.labelled_corpus.summary;
     var rows = [
       [s.caught + " / " + s.planted, "planted violations caught", "labelled corpus, at least one trace per check", "python3 pramana.py scenarios"],
@@ -190,6 +190,14 @@
       [(m.interop.sarif_results || 0) + " / " + (m.interop.sarif_rules || 0), "SARIF results / rules", "every check is a rule; the log is validated against the OASIS 2.1.0 schema", "python3 pramana.py export policy.json report.json --format sarif --out pramana.sarif"],
       [(m.tests || {}).count || 0, "regression tests", "run by measure.py in the same pass, so the count has a source", "python3 -m unittest discover -s tests"]
     ];
+    // the panel's six examples, run through the command line with the panel's own policy:
+    // the figure the page is making when it shows a hash for the trace in the box
+    if (examples && examples.summary) {
+      rows.push([examples.summary.matched + " of " + examples.summary.examples,
+        "page examples the CLI reproduces",
+        "the six traces this page ships, run through pramana.py with this page's policy",
+        "python3 scripts/check_example_hashes.py"]);
+    }
     $("measured-table").innerHTML =
       "<tr><th>figure</th><th>what it is</th><th class='sev'>method</th></tr>" +
       rows.map(function (r) {
@@ -262,9 +270,10 @@
   Promise.all([
     loadJson("results/measurement.json").catch(function () { return null; }),
     loadJson("results/checks-index.json").catch(function () { return null; }),
-    loadJson("results/sample-report.json").catch(function () { return null; })
+    loadJson("results/sample-report.json").catch(function () { return null; }),
+    loadJson("results/example-hashes.json").catch(function () { return null; })
   ]).then(function (data) {
-    if (data[0]) paintMeasured(data[0]);
+    if (data[0]) paintMeasured(data[0], data[3]);
     if (data[0]) paintTimingChart(data[0]);
     if (data[1]) paintChecks(data[1]);
     if (data[1]) paintSeverityChart(data[1]);
