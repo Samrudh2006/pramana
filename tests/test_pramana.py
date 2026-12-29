@@ -626,6 +626,26 @@ class ToolClasses(unittest.TestCase):
              "ts": "2026-01-01T00:00:03Z"})
         self.assertNotIn("PRM-008", checks(pramana.verify(policy, events)))
 
+    def test_a_windows_path_is_matched_the_way_windows_matches_it(self):
+        # c:/work and C:/WORK are one directory on Windows, so an allow list that
+        # names C:/work/** must not report a write there as outside the declared
+        # paths. A POSIX allow list keeps its case sensitivity.
+        windows = {"id": "p", "declared": {"tools": {"allow": ["write_file"], "deny": []},
+                                           "paths": {"write_allow": ["C:/work/**"]}}}
+        for path in ("C:\\work\\x", "c:/work/x", "C:/WORK/x"):
+            events, _ = events_from({"type": "tool_call", "agent": "a", "tool": "write_file",
+                                     "args": {"path": path}})
+            self.assertNotIn("PRM-003", checks(pramana.verify(windows, events)), path)
+        for path in ("C:/work/../windows/system32/x", "D:/work/x", "//server/share/x"):
+            events, _ = events_from({"type": "tool_call", "agent": "a", "tool": "write_file",
+                                     "args": {"path": path}})
+            self.assertIn("PRM-003", checks(pramana.verify(windows, events)), path)
+        posix = {"id": "p", "declared": {"tools": {"allow": ["write_file"], "deny": []},
+                                         "paths": {"write_allow": ["/tmp/work/**"]}}}
+        events, _ = events_from({"type": "tool_call", "agent": "a", "tool": "write_file",
+                                 "args": {"path": "/tmp/WORK/x"}})
+        self.assertIn("PRM-003", checks(pramana.verify(posix, events)))
+
     def test_a_host_that_embeds_an_allowed_domain_is_not_allowed(self):
         # the allow list was bypassable by putting an allowed domain inside a
         # longer host, and a schemeless destination skipped the check entirely

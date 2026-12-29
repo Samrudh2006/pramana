@@ -633,7 +633,21 @@ def _glob_match(pattern: str, value: str) -> bool:
     return glob_regex(pattern).fullmatch(value) is not None
 
 
+def is_windows_path(value: str) -> bool:
+    """A path shaped like Windows names one: a drive letter, or a UNC share."""
+    text = str(value or "")
+    return bool(re.match(r"^[A-Za-z]:/", text)) or text.startswith("//")
+
+
 def any_match(patterns, value, ignore_case: bool = False) -> bool:
+    # Windows paths are case-insensitive by definition: c:/work and C:/WORK are
+    # the same directory. Matching an allow list case-sensitively against them
+    # reports a legitimate write as outside the declared paths. This is not the
+    # allow-list widening the comment below warns about - it is reading a Windows
+    # path the way Windows reads it, and it applies only to values shaped like
+    # one, so a POSIX policy keeps its case sensitivity.
+    if not ignore_case and is_windows_path(value):
+        ignore_case = True
     patterns = [str(p) for p in patterns or []]
     if ignore_case:
         # macOS and Windows treat .ENV and .env as one file, so a deny list that
