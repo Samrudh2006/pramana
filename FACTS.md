@@ -79,21 +79,21 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 32.6 ms, 100,000 in 164.4 ms
+## 4. Load: 20,000 events in 34.6 ms, 100,000 in 162.0 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 32.6 ms
-# load: 100000 generated events, 0 violations, 164.4 ms
+# load: 20000 generated events, 0 violations, 34.6 ms
+# load: 100000 generated events, 0 violations, 162.0 ms
 ```
 
 Timing is a wall clock on a shared machine and moves by a few percent between runs; the command above is the
 reproduction, and the number in `results/measurement.json` is one run's.
 
-A second run uses a trace five times larger (seed 99). Both land at about 613,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 578,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about

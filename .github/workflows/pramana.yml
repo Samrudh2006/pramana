@@ -221,6 +221,32 @@ jobs:
           evidence: scenarios/planted/PRM_002__denied_tool.jsonl
           sarif: pramana-drift.sarif
 
+      # the baseline input is the one that changes what a red step means, so the job
+      # proves both halves: the same finding passes against a baseline that carries it,
+      # and a different one still fails
+      - name: With a baseline, the same finding is not news
+        uses: ./
+        with:
+          policy: scenarios/policy.json
+          evidence: scenarios/planted/PRM_002__denied_tool.jsonl
+          baseline: pramana-report.json
+          report: pramana-baseline-report.json
+
+      - name: With that baseline, a different finding still fails
+        id: baseline_drift
+        continue-on-error: true
+        uses: ./
+        with:
+          policy: scenarios/policy.json
+          evidence: scenarios/planted/PRM_003__write_outside_paths.jsonl
+          baseline: pramana-report.json
+          report: pramana-baseline-report.json
+
+      - name: The baseline gate failed for the right reason
+        run: |
+          test "${{ steps.baseline_drift.outcome }}" = "failure"
+          test "${{ steps.baseline_drift.outputs.violations }}" = "2"
+
       - name: The gate failed for the right reason
         run: |
           test "${{ steps.drift.outcome }}" = "failure"

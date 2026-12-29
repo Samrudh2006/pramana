@@ -206,6 +206,18 @@ but it fails only on violations this run adds to the baseline, at or above `--fa
 The comparison travels beside the report in the JSON output, added after the hash the
 same way coverage is, so a baseline never changes the number two runs are compared by.
 
+With a stored report, the action can gate on what is new instead of on everything the agent has ever done:
+
+```yaml
+      - uses: actions/download-artifact@v4
+        with: {name: pramana-baseline, path: .}
+      - uses: Samrudh2006/pramana@v1
+        with:
+          policy: policy.json
+          evidence: traces/
+          baseline: pramana-report.json
+```
+
 ## Which clause opened the gap
 
 The other half of that question is about the policy, not the report: you tightened a clause, and something that used to
@@ -305,8 +317,8 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **32.6 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 612,981 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **164.4 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **34.6 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 577,714 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **162.0 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
 | **152** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |

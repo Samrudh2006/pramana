@@ -25,6 +25,10 @@ inputs:
     description: Where to write the SARIF log. Leave empty to skip it.
     required: false
     default: pramana.sarif
+  baseline:
+    description: Path to a previous report. When set, the step fails only on violations this run adds to it.
+    required: false
+    default: ""
   allow-empty:
     description: Exit 0 when the evidence holds no events, instead of failing the gate.
     required: false
@@ -58,12 +62,15 @@ runs:
         SARIF: ${{ inputs.sarif }}
         ALLOW_EMPTY: ${{ inputs.allow-empty }}
         ALLOW_PARSE_ERRORS: ${{ inputs.allow-parse-errors }}
+        BASELINE: ${{ inputs.baseline }}
         ACTION_PATH: ${{ github.action_path }}
       run: |
         set +e
         args=(verify "$POLICY" "$EVIDENCE" --fail-on "$FAIL_ON" --report "$REPORT")
         if [ "$ALLOW_EMPTY" = "true" ]; then args+=(--allow-empty); fi
         if [ "$ALLOW_PARSE_ERRORS" = "true" ]; then args+=(--allow-parse-errors); fi
+        # a team with existing findings gates on what is new, not on everything
+        if [ -n "$BASELINE" ]; then args+=(--baseline "$BASELINE"); fi
         python3 "$ACTION_PATH/pramana.py" "${args[@]}"
         code=$?
         set -e
