@@ -440,16 +440,23 @@ That last line matters more than it looks: `python3 -m unittest ... | tail -2` r
 a subprocess and prints its return code, which is the only thing that decides the
 outcome.
 
-Three guards run before a commit and again in CI. Each one prints how many things it examined and fails when that
-number is zero, because "0 checks, ok" is the way a guard watches nothing and reports a pass.
+Seven checks run before a commit, and all but one of them run again in CI. Each prints how many things it examined
+and fails when that number is zero, because "0 checks, ok" is the way a guard watches nothing and reports a pass.
 
 ```bash
 python3 scripts/precommit.py
 # == staging                 every file the commit intends to change, staged with a different blob than HEAD
+# == commit identity         the configured author and committer are the owner's, and nothing overrides them
 # == generated numbers       results/figures.json, the README table and the FACTS numbers match measurement.json
+# == asset key names this build   the page fetches the verifier this commit contains, not an older one
+# == corpus matches its generator the labelled corpus is byte-for-byte what gen_scenarios.py writes
 # == README figures          every row's numbers against the file its own Source column names
 # == drawn numbers           every number docs/banner.svg draws against docs/svg-claims.json
 ```
+
+Two of them stay local. The staging check is about the commit being made rather than the tree CI receives, and the
+identity check would be checking the runner, whose checkout has no identity configured. The other five are steps in
+`.github/workflows/pramana.yml` as well.
 
 `check_staged.py` exists because a same-size edit can keep the old mtime, so `git add` skips the file silently and
 `git status` calls the tree clean. It compares `git hash-object` against `HEAD`'s blob rather than trusting the status
