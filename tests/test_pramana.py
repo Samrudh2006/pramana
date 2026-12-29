@@ -2002,3 +2002,54 @@ class TheWorkflowRunsEveryGate(unittest.TestCase):
         missing = sorted({script for _name, command in check_all.gates(False) for script in command
                           if script.startswith(("scripts/", "pramana.py")) and script not in workflow})
         self.assertEqual(missing, [], "gates in check_all that the workflow never names: %s" % missing)
+
+
+class PrecommitRetriesAnUnreadableObject(unittest.TestCase):
+    """A git object that will not inflate is the environment, not the commit.
+
+    The sandbox pauses between runs, a git process writing an object is stopped partway,
+    and the next run cannot read it - the same check passes on the same staged tree. The
+    gate retries that case once, out loud, and a real failure still fails on the first run.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import precommit  # noqa: E402
+        cls.precommit = precommit
+
+    def test_the_signature_is_read_and_the_object_named(self):
+        oid = "16537d03188c039d0c205c5c95b744097c75e4f1"
+        self.assertEqual(self.precommit.fault_object("error: unable to unpack %s header" % oid), oid)
+        self.assertEqual(self.precommit.fault_object(
+            "fatal: loose object %s (stored in .git/objects) is corrupt" % oid), oid)
+        self.assertEqual(self.precommit.fault_object("inflate: data stream error (unknown compression method)"),
+                         "an unnamed object")
+        self.assertEqual(self.precommit.fault_object("FAIL: a real test failure"), "")
+
+    def test_a_fault_is_retried_once_and_a_real_failure_is_not(self):
+        calls = []
+        real = self.precommit.attempt
+
+        def fault_then_pass(args, cwd=None):
+            calls.append(args)
+            if len(calls) == 1:
+                return subprocess.CompletedProcess(args, 1, "",
+                                                   "error: unable to unpack %s header" % ("a" * 40))
+            return subprocess.CompletedProcess(args, 0, "ok", "")
+
+        self.precommit.attempt = fault_then_pass
+        try:
+            self.assertEqual(self.precommit.run("x", ["a.py"]), 0)
+            self.assertEqual(len(calls), 2, "the fault was not retried")
+            calls.clear()
+
+            def always_fail(args, cwd=None):
+                calls.append(args)
+                return subprocess.CompletedProcess(args, 1, "", "AssertionError: real")
+
+            self.precommit.attempt = always_fail
+            self.assertEqual(self.precommit.run("x", ["a.py"]), 1)
+            self.assertEqual(len(calls), 1, "a real failure was retried")
+        finally:
+            self.precommit.attempt = real

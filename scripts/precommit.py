@@ -22,17 +22,51 @@ given here.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+# A git object that cannot be read is not a verdict on the commit. The sandbox pauses
+# between runs and a git process writing an object can be stopped partway, which leaves a
+# loose object that will not inflate; the same check passes on the next run, on the same
+# staged tree. So a check that fails this way is retried once, out loud, and the retry is
+# what gates the commit. A real fault fails both times and keeps its red.
+FAULT = re.compile(r"inflate: data stream error|unable to unpack ([0-9a-f]{40}) header|"
+                   r"loose object ([0-9a-f]{40})")
+
+
+def fault_object(text: str) -> str:
+    found = FAULT.search(text or "")
+    if not found:
+        return ""
+    return found.group(1) or found.group(2) or "an unnamed object"
+
+
+def attempt(args: list[str], cwd: str = HERE) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable] + args, cwd=cwd, capture_output=True, text=True)
+
+
 def run(label: str, args: list[str]) -> int:
     print("== %s" % label)
-    result = subprocess.run([sys.executable] + args, cwd=HERE)
+    result = attempt(args)
+    if result.returncode != 0:
+        oid = fault_object(result.stdout + result.stderr)
+        if oid:
+            print("-- %s could not read a git object (%s): that is the environment, not the commit."
+                  % (label, oid), file=sys.stderr)
+            print("-- retrying the same check once; the retry is what gates this commit", file=sys.stderr)
+            time.sleep(5)
+            result = attempt(args)
+            if result.returncode == 0:
+                print("-- %s passed on the retry" % label)
+    sys.stdout.write(result.stdout)
+    sys.stderr.write(result.stderr)
     if result.returncode != 0:
         print("-- %s failed (exit %d)" % (label, result.returncode), file=sys.stderr)
     return result.returncode
@@ -59,6 +93,15 @@ def svg_claims_on_the_index() -> int:
     worktree = tempfile.mkdtemp(prefix="pramana-precommit-")
     add = subprocess.run(["git", "-C", HERE, "worktree", "add", "--detach", worktree, snapshot],
                          capture_output=True, text=True)
+    if add.returncode != 0:
+        oid = fault_object(add.stderr)
+        if oid:
+            print("-- could not read a git object (%s) building the worktree; that is the environment, "
+                  "not the commit. Retrying once." % oid, file=sys.stderr)
+            time.sleep(5)
+            shutil.rmtree(worktree, ignore_errors=True)
+            add = subprocess.run(["git", "-C", HERE, "worktree", "add", "--detach", worktree, snapshot],
+                                 capture_output=True, text=True)
     if add.returncode != 0:
         shutil.rmtree(worktree, ignore_errors=True)
         print("-- could not build a worktree at the staged snapshot: %s" % add.stderr.strip(),
