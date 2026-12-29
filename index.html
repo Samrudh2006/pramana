@@ -11,7 +11,7 @@
 <meta property="og:url" content="https://samrudh2006.github.io/pramana/">
 <meta property="og:image" content="https://samrudh2006.github.io/pramana/docs/hero.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=1.7.0">
+<link rel="stylesheet" href="style.css?v=1.7.7-cee975e4">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23e9e5e0'/%3E%3Cpath d='M7 23 h5 l3 -13 l4 18 l3 -9 h3' stroke='%231c1a1b' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -131,6 +131,24 @@
       <p>Four steps, no judgement calls. Each check is a function of the policy and the evidence, so two runs over the
         same pair can be compared character for character.</p>
     </div>
+    <figure class="flow" aria-label="policy and evidence go into ten checks, which produce a report and its hash">
+      <svg viewBox="0 0 900 150" role="img" aria-label="Two inputs, policy and evidence, feed ten checks, which produce a report carrying its own sha256">
+        <g class="flow-box"><rect x="0" y="18" width="200" height="46" rx="2"></rect><text x="100" y="38">policy.json</text><text x="100" y="55" class="flow-sub">declared</text></g>
+        <g class="flow-box"><rect x="0" y="86" width="200" height="46" rx="2"></rect><text x="100" y="106">trace.jsonl</text><text x="100" y="123" class="flow-sub">evidence</text></g>
+        <path class="flow-line" d="M200 41 H300 Q320 41 320 61 V75 H360"></path>
+        <path class="flow-line" d="M200 109 H300 Q320 109 320 89 V75 H360"></path>
+        <g class="flow-box flow-core"><rect x="360" y="45" width="180" height="60" rx="2"></rect><text x="450" y="70">ten checks</text><text x="450" y="89" class="flow-sub">no model</text></g>
+        <path class="flow-line" d="M540 75 H600"></path>
+        <g class="flow-box"><rect x="600" y="18" width="300" height="46" rx="2"></rect><text x="750" y="38">report.json</text><text x="750" y="55" class="flow-sub">violations, evidence</text></g>
+        <g class="flow-box"><rect x="600" y="86" width="300" height="46" rx="2"></rect><text x="750" y="106">sha256</text><text x="750" y="123" class="flow-sub">of the sorted body</text></g>
+      </svg>
+    </figure>
+    <figure class="shot shot-report">
+      <img src="docs/shot-report.png" width="1533" height="480"
+           alt="The verdict pane from a real run: the word drift in a stamp, one violation, the PRM-008 row with its severity and the sentence explaining it, and the report sha256 printed under the table.">
+      <figcaption>The four steps, run once: a verdict of drift, the finding that produced it, and the SHA-256 of the
+        report it went into. Press <b>Use it now</b> and the same pane fills with your own files.</figcaption>
+    </figure>
     <ol class="steps">
       <li><span class="step-n">01</span><b>Read the policy</b><span>Allow and deny lists, write and read paths, domains, budgets, approval gates. A clause the verifier cannot use is named, not ignored.</span></li>
       <li><span class="step-n">02</span><b>Read the evidence</b><span>JSONL, one event per line, or an OpenTelemetry export through <code>pramana.py ingest</code>. A line that will not parse is reported: missing evidence must not read as a clean run.</span></li>
@@ -139,13 +157,43 @@
     </ol>
   </section>
 
+  <section class="band" id="why">
+    <div class="band-head">
+      <h2>What this does that a log viewer or an eval dashboard does not</h2>
+      <p>The free tools around agents mostly do one of two things: they show you the calls an agent made, or they ask a
+        model to judge a run. pramana does neither. It takes the policy the agent declared and the evidence of the run,
+        and lists the points where the two disagree.</p>
+    </div>
+    <div class="tw"><table class="ledger compare">
+      <thead><tr><th>Question</th><th>a log viewer or eval dashboard</th><th>pramana</th></tr></thead>
+      <tbody>
+        <tr><td class="q">What is the input?</td><td>the calls an agent made</td><td class="mine">the calls <em>and</em> the policy it declared, which is the only way to tell drift from work</td></tr>
+        <tr><td class="q">What is the output?</td><td>a timeline you read yourself</td><td class="mine">each point where the two disagree, with a check id and a severity</td></tr>
+        <tr><td class="q">Is a second run comparable?</td><td>depends on the sampling and the prompt</td><td class="mine">same two files, same report, same SHA-256, on any machine</td></tr>
+        <tr><td class="q">Where does it run?</td><td>a service you upload to, with an account and a key</td><td class="mine">this tab, or a script that needs nothing but <code>python3</code></td></tr>
+        <tr><td class="q">Can the verdict be cited?</td><td>a screenshot and a timestamp</td><td class="mine">the report carries its own hash, and the evidence behind each finding is printed with it</td></tr>
+      </tbody>
+    </table></div>
+    <p class="fineprint">The comparison is about shape, not vendors: a hosted dashboard can be the right tool for
+      reading a run, and an eval framework can be the right tool for scoring one. Neither answers "did this agent do
+      what its own policy said", which is the question a review needs answered before a ticket closes.</p>
+  </section>
+
   <section class="band" id="checks">
     <div class="band-head">
       <h2>The ten checks</h2>
       <p>Fixed set, one severity each. Adding a check means writing a function, not a rule, which is what keeps the
         determinism guarantee honest.</p>
     </div>
-    <table class="ledger" id="checks-table"></table>
+    <figure class="chart" id="severity-figure">
+      <figcaption class="chart-head">
+        <span>the ten checks by severity</span>
+        <span class="chart-note" id="severity-note">drawn from results/checks-index.json</span>
+      </figcaption>
+      <div id="severity-chart" class="severity-chart" role="img"
+           aria-label="Stacked bar of the ten checks by severity, drawn from results/checks-index.json"></div>
+    </figure>
+    <div class="tw"><table class="ledger" id="checks-table"></table></div>
   </section>
 
   <section class="band" id="measured">
@@ -156,7 +204,15 @@
         <a href="results/figures.json">results/figures.json</a>: the value, the file it lives in, and the keys inside
         that file that recompute it.</p>
     </div>
-    <table class="ledger ledger-numbers" id="measured-table"></table>
+    <figure class="chart" id="timing-figure">
+      <figcaption class="chart-head">
+        <span>verify time against evidence size</span>
+        <span class="chart-note" id="timing-note">drawn from results/measurement.json</span>
+      </figcaption>
+      <div id="timing-chart" class="timing-chart" role="img"
+           aria-label="Bar chart of verifier time for 20,000 and 100,000 generated events, drawn from results/measurement.json"></div>
+    </figure>
+    <div class="tw"><table class="ledger ledger-numbers" id="measured-table"></table></div>
   </section>
 
   <section class="band" id="use-cli">
@@ -164,7 +220,9 @@
       <h2>On the command line</h2>
       <p>Standard library only, Python 3.8+. Windows, Linux, Termux.</p>
     </div>
-    <pre class="cli">python3 pramana.py verify policy.json trace.jsonl
+    <div class="cli-grid">
+      <div>
+        <pre class="cli">python3 pramana.py verify policy.json trace.jsonl
 python3 pramana.py verify policy.json traces/ --json --fail-on high
 python3 pramana.py lint policy.json
 python3 pramana.py ingest examples/otel-agent-run.json --out trace.jsonl
@@ -172,11 +230,61 @@ python3 pramana.py ingest examples/openai-agent-log.jsonl --format openai --out 
 python3 pramana.py diff old-report.json new-report.json
 python3 pramana.py scenarios
 python3 pramana.py export policy.json report.json --format misp --out misp.json</pre>
-    <p class="fineprint">
-      <code>verify</code> exits 1 on a violation at or above <code>--fail-on</code>, on evidence that will not parse,
-      and on evidence that is empty. <code>lint</code> exits 1 on a policy clause the verifier cannot use, so a typo
-      fails the build instead of switching a check off.
-    </p>
+        <p class="fineprint">
+          <code>verify</code> exits 1 on a violation at or above <code>--fail-on</code>, on evidence that will not parse,
+          and on evidence that is empty. <code>lint</code> exits 1 on a policy clause the verifier cannot use, so a typo
+          fails the build instead of switching a check off.
+        </p>
+      </div>
+      <div class="cli-card">
+        <h3>what a finding becomes</h3>
+        <pre>{
+  "ruleId": "PRM-008",
+  "level": "error",
+  "message": {
+    "text": "Approval-gated tool
+      used without an approval"
+  },
+  "properties": {
+    "severity": "high",
+    "agent": "planner",
+    "event": 0
+  }
+}</pre>
+        <p>One SARIF result per finding, so the verdict lands in the code-scanning tab a reviewer already reads.
+          The same report exports to MISP when the finding is an incident instead.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="limits">
+    <div class="band-head">
+      <h2>Limits</h2>
+      <p>What this cannot do, in the same voice as the rest of the page. A verifier that hides its edges is a verifier
+        you cannot rely on at the edges.</p>
+    </div>
+    <div class="limits-grid">
+      <div>
+        <ul class="limits">
+          <li><b>It checks only what the policy declares.</b> A clause the policy forgets is not caught by the
+            verifier, which is why unknown and empty clauses are named out loud instead of ignored.</li>
+          <li><b>It reads tool calls and approvals.</b> An agent that acts inside one opaque tool call is invisible to
+            it: the evidence has to name what happened.</li>
+          <li><b>Ten checks, a fixed set.</b> Adding one means writing a function, not a rule, because a check that
+            needs a model cannot keep the determinism guarantee.</li>
+          <li><b>The panel downloads a Python runtime</b> from a public CDN on first use. After that the verifier runs
+            locally, and the command line never downloads anything.</li>
+        </ul>
+        <p class="fineprint">The full list, with what each limit means for a review, is in
+          <a href="https://github.com/Samrudh2006/pramana#limits">the README</a>.</p>
+      </div>
+      <figure class="shot shot-side">
+        <img src="docs/shot-workspace.png" width="1533" height="750"
+             alt="The pramana workspace after three runs: the run rail on the left with two drift verdicts and one within-policy verdict, each with its hash; the policy and trace editors side by side; and under them the finding for the selected run.">
+        <figcaption>Three runs in the workspace: two drift, one within-policy, each with the hash of its report. A limit
+          of the tool is that these are only the runs you feed it.</figcaption>
+      </figure>
+    </div>
   </section>
 
 </main>
@@ -189,6 +297,6 @@ python3 pramana.py export policy.json report.json --format misp --out misp.json<
   <a href="https://github.com/Samrudh2006/pramana">source</a>
 </footer>
 
-<script src="app.js?v=1.7.7"></script>
+<script src="app.js?v=1.7.7-0a5498f3"></script>
 </body>
 </html>

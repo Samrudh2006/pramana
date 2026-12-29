@@ -197,13 +197,75 @@
     if (m.tool && m.tool.version) $("version").textContent = m.tool.version;
   }
 
+
+  /* ------------------------------------------------------------------ */
+  /* charts, drawn from the files the page already loads                 */
+  /* ------------------------------------------------------------------ */
+
+  var SEVERITY_COLOUR = {
+    critical: "#b0006a",
+    high: "#8a4b6b",
+    medium: "#6d676a",
+    low: "#9a938f",
+    informational: "#c9c3bf"
+  };
+
+  function paintSeverityChart(checks) {
+    var host = $("severity-chart");
+    if (!host || !checks || !checks.length) return;
+    var order = ["critical", "high", "medium", "low", "informational"];
+    var counts = {};
+    checks.forEach(function (c) {
+      var sev = String(c.severity || "informational").toLowerCase();
+      counts[sev] = (counts[sev] || 0) + 1;
+    });
+    var total = checks.length;
+    var segments = order.filter(function (sev) { return counts[sev]; }).map(function (sev) {
+      return { sev: sev, count: counts[sev], pct: (counts[sev] / total) * 100 };
+    });
+    var bar = segments.map(function (s) {
+      return '<span class="sev-seg" style="width:' + s.pct.toFixed(2) + "%;background:" + SEVERITY_COLOUR[s.sev] +
+        '" title="' + esc(s.count + " " + s.sev) + '"></span>';
+    }).join("");
+    var legend = segments.map(function (s) {
+      return '<li><i style="background:' + SEVERITY_COLOUR[s.sev] + '"></i>' + esc(s.sev) + " <b>" + s.count + "</b></li>";
+    }).join("");
+    host.innerHTML = '<div class="sev-bar">' + bar + '</div><ul class="sev-legend">' + legend + "</ul>";
+    var note = $("severity-note");
+    if (note) note.textContent = total + " checks, drawn from results/checks-index.json";
+  }
+
+  function paintTimingChart(m) {
+    var host = $("timing-chart");
+    if (!host || !m || !m.load) return;
+    var small = m.load;
+    var large = m.load.larger || {};
+    var bars = [
+      { label: (small.events || 0).toLocaleString() + " events", ms: small.milliseconds || 0 },
+      { label: (large.events || 0).toLocaleString() + " events", ms: large.milliseconds || 0 }
+    ];
+    var max = Math.max.apply(null, bars.map(function (b) { return b.ms; })) || 1;
+    host.innerHTML = bars.map(function (b) {
+      var width = Math.max(2, (b.ms / max) * 100);
+      return '<div class="bar-row"><span class="bar-label">' + esc(b.label) + "</span>" +
+        '<span class="bar-track"><span class="bar-fill" style="width:' + width.toFixed(2) + '%"></span></span>' +
+        '<span class="bar-value">' + b.ms + " ms</span></div>";
+    }).join("");
+    var note = $("timing-note");
+    if (note) {
+      note.textContent = "same machine, seed 1234, from results/measurement.json";
+    }
+  }
+
   Promise.all([
     loadJson("results/measurement.json").catch(function () { return null; }),
     loadJson("results/checks-index.json").catch(function () { return null; }),
     loadJson("results/sample-report.json").catch(function () { return null; })
   ]).then(function (data) {
     if (data[0]) paintMeasured(data[0]);
+    if (data[0]) paintTimingChart(data[0]);
     if (data[1]) paintChecks(data[1]);
+    if (data[1]) paintSeverityChart(data[1]);
     paintSheet(data[2]);
   });
 
