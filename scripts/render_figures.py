@@ -75,6 +75,10 @@ FIGURES = [
     ("Determinism runs with identical hashes", MEASUREMENT, ["determinism.runs"],
      lambda v: f"{v[0]} runs, {'identical' if determinism_identical() else 'differing'}",
      "three runs in memory and one after reloading the evidence from disk"),
+    ("Renamed evidence, same hash", MEASUREMENT, ["determinism.renamed_identical"],
+     lambda v: "identical" if v[0] else "differing",
+     "three timestamped events written into files named forward and in reverse; with timestamps the "
+     "report is ordered by time, so renaming the export must not move the hash"),
     ("Planted scenarios in the corpus", MEASUREMENT, ["labelled_corpus.summary.planted"], number,
      "scenarios/planted, the denominator of the caught figure"),
     ("Normal traces in the corpus", MEASUREMENT, ["labelled_corpus.summary.normal"], number,
@@ -153,6 +157,7 @@ def readme_table(document):
     tests = document.get("tests", {}).get("count", 0)
     runs = document.get("determinism", {}).get("runs", 0)
     identical = "identical" if document.get("determinism", {}).get("identical") else "differing"
+    renamed = "identical" if document.get("determinism", {}).get("renamed_identical") else "differing"
     rows = [
         TABLE_HEAD,
         "| --- | --- | --- | --- |",
@@ -165,6 +170,10 @@ def readme_table(document):
         "| `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |",
         f"| **{identical}** hash across {runs} runs | three runs in memory, one after reloading the evidence "
         "from disk | `results/measurement.json -> determinism` | `python3 measure.py` |",
+        f"| **{renamed}** hash after renaming the evidence "
+        "| three timestamped events written into files named forward and in reverse: with timestamps the "
+        "report is ordered by time, so renaming an export must not move the hash "
+        "| `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |",
         f"| **{load.get('milliseconds', 0)} ms** for {load.get('events', 0):,} events "
         f"| generated timing trace, {load.get('agents', 0)} agents, seed {load.get('seed', 0)}, about "
         f"{load.get('events_per_second', 0):,} events/s "

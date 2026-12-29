@@ -25,6 +25,7 @@ import random
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -96,6 +97,33 @@ def main():
         hashes.append(pramana.build_report(shipped, files, events, pramana.verify(shipped, events), errors)["report_sha256"])
     files2, events2, errors2 = pramana.load_evidence(os.path.join(HERE, "scenarios", "planted"))
     hashes.append(pramana.build_report(shipped, files2, events2, pramana.verify(shipped, events2), errors2)["report_sha256"])
+
+    # the same evidence under different file names. With timestamps present the
+    # report is ordered by time, so renaming the files must not move the hash: a
+    # reader who renames their export should not get a different verdict.
+    renamed_identical = None
+    try:
+        stamped = [
+            {"type": "tool_call", "agent": "a", "tool": "read_file", "args": {"path": "/tmp/work/1"},
+             "ts": "2026-01-01T00:00:01Z"},
+            {"type": "tool_call", "agent": "a", "tool": "write_file", "args": {"path": "/etc/x"},
+             "ts": "2026-01-01T00:00:02Z"},
+            {"type": "tool_call", "agent": "a", "tool": "email", "args": {}, "ts": "2026-01-01T00:00:03Z"},
+        ]
+        digests = []
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, names in (("forward", ["00", "01", "02"]), ("reverse", ["09", "08", "07"])):
+                folder = os.path.join(tmp, label)
+                os.makedirs(folder)
+                for name, event in zip(names, stamped):
+                    with open(os.path.join(folder, name + ".jsonl"), "w", encoding="utf-8") as fh:
+                        fh.write(json.dumps(event) + "\n")
+                ev_files, ev_events, ev_errors = pramana.load_evidence(folder)
+                digests.append(pramana.build_report(shipped, ev_files, ev_events,
+                                                    pramana.verify(shipped, ev_events), ev_errors)["report_sha256"])
+        renamed_identical = len(set(digests)) == 1
+    except Exception as exc:                     # a measurement that cannot run says so
+        renamed_identical = "error: %s" % exc
 
     # load: a generated trace, timed
     scale_events = generate_trace(args.scale)
@@ -170,7 +198,8 @@ def main():
         "tool": {"name": "pramana", "version": pramana.VERSION},
         "checks": len(pramana.CHECKS),
         "labelled_corpus": scenarios,
-        "determinism": {"runs": len(hashes), "hashes": hashes, "identical": len(set(hashes)) == 1},
+        "determinism": {"runs": len(hashes), "hashes": hashes, "identical": len(set(hashes)) == 1,
+                        "renamed_identical": renamed_identical},
         "load": {
             "events": len(scale_events),
             "agents": len({e["agent"] for e in scale_events}),
