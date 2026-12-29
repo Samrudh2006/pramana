@@ -768,6 +768,27 @@ a:hover, .foot a:hover { color: var(--magenta); }
   }
   .compare td:nth-child(2)::before { content: "langfuse, phoenix"; color: var(--muted); }
   .compare td.mine::before { content: "pramana"; color: var(--magenta); }
+  /* the method column is how a reader reproduces a number, and on a phone it
+     collapsed to zero width: the fixed figure column and the 42% method column
+     left the description a few characters wide. The table folds into one block
+     per figure, the same way the comparison does. */
+  .ledger-numbers, .ledger-numbers tbody, .ledger-numbers tr, .ledger-numbers td { display: block; width: auto; }
+  /* the header row is a bare <tr> of <th>, so it lives in the tbody and the thead
+     rule above would never match it */
+  .ledger-numbers thead, .ledger-numbers tr:first-child { display: none; }
+  /* the rule that hides the method column on a phone is older and more specific:
+     the page promises the command next to every figure, so it stays, folded */
+  .ledger-numbers td.method { display: block; }
+  .ledger-numbers tr { padding: 12px 0; border-bottom: 1px dotted var(--rule); }
+  .ledger-numbers td { padding: 2px 0; border: none; text-align: left; white-space: normal; }
+  .ledger-numbers td:nth-child(2)::before,
+  .ledger-numbers td.method::before {
+    display: block; font-family: var(--mono); font-size: var(--t-13); letter-spacing: 0.1em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 1px;
+  }
+  .ledger-numbers td:nth-child(2)::before { content: "what it is"; }
+  .ledger-numbers td.method::before { content: "method"; }
+  .ledger-numbers td.method code { overflow-wrap: anywhere; }
   .bar-row { grid-template-columns: 96px 1fr 64px; gap: 8px; }
   .chart-head { flex-direction: column; align-items: flex-start; gap: 2px; }
   .sev-legend { gap: 4px 12px; }
