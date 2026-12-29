@@ -607,6 +607,12 @@ class ToolClasses(unittest.TestCase):
         policy = {"id": "p", "declared": {"tools": {"allow": ["a"], "write": ["a"], "outbound": ["b"]}}}
         self.assertEqual(pramana.validate_policy(policy), [])
 
+    def test_a_tool_in_both_allow_and_deny_is_named(self):
+        # the deny is checked first, so the allow entry beside it can never apply
+        policy = {"id": "p", "declared": {"tools": {"allow": ["read_file", "shell"], "deny": ["shell"]}}}
+        warnings = pramana.validate_policy(policy)
+        self.assertTrue(any("shell" in w and "both allow and deny" in w for w in warnings), warnings)
+
     def test_an_unknown_top_level_clause_is_named(self):
         # the verifier reads exactly id and declared, so a stray top-level key is a
         # clause it cannot use. Silence there is how a typo becomes a clean verdict.

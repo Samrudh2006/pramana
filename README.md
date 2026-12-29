@@ -258,11 +258,11 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **10 / 10** planted violations caught | one labelled trace per check, each breaking exactly one clause | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
-| **33.7 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 593,818 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **164.9 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **33.6 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 594,555 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **166.1 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **11** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **11** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **133** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **134** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.

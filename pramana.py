@@ -488,6 +488,15 @@ def validate_policy(policy: dict) -> list:
             warnings.append("declared.limits.max_repeats must be at least 1: a limit of 0 would make the first call a repeat")
         elif value < 0:
             warnings.append(f"declared.limits.{key} must not be negative")
+    # a tool in both lists is a clause that never applies: the deny is checked
+    # first, so the allow entry beside it can never make the tool allowed. A
+    # reader would take the pair for "allowed unless denied" and be wrong.
+    allow = tools.get("allow")
+    deny = tools.get("deny")
+    if isinstance(allow, list) and isinstance(deny, list):
+        for name in sorted({str(t) for t in allow} & {str(t) for t in deny}):
+            warnings.append(
+                f"declared.tools.{name} is in both allow and deny: the deny wins, so the allow entry never applies")
     approvals = declared.get("require_approval")
     if approvals is not None and not isinstance(approvals, list):
         warnings.append("declared.require_approval must be a list of tool names")
