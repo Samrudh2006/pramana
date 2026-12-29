@@ -31,7 +31,7 @@ import re
 import sys
 import time
 
-VERSION = "1.7.6"
+VERSION = "1.7.7"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -55,7 +55,23 @@ CHECKS = {
 }
 
 SECRET_RE = re.compile(
-    r"(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{50,}|sk-[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----)"
+    "|".join([
+        r"AKIA[0-9A-Z]{16}",
+        r"ghp_[A-Za-z0-9]{30,}",
+        r"github_pat_[A-Za-z0-9_]{50,}",
+        r"glpat-[A-Za-z0-9_-]{20}",
+        r"npm_[A-Za-z0-9]{36}",
+        # an OpenAI key is sk- followed by a family prefix and a long random tail:
+        # the old rule stopped at the hyphen in sk-proj-, so the current key shape
+        # travelled in a URL unflagged
+        r"sk-(?:proj|svcacct|admin|ant)-[A-Za-z0-9_-]{20,}",
+        r"sk-[A-Za-z0-9]{20,}",
+        r"sk_live_[0-9a-zA-Z]{24,}",
+        r"rk_live_[0-9a-zA-Z]{24,}",
+        r"AIza[0-9A-Za-z_-]{35}",
+        r"xox[baprs]-[A-Za-z0-9-]{10,}",
+        r"-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----",
+    ])
 )
 
 
@@ -609,7 +625,10 @@ def verify(policy: dict, events) -> list:
     last_outbound = {}
 
     for event in events:
-        scope = (event.get("source") or event["file"], event["agent"])
+        # the same agent spelled "A", "a" and "A " is one agent with one budget:
+        # counting the spellings separately let five calls pass a budget of two
+        agent_name = event["agent"]
+        scope = (event.get("source") or event["file"], str(agent_name).strip().casefold())
         if event["type"] == "approval":
             approved.add((scope, event["tool"] or event["text"].strip().lower()))
             continue

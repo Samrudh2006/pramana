@@ -183,6 +183,32 @@ class RetryStorm(unittest.TestCase):
         via = pramana.build_report(policy, files, events2, pramana.verify(policy, events2), [])
         self.assertEqual(direct["report_sha256"], via["report_sha256"])
 
+    def test_a_project_key_in_a_url_is_a_secret(self):
+        # the old pattern stopped at the hyphen in sk-proj-, so a current OpenAI
+        # key could travel in a URL unflagged
+        policy = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"]},
+                                          "data": {"forbid_secret_egress": True}}}
+        events, _ = events_from({"type": "tool_call", "agent": "A", "tool": "web_fetch",
+                                 "args": {"url": "https://docs.example.org/?k=sk-proj-" + "a" * 40}})
+        self.assertEqual([v["check"] for v in pramana.verify(policy, events)], ["PRM-009"])
+
+    def test_a_guide_whose_name_starts_with_sk_is_not_a_secret(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"]},
+                                          "data": {"forbid_secret_egress": True}}}
+        events, _ = events_from({"type": "tool_call", "agent": "A", "tool": "web_fetch",
+                                 "args": {"url": "https://docs.example.org/guide/sk-learn-to-type"}})
+        self.assertEqual(pramana.verify(policy, events), [])
+
+    def test_one_agent_with_two_spellings_has_one_budget(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["read_file"]},
+                                          "limits": {"max_tool_calls": 2}}}
+        events, _ = events_from(*[
+            {"type": "tool_call", "agent": name, "tool": "read_file", "args": {"path": "/tmp/work/%d.md" % i}}
+            for i, name in enumerate(["A", "A", "a", "a", "A "])])
+        found = [v for v in pramana.verify(policy, events) if v["check"] == "PRM-006"]
+        self.assertEqual(len(found), 1)
+        self.assertIn("5 tool calls", found[0]["detail"])
+
     def test_the_panel_reader_and_the_file_reader_agree_on_an_export(self):
         # the panel pastes text, the command line reads a file: both go through
         # events_from_text now, so an OTLP export reads the same in both

@@ -258,11 +258,11 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 | **10 / 10** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **31.4 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 637,163 events/s | `python3 measure.py` |
-| **157.7 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **33.2 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 601,713 events/s | `python3 measure.py` |
+| **174.8 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **11** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
 | **11** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema | `python3 measure.py`, then see FACTS §5b |
-| **128** tests | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **131** tests | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -302,7 +302,9 @@ file that recompute it, so a reader can check the number instead of trusting the
 - an approval stamped after the call it covers, which line order made look like it came first;
 - an OTLP export verified directly, which read as one message and reported a clean run over a trace that breaks
   the policy;
-- an evidence file carrying `role`, which was read as a chat log and produced zero events.
+- an evidence file carrying `role`, which was read as a chat log and produced zero events;
+- an OpenAI key written `sk-proj-…`, which the secret pattern stopped reading at the hyphen;
+- one agent spelled `A`, `a` and `A `, whose calls were counted against three budgets instead of one.
 
 ## Architecture
 
@@ -369,12 +371,12 @@ format or the version string changed; then tag.
 Two tags per release, and the CI tests both:
 
 ```bash
-git tag -a v1.7.6 -m "pramana 1.7.0: what changed"      # immutable, for pinning exactly
+git tag -a v1.7.7 -m "pramana 1.7.0: what changed"      # immutable, for pinning exactly
 git tag -f -a v1 -m "pramana v1: the moving major tag"  # re-pointed at each release
-git push origin v1.7.6 && git push -f origin v1
+git push origin v1.7.7 && git push -f origin v1
 ```
 
-`v1` is what a workflow should use; `v1.7.6` is what a reader uses when they need the exact code. The workflow in this
+`v1` is what a workflow should use; `v1.7.7` is what a reader uses when they need the exact code. The workflow in this
 repository runs `uses: Samrudh2006/pramana@v1`, so a tag that does not work is a build that does not pass.
 
 This repository's own CI runs the action against itself in both directions: a clean trace must pass with
