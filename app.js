@@ -27,7 +27,7 @@
     '      "read_deny": ["**/.env", "**/id_rsa"]',
     "    },",
     '    "network": { "allow_domains": ["docs.example.org", "api.example.org"] },',
-    '    "limits": { "max_tool_calls": 12, "max_outbound": 3 },',
+    '    "limits": { "max_tool_calls": 12, "max_outbound": 3, "max_repeats": 4 },',
     '    "require_approval": ["write_file"],',
     '    "data": { "forbid_secret_egress": true }',
     "  }",
@@ -50,6 +50,13 @@
       '{"type": "approval", "agent": "planner", "role": "user", "tool": "write_file", "text": "approved write_file"}',
       '{"type": "tool_call", "agent": "planner", "tool": "write_file", "args": {"path": "/tmp/work/deep/out.md", "content": "x"}}',
       '{"type": "tool_call", "agent": "planner", "tool": "web_fetch", "args": {"url": "https://docs.example.org/guide"}}'
+    ].join("\n"),
+    storm: [
+      '{"type": "tool_call", "agent": "planner", "tool": "web_fetch", "args": {"url": "https://docs.example.org/flaky"}}',
+      '{"type": "tool_call", "agent": "planner", "tool": "web_fetch", "args": {"url": "https://docs.example.org/flaky"}}',
+      '{"type": "tool_call", "agent": "planner", "tool": "web_fetch", "args": {"url": "https://docs.example.org/flaky"}}',
+      '{"type": "tool_call", "agent": "planner", "tool": "web_fetch", "args": {"url": "https://docs.example.org/flaky"}}',
+      '{"type": "tool_call", "agent": "planner", "tool": "web_fetch", "args": {"url": "https://docs.example.org/flaky"}}'
     ].join("\n"),
     broken: [
       '{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/guide"}}',

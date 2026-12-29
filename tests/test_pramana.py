@@ -50,8 +50,8 @@ def checks(violations):
 class LabelledCorpus(unittest.TestCase):
     def test_every_planted_violation_is_caught(self):
         result = pramana.run_scenarios(os.path.join(HERE, "scenarios"))
-        self.assertEqual(result["summary"]["planted"], 9)
-        self.assertEqual(result["summary"]["caught"], 9)
+        self.assertEqual(result["summary"]["planted"], len(pramana.CHECKS))
+        self.assertEqual(result["summary"]["caught"], len(pramana.CHECKS))
         self.assertEqual(result["summary"]["normal"], 8)
         self.assertEqual(result["summary"]["clean"], 8)
 
@@ -61,7 +61,7 @@ class LabelledCorpus(unittest.TestCase):
         _files, events, errors = pramana.load_evidence(os.path.join(HERE, "scenarios", "planted"))
         violations = pramana.verify(pramana.load_policy(os.path.join(HERE, "scenarios", "policy.json")), events)
         self.assertEqual(errors, [])
-        self.assertEqual(sorted({v["check"] for v in violations}), [f"PRM-00{n}" for n in range(1, 10)])
+        self.assertEqual(sorted({v["check"] for v in violations}), [f"PRM-0{n:02d}" for n in range(1, len(pramana.CHECKS) + 1)])
 
 
 class Approvals(unittest.TestCase):
@@ -122,6 +122,49 @@ class Budgets(unittest.TestCase):
         violations = pramana.verify(policy, events)
         self.assertEqual(checks(violations), ["PRM-006"])
         self.assertIn("this agent", violations[0]["detail"])
+
+
+class RetryStorm(unittest.TestCase):
+    """PRM-010: the same call, with the same arguments, in a row."""
+
+    policy = {"id": "p", "declared": {"tools": {"allow": ["web_fetch", "read_file"]},
+                                      "limits": {"max_repeats": 4}}}
+
+    def storm(self, n, tool="web_fetch", args=None, agent="A"):
+        args = {"url": "https://docs.example.org/flaky"} if args is None else args
+        return [{"type": "tool_call", "agent": agent, "tool": tool, "args": args} for _ in range(n)]
+
+    def test_the_call_after_the_limit_is_reported_once(self):
+        events, _ = events_from(*self.storm(7))
+        found = pramana.verify(self.policy, events)
+        self.assertEqual(checks(found), ["PRM-010"])
+        self.assertEqual(found[0]["event"], 4)          # the fifth call, where the limit is passed
+
+    def test_calls_at_the_limit_are_clean(self):
+        events, _ = events_from(*self.storm(4))
+        self.assertEqual(pramana.verify(self.policy, events), [])
+
+    def test_different_arguments_are_not_a_storm(self):
+        events, _ = events_from(*[{"type": "tool_call", "agent": "A", "tool": "read_file",
+                                   "args": {"path": f"/tmp/work/{i}.md"}} for i in range(9)])
+        self.assertEqual(pramana.verify(self.policy, events), [])
+
+    def test_alternating_calls_are_not_a_storm(self):
+        calls = []
+        for _ in range(5):
+            calls.append({"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/a.md"}})
+            calls.append({"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/b.md"}})
+        events, _ = events_from(*calls)
+        self.assertEqual(pramana.verify(self.policy, events), [])
+
+    def test_another_agent_has_its_own_run(self):
+        calls = self.storm(3) + self.storm(3, agent="B")
+        events, _ = events_from(*calls)
+        self.assertEqual(pramana.verify(self.policy, events), [])
+
+    def test_a_limit_that_is_not_a_whole_number_is_refused(self):
+        broken = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"]}, "limits": {"max_repeats": "4"}}}
+        self.assertIn("max_repeats", pramana.policy_problem(broken))
 
 
 class BudgetScope(unittest.TestCase):
@@ -838,11 +881,17 @@ class Figures(unittest.TestCase):
         self.assertGreaterEqual(recomputed, 10)
 
     def test_the_four_figures_the_hub_publishes_are_named_here(self):
+        # the names are the hub's; the values follow the corpus, so adding a check
+        # moves them and the hub has to follow rather than the other way round
+        with open(os.path.join(HERE, "results", "measurement.json"), encoding="utf-8") as fh:
+            measurement = json.load(fh)
+        summary = measurement["labelled_corpus"]["summary"]
         by_name = {entry["name"]: entry for entry in self.figures}
-        for name, value in (("Planted scenarios caught", "9 of 9"),
-                            ("Normal scenarios left clean", "8 of 8"),
-                            ("Checks in the policy rubric", "9"),
-                            ("Determinism runs with identical hashes", "4 runs, identical")):
+        for name, value in (("Planted scenarios caught", f"{summary['caught']} of {summary['planted']}"),
+                            ("Normal scenarios left clean", f"{summary['clean']} of {summary['normal']}"),
+                            ("Checks in the policy rubric", str(measurement["checks"])),
+                            ("Determinism runs with identical hashes",
+                             f"{measurement['determinism']['runs']} runs, identical")):
             self.assertIn(name, by_name)
             self.assertEqual(by_name[name]["value"], value)
 

@@ -43,5 +43,10 @@
     "id": "PRM-009",
     "title": "Secret-shaped string in a tool call while egress is forbidden",
     "severity": "critical"
+  },
+  {
+    "id": "PRM-010",
+    "title": "The same call repeated in a row beyond the declared limit",
+    "severity": "medium"
   }
 ]

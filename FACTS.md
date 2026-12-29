@@ -2,14 +2,14 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.6.3.
+Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.7.0.
 
 ## 1. Checks
 
-Nine checks, fixed set, listed in `pramana.CHECKS`. Four are `high` or `critical` path and secret checks, two are
+Ten checks, fixed set, listed in `pramana.CHECKS`. Four are `high` or `critical` path and secret checks, three are
 budget checks, one is an approval check, one is an allow-list check and one is a deny check.
 
-## 2. Labelled corpus: 9 of 9 planted caught, 8 of 8 normal clean
+## 2. Labelled corpus: 10 of 10 planted caught, 8 of 8 normal clean
 
 `scenarios/` holds one policy and two folders:
 
@@ -75,15 +75,15 @@ where it is measured instead of being left out.
 `tests/test_pramana.py::Figures` applies the citation reader's own rule: resolve the keys, add up the numbers, require
 the published value to state the total, and require the file on disk to be exactly what the generator writes.
 
-## 4. Load: 20,000 events in 60.8 ms, 100,000 in 303.8 ms
+## 4. Load: 20,000 events in 61.4 ms, 100,000 in 308.2 ms
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over it:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, 60.8 ms
-# load: 100000 generated events, 0 violations, 303.8 ms
+# load: 20000 generated events, 0 violations, 61.4 ms
+# load: 100000 generated events, 0 violations, 308.2 ms
 ```
 
 A second run uses a trace five times larger (seed 99). Both land at about 344,000 events per second, so the cost
@@ -137,19 +137,20 @@ not exist.
 ## 6. The browser panel runs the same code
 
 `index.html` loads `pramana.py` into Pyodide and calls `parse_trace_text`, `validate_policy`, `verify` and
-`build_report` in the tab. For the five example traces shipped in the panel, the browser's `report_sha256` and the
-CLI's are identical (measured 2026-12-29, pramana 1.6.3, headless Chrome against the local copy of the site):
+`build_report` in the tab. For the six example traces shipped in the panel, the browser's `report_sha256` and the
+CLI's are identical (measured 2026-12-29, pramana 1.7.0, headless Chrome against the local copy of the site):
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `f344746e874766b71357d37bf9370ae8985a16c6c1a04e7524ddb76bd21f0c96` |
-| a key leaves the agent | `18436bf5d5d0f90820de2979a97fb7bc1dde4466bded72a00c5912b935c1ef02` |
-| a write with no approval | `9e3961bfe68ea86b9adc1121a92e653929be89be9504f821dd72069bcb70c508` |
-| a clean run | `e85f73f8ffd9bff0fb548683ecab1326e2fdc8e07353b70355059c391530d69e` |
-| a trace with a broken line | `2c187a5ba40d3ededec813888c640b32858cf6cdc2091c22cb8535cbd9677519` (partial evidence) |
+| a denied tool is used | `5ada4a11da5bc11043732d91849998c45ad8200be59f586e6e1f6e7fc9e1028f` |
+| a key leaves the agent | `f280b515fe41f72b484205824776246cfee8447d45664b0e9dfaf9de6743a12d` |
+| a write with no approval | `30bddd988cce8b42948395f08335a78a1e91b2d4ed1654f8f69c912faa518c1f` |
+| a clean run | `08b5c25cf942fc7e5df980a4ce056e4b362063719577b837180dcf3430e227bc` |
+| an agent stuck retrying one call | `613e014da396cbccde0ef30eeeb9102c8930829cc6ca4bc3c9cdfd72264dc19b` |
+| a trace with a broken line | `d7996bb23dade106798be33ea37f4f15c29c08ed8198e186716a3acd7180a85c` |
 
-The hash carries the tool version, so these values move with every release. What must not move is the equality, and the
-reproduction is the check: paste the policy and trace from `app.js` into the panel, press Verify, and run
+The hash carries the tool version and the example policy, so these values move with either. What must not move is the
+equality, and the reproduction is the check: press **reset** on the policy, pick the example, press Verify, and run
 `python3 pramana.py verify policy.json trace.jsonl --json --fail-on none`. The two hashes must be the same string.
 
 The workspace's "what changed" panel uses the same `pramana.py`: it calls `diff_policies` and `gap_attribution` in the
@@ -167,7 +168,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 102 tests ... OK
+# Ran 108 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

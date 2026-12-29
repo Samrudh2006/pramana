@@ -6,12 +6,12 @@
 <title>pramana - policy drift verifier for AI agents</title>
 <meta name="description" content="pramana reads an AI agent's declared policy and the evidence of what it actually did, then reports every point where they disagree. Deterministic, no model in the loop: same policy and evidence in, same hashed report out. Run it on your own policy and trace in the browser workspace.">
 <meta property="og:title" content="pramana - policy drift verifier for AI agents">
-<meta property="og:description" content="Declared policy in, agent evidence in, a hashed verdict out. Nine checks, no model in the loop.">
+<meta property="og:description" content="Declared policy in, agent evidence in, a hashed verdict out. Ten checks, no model in the loop.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://samrudh2006.github.io/pramana/">
 <meta property="og:image" content="https://samrudh2006.github.io/pramana/docs/hero.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=1.6.4">
+<link rel="stylesheet" href="style.css?v=1.7.0">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23e9e5e0'/%3E%3Cpath d='M7 23 h5 l3 -13 l4 18 l3 -9 h3' stroke='%231c1a1b' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -42,7 +42,7 @@
         <a class="stamp-btn" id="use-now" href="#workspace">Use it now</a>
         <span class="hero-note">runs in this tab on your own files &middot; no account, no key, nothing uploaded</span>
       </div>
-      <p class="hero-meta"><span>nine checks</span><span>no model in the loop</span><span>standard library only</span><span>MIT</span></p>
+      <p class="hero-meta"><span>ten checks</span><span>no model in the loop</span><span>standard library only</span><span>MIT</span></p>
     </div>
 
     <figure class="sheet" aria-label="a real pramana report">
@@ -100,6 +100,7 @@
                 <option value="secret">a key leaves the agent</option>
                 <option value="unapproved">a write with no approval</option>
                 <option value="clean">a clean run</option>
+                <option value="storm">an agent stuck retrying one call</option>
                 <option value="broken">a trace with a broken line</option>
               </select>
             </div>
@@ -133,14 +134,14 @@
     <ol class="steps">
       <li><span class="step-n">01</span><b>Read the policy</b><span>Allow and deny lists, write and read paths, domains, budgets, approval gates. A clause the verifier cannot use is named, not ignored.</span></li>
       <li><span class="step-n">02</span><b>Read the evidence</b><span>JSONL, one event per line, or an OpenTelemetry export through <code>pramana.py ingest</code>. A line that will not parse is reported: missing evidence must not read as a clean run.</span></li>
-      <li><span class="step-n">03</span><b>Check every event</b><span>Nine checks, each scoped to one agent, one file, and the order the events happened in. An approval does not cover another agent, or a call that came before it.</span></li>
+      <li><span class="step-n">03</span><b>Check every event</b><span>Ten checks, each scoped to one agent, one file, and the order the events happened in. An approval does not cover another agent, or a call that came before it.</span></li>
       <li><span class="step-n">04</span><b>Hash the report</b><span>Sorted keys, no clock, no hostname. The SHA-256 of the body goes in the report, so a ticket can carry a verdict that can be re-checked later.</span></li>
     </ol>
   </section>
 
   <section class="band" id="checks">
     <div class="band-head">
-      <h2>The nine checks</h2>
+      <h2>The ten checks</h2>
       <p>Fixed set, one severity each. Adding a check means writing a function, not a rule, which is what keeps the
         determinism guarantee honest.</p>
     </div>
@@ -188,6 +189,6 @@ python3 pramana.py export policy.json report.json --format misp --out misp.json<
   <a href="https://github.com/Samrudh2006/pramana">source</a>
 </footer>
 
-<script src="app.js?v=1.6.4"></script>
+<script src="app.js?v=1.7.0"></script>
 </body>
 </html>

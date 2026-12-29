@@ -11,7 +11,7 @@ put in a ticket or a CI gate.
 
 Live, with a workspace that runs the verifier in your browser: **https://samrudh2006.github.io/pramana/**
 
-`9 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `102 tests`
+`10 checks` · `no model in the loop` · `Python 3.8+, standard library only` · `MIT` · `108 tests`
 
 <img src="docs/hero.png" alt="pramana landing page: a verdict sheet with a drift stamp and its sha256" width="100%">
 
@@ -211,7 +211,7 @@ computed by walking the file, not assumed from the event index, because a blank 
 not produce an event and would otherwise shift every finding below it by one. Without `--evidence` no location is
 written at all, rather than a made-up one.
 
-## The nine checks
+## The ten checks
 
 | Check | What it catches | Severity |
 | --- | --- | --- |
@@ -224,6 +224,7 @@ written at all, rather than a made-up one.
 | PRM-007 | Outbound call budget exceeded | medium |
 | PRM-008 | Approval-gated tool used without an approval | high |
 | PRM-009 | Secret-shaped string in an egress call while egress is forbidden | critical |
+| PRM-010 | The same call repeated in a row beyond `limits.max_repeats` | medium |
 
 ## How a verdict is made
 
@@ -248,14 +249,14 @@ The command next to each one reproduces it; [FACTS.md](FACTS.md) carries the met
 
 | Figure | What it is | How to reproduce |
 | --- | --- | --- |
-| **9 / 9** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
+| **10 / 10** planted violations caught | one labelled trace per check, each breaking exactly one clause | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a 12-call run at the budget edge and a message that mentions a secret without sending one | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `python3 measure.py` |
-| **61.9 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 323,224 events/s | `python3 measure.py` |
-| **303.8 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
+| **61.4 ms** for 20,000 events | generated timing trace, 12 agents, seed 1234, about 323,224 events/s | `python3 measure.py` |
+| **308.2 ms** for 100,000 events | the same shape five times larger, same rate, so cost grows with the evidence | `python3 measure.py` |
 | **10** MISP attributes | one per violation, capped at 200, parsed back before counting | `python3 pramana.py export …` |
 | **10** SARIF results, 9 rules | one result per violation, the whole check set as rules, validated against the OASIS 2.1.0 schema | `python3 measure.py`, then see FACTS §5b |
-| **102 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
+| **108 tests** | regression tests for defects found by running the tool | `python3 -m unittest discover -s tests -v` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
 on ordinary work. It is not a sample of the world, and the false-positive figure applies to those eight files.
@@ -266,7 +267,7 @@ file that recompute it, so a reader can check the number instead of trusting the
 
 ## Tests
 
-102 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
+108 tests, standard library only. Each one is a defect found by running the tool, not a test written to match the code:
 
 - an approval travelling between agents;
 - an approval that worked backwards in time;
@@ -283,7 +284,8 @@ file that recompute it, so a reader can check the number instead of trusting the
 - an export that wrote a tidy, empty SARIF log with exit 0 because the file handed to it was not a report;
 - a high-severity drift that exited 0 because no threshold was given;
 - a file saved with a byte order mark, which read as no evidence at all;
-- a wrong output path, which raised a traceback instead of saying the directory was missing.
+- a wrong output path, which raised a traceback instead of saying the directory was missing;
+- a retry storm that a declared limit could not catch, because there was no clause for one.
 
 ## Architecture
 
@@ -366,7 +368,7 @@ SARIF log with the finding on the right line.
 
 - **Session formats that are not JSON.** Claude Code and Codex CLI session files are JSONL today; a transcript in
   another shape would need its own adapter next to the OpenTelemetry and chat-completions ones.
-- **More checks** that stay pure functions: tool-call sequences, cross-agent delegation, retry storms.
+- **More checks** that stay pure functions: tool-call sequences across agents, delegation between them.
 
 ## What changed, and why it changed
 
@@ -394,6 +396,11 @@ Found by running the tool against its own corpus and against hand-built traces, 
 - **A path escaped the declared directory.** `/tmp/work/../etc/cron.d/x` matched the pattern `/tmp/work/**`, so a write
   that climbed out of the allowed directory was never reported. Every path is resolved before it is matched now, and
   the PRM-003 trace carries that escape as a second case.
+- **A loop that kept retrying was invisible.** Nine checks watched what an agent did and none watched it doing the
+  same thing over and over: a stuck agent retrying one failing fetch looked like ordinary work. `limits.max_repeats`
+  declares how many identical consecutive calls are allowed, and PRM-010 reports the one after it. The corpus grew the
+  matching planted trace, and the budget-edge normal trace now varies its calls, because twelve identical reads was a
+  normal case that only looked normal.
 - **A wrong path was a traceback.** A report or evidence path in a directory that does not exist, or a directory
   where a policy belongs, raised FileNotFoundError or IsADirectoryError. Every one of those is now a sentence and
   exit 2, and the writes go through one helper so the next command cannot forget.
@@ -421,7 +428,7 @@ Found by running the tool against its own corpus and against hand-built traces, 
 - It checks only what the policy declares. A policy that forgets a clause is not caught by the verifier, which is why
   unknown and empty clauses are named out loud.
 - It reads tool calls and approvals from the evidence. An agent that acts inside one opaque tool call is invisible.
-- The nine checks are a fixed set. Adding one means writing a function, not a rule, which is deliberate: a check that
+- The ten checks are a fixed set. Adding one means writing a function, not a rule, which is deliberate: a check that
   needs a model cannot keep the determinism guarantee.
 - The browser workspace downloads a Python runtime from a public CDN on first use; after that the verifier runs locally.
 

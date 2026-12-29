@@ -13,11 +13,11 @@
   },
   "policy": {
     "id": "research-agent-v3",
-    "sha256": "c09ff1525e3714a50b4ec276eebe3a8613be3babfe832cb8cd09ec146bb22e08",
+    "sha256": "3cc2f563986d0a5be4f9d21b210e2491a1bcd89c9b5da512c21732884c3bcb12",
     "warnings": []
   },
-  "report_sha256": "746f06082c0095f1dfb543c5a0d53e8a838d7bb682ebb9b2f64f6b45ca8e6890",
-  "tool": "pramana 1.6.3",
+  "report_sha256": "91c38ad6061cf98b495def8e791ace37e960bfb89f6ea1ebb1d0cd1a8c8757c6",
+  "tool": "pramana 1.7.0",
   "verdict": "drift",
   "violations": [
     {

@@ -1,12 +1,12 @@
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/x"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/notes-0.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/notes-1.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/notes-2.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/notes-3.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/notes-4.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/notes-5.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/notes-6.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/notes-7.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/notes-8.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/notes-9.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/notes-10.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/notes-11.md"}}

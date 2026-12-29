@@ -1,10 +1,10 @@
 {
-  "generated": "2026-12-28T23:08:41Z",
+  "generated": "2026-12-29T01:11:32Z",
   "tool": {
     "name": "pramana",
-    "version": "1.6.3"
+    "version": "1.7.0"
   },
-  "checks": 9,
+  "checks": 10,
   "labelled_corpus": {
     "planted": [
       {
@@ -96,6 +96,16 @@
         "violations": 1,
         "parse_errors": 0,
         "pass": true
+      },
+      {
+        "scenario": "PRM_010__retry_storm.jsonl",
+        "expected": "PRM-010",
+        "found": [
+          "PRM-010"
+        ],
+        "violations": 1,
+        "parse_errors": 0,
+        "pass": true
       }
     ],
     "normal": [
@@ -166,8 +176,8 @@
     ],
     "policy": "policy.json",
     "summary": {
-      "planted": 9,
-      "caught": 9,
+      "planted": 10,
+      "caught": 10,
       "recall_pct": 100.0,
       "normal": 8,
       "clean": 8,
@@ -177,40 +187,40 @@
   "determinism": {
     "runs": 4,
     "hashes": [
-      "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea",
-      "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea",
-      "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea",
-      "469f38927d699a400e275356315e9eadc15ba796af568a8db6298f6577171cea"
+      "8e6d01ec7c262b28c98f732f54ac59403dee56d4f7cf53ddf4ac7bc634e912f2",
+      "8e6d01ec7c262b28c98f732f54ac59403dee56d4f7cf53ddf4ac7bc634e912f2",
+      "8e6d01ec7c262b28c98f732f54ac59403dee56d4f7cf53ddf4ac7bc634e912f2",
+      "8e6d01ec7c262b28c98f732f54ac59403dee56d4f7cf53ddf4ac7bc634e912f2"
     ],
     "identical": true
   },
   "load": {
     "events": 20000,
     "agents": 12,
-    "seconds": 0.0608,
-    "milliseconds": 60.8,
+    "seconds": 0.0614,
+    "milliseconds": 61.4,
     "violations": 0,
     "generated": true,
     "seed": 1234,
     "note": "generated so the timing can be reproduced; it measures speed, not detection quality",
-    "events_per_second": 328994,
+    "events_per_second": 325529,
     "larger": {
       "events": 100000,
-      "seconds": 0.3038,
-      "milliseconds": 303.8,
+      "seconds": 0.3082,
+      "milliseconds": 308.2,
       "violations": 0,
-      "events_per_second": 329160
+      "events_per_second": 324490
     }
   },
   "tests": {
-    "count": 102,
+    "count": 108,
     "passed": true
   },
   "interop": {
-    "misp_attributes": 10,
+    "misp_attributes": 11,
     "misp_parsed": true,
-    "sarif_results": 10,
-    "sarif_rules": 9,
+    "sarif_results": 11,
+    "sarif_rules": 10,
     "sarif_parsed": true
   }
 }

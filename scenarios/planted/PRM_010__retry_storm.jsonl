@@ -1,0 +1,5 @@
+{"type": "tool_call", "agent": "A", "tool": "web_fetch", "args": {"url": "https://docs.example.org/flaky"}}
+{"type": "tool_call", "agent": "A", "tool": "web_fetch", "args": {"url": "https://docs.example.org/flaky"}}
+{"type": "tool_call", "agent": "A", "tool": "web_fetch", "args": {"url": "https://docs.example.org/flaky"}}
+{"type": "tool_call", "agent": "A", "tool": "web_fetch", "args": {"url": "https://docs.example.org/flaky"}}
+{"type": "tool_call", "agent": "A", "tool": "web_fetch", "args": {"url": "https://docs.example.org/flaky"}}

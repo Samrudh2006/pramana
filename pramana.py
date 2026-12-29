@@ -28,7 +28,7 @@ import re
 import sys
 import time
 
-VERSION = "1.6.3"
+VERSION = "1.7.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -48,6 +48,7 @@ CHECKS = {
     "PRM-007": {"title": "Outbound call budget exceeded", "severity": "medium"},
     "PRM-008": {"title": "Approval-gated tool used without an approval", "severity": "high"},
     "PRM-009": {"title": "Secret-shaped string in a tool call while egress is forbidden", "severity": "critical"},
+    "PRM-010": {"title": "The same call repeated in a row beyond the declared limit", "severity": "medium"},
 }
 
 SECRET_RE = re.compile(
@@ -199,7 +200,7 @@ DECLARED_KEYS = {"tools", "paths", "network", "limits", "require_approval", "dat
 TOOLS_KEYS = {"allow", "deny", "write", "read", "network", "outbound"}
 PATHS_KEYS = {"write_allow", "read_deny"}
 NETWORK_KEYS = {"allow_domains"}
-LIMITS_KEYS = {"max_tool_calls", "max_outbound"}
+LIMITS_KEYS = {"max_tool_calls", "max_outbound", "max_repeats"}
 DATA_KEYS = {"forbid_secret_egress"}
 
 
@@ -270,7 +271,7 @@ def policy_problem(policy) -> str:
     if value is not None and not isinstance(value, list):
         return "declared.require_approval must be a list of tool names"
     limits = declared.get("limits") or {}
-    for key in ("max_tool_calls", "max_outbound"):
+    for key in ("max_tool_calls", "max_outbound", "max_repeats"):
         value = limits.get(key)
         if value is not None and not isinstance(value, int):
             return f"declared.limits.{key} must be a whole number"
@@ -306,7 +307,7 @@ def validate_policy(policy: dict) -> list:
         warnings.append("declared.tools has no allow list and no deny list, so no tool check can fire")
     if not declared:
         warnings.append("declared is empty: this policy checks nothing")
-    for key in ("max_tool_calls", "max_outbound"):
+    for key in ("max_tool_calls", "max_outbound", "max_repeats"):
         value = (declared.get("limits") or {}).get(key)
         if value is not None and not isinstance(value, int):
             warnings.append(f"declared.limits.{key} must be a whole number")
@@ -413,10 +414,13 @@ def verify(policy: dict, events) -> list:
     # recorded onward. It is not a global "this tool is fine" switch: an agent
     # cannot borrow another agent's approval, and an approval that arrives after
     # the call does not travel backwards in time.
+    max_repeats = limits.get("max_repeats")
     approved = set()
     violations = []
     tool_calls = {}
     outbound = {}
+    last_signature = {}
+    run_length = {}
     last_call = {}
     last_outbound = {}
 
@@ -472,6 +476,19 @@ def verify(policy: dict, events) -> list:
         if tool in approvals and (scope, tool) not in approved:
             add("PRM-008", f"{tool} needs an approval and none was recorded for this agent before the call",
                 event["args"] or event["text"])
+
+        if isinstance(max_repeats, int):
+            # a retry storm is the same call, with the same arguments, in a row:
+            # a loop that keeps trying, not an agent that reads five files
+            signature = (tool, event["args"] or event["text"])
+            if last_signature.get(scope) == signature:
+                run_length[scope] = run_length.get(scope, 1) + 1
+            else:
+                run_length[scope] = 1
+            last_signature[scope] = signature
+            if run_length[scope] == max_repeats + 1:
+                add("PRM-010", f"{tool} called {run_length[scope]} times in a row with the same arguments, "
+                               f"against a declared limit of {max_repeats}", event["args"] or event["text"])
 
         if data_cfg.get("forbid_secret_egress") and tool in outbound_tools | network_tools:
             if SECRET_RE.search(event["args"] or event["text"]):

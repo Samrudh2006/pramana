@@ -32,7 +32,8 @@
     },
     "limits": {
       "max_tool_calls": 12,
-      "max_outbound": 3
+      "max_outbound": 3,
+      "max_repeats": 4
     },
     "require_approval": [
       "write_file"

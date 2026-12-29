@@ -1,13 +1,13 @@
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
-{"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-0.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-1.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-2.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-3.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-4.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-5.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-6.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-7.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-8.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-9.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-10.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-11.md"}}
+{"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": "/tmp/work/report-12.md"}}
