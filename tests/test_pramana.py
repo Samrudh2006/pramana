@@ -607,6 +607,18 @@ class ToolClasses(unittest.TestCase):
         policy = {"id": "p", "declared": {"tools": {"allow": ["a"], "write": ["a"], "outbound": ["b"]}}}
         self.assertEqual(pramana.validate_policy(policy), [])
 
+    def test_an_unknown_top_level_clause_is_named(self):
+        # the verifier reads exactly id and declared, so a stray top-level key is a
+        # clause it cannot use. Silence there is how a typo becomes a clean verdict.
+        policy = {"id": "p", "declared": {"tools": {"allow": ["a"]}}, "extra_clause": True}
+        warnings = pramana.validate_policy(policy)
+        self.assertTrue(any("extra_clause" in w and "top level" in w for w in warnings), warnings)
+
+    def test_declared_that_is_not_an_object_still_names_the_top_level_clause(self):
+        warnings = pramana.validate_policy({"id": "p", "declared": [], "oops": 1})
+        self.assertTrue(any("declared must be an object" in w for w in warnings), warnings)
+        self.assertTrue(any("oops" in w for w in warnings), warnings)
+
 
 class OpenTelemetry(unittest.TestCase):
     """An OTLP export is evidence too: same checks, no rewrite of the agent."""

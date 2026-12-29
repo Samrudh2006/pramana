@@ -351,6 +351,7 @@ def load_evidence(path: str):
 OUTBOUND_TOOLS = {"email", "send_email", "slack", "slack_post", "http_post", "webhook", "upload", "gmail_send", "post"}
 NETWORK_TOOLS = {"web_fetch", "browser", "http_get", "fetch", "curl", "requests"}
 
+POLICY_KEYS = {"id", "declared"}
 DECLARED_KEYS = {"tools", "paths", "network", "limits", "require_approval", "data"}
 TOOLS_KEYS = {"allow", "deny", "write", "read", "network", "outbound"}
 PATHS_KEYS = {"write_allow", "read_deny"}
@@ -448,9 +449,16 @@ def validate_policy(policy: dict) -> list:
     the policy would otherwise turn into a clean verdict.
     """
     warnings = []
+    # the verifier reads exactly two keys at the top level, so anything else is a
+    # clause it cannot use - the same rule the sections get, one level up. A
+    # top-level typo is the easiest one to make and the quietest to miss.
+    for key in sorted(policy):
+        if key not in POLICY_KEYS:
+            warnings.append(f"unknown clause {key} at the top level is ignored")
     declared = policy.get("declared")
     if not isinstance(declared, dict):
-        return ["declared must be an object"]
+        warnings.append("declared must be an object")
+        return warnings
     for key in sorted(declared):
         if key not in DECLARED_KEYS:
             warnings.append(f"unknown clause declared.{key} is ignored")
