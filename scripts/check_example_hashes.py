@@ -91,7 +91,7 @@ def policy_from(source: str) -> dict:
     return json.loads("\n".join(string_literals(block.group(1))))
 
 
-def hash_of(trace_text: str, policy: dict) -> str:
+def report_of(trace_text: str, policy: dict) -> dict:
     root = tempfile.mkdtemp(prefix="pramana-example-")
     path = os.path.join(root, "trace.jsonl")
     with open(path, "w", encoding="utf-8") as fh:
@@ -99,7 +99,7 @@ def hash_of(trace_text: str, policy: dict) -> str:
     try:
         files, events, errors = pramana.load_evidence(path)
         violations = pramana.verify(policy, events)
-        return pramana.build_report(policy, files, events, violations, errors)["report_sha256"]
+        return pramana.build_report(policy, files, events, violations, errors)
     finally:
         for name in os.listdir(root):
             os.remove(os.path.join(root, name))
@@ -127,18 +127,23 @@ def main() -> int:
 
     known = set(published.values())
     matched = 0
-    # The policy the six hashes were computed under, as the report itself names it. The page
-    # prints it beside a run that was made under a different policy, because a hash that
-    # matches none of the six is correct for that run and reads as the page's central claim
-    # failing unless the difference is named.
-    import hashlib
-    policy_sha = hashlib.sha256(json.dumps(policy, sort_keys=True).encode()).hexdigest()
-    result = {"source": args.page or "app.js", "policy_sha256": policy_sha, "examples": []}
+    # The policy sha is read out of the report the tool builds, not recomputed here: a second
+    # recipe for the same hash is how the page came to label a shipped-policy run as made
+    # under a different policy. One tool, one hash, read from its own output.
+    policy_shas = set()
+    result = {"source": args.page or "app.js", "examples": []}
     for name in sorted(examples):
-        digest = hash_of(examples[name], policy)
+        report = report_of(examples[name], policy)
+        digest = report["report_sha256"]
+        policy_shas.add(str((report.get("policy") or {}).get("sha256") or ""))
         agrees = digest in known
         matched += 1 if agrees else 0
         result["examples"].append({"name": name, "sha256": digest, "matches_published": agrees})
+    if len(policy_shas) != 1 or not next(iter(policy_shas)):
+        print("error: the six examples were hashed under %d different policies (%s), so there is "
+              "no single shipped policy sha to publish" % (len(policy_shas), ", ".join(sorted(policy_shas))))
+        return 1
+    result["policy_sha256"] = next(iter(policy_shas))
     result["summary"] = {"examples": len(examples), "matched": matched,
                          "published": len(known)}
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
