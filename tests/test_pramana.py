@@ -2304,6 +2304,36 @@ class ALineThatNamesAKeyTwiceIsNotEvidence(unittest.TestCase):
         self.assertIn("appears twice", report["evidence"]["parse_errors"][0]["error"])
 
 
+class EveryDocumentedCommandStillParses(unittest.TestCase):
+    """A rename or a flag change leaves the README describing a command that no longer exists.
+
+    The quick-start test covers one block; the rest of the README carries twenty-odd other
+    commands, and a stale one reads as a broken tool. Each is run in an empty directory, where
+    the arguments are the only thing that can be wrong: a missing file exits 2 with "not found",
+    and an argument the parser does not know exits 2 with "unrecognized arguments".
+    """
+
+    def test_no_documented_command_has_a_stale_flag_or_subcommand(self):
+        text = open(os.path.join(HERE, "README.md"), encoding="utf-8").read()
+        commands = []
+        for line in text.splitlines():
+            line = line.strip().strip("`")
+            if line.startswith("python3 pramana.py"):
+                commands.append(line.split("#")[0].strip())
+        self.assertGreater(len(commands), 15, "the README's commands did not parse out")
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        stale = []
+        for command in sorted(set(commands)):
+            parts = shlex.split(command)
+            result = subprocess.run([sys.executable] + parts[1:], cwd=root,
+                                    capture_output=True, text=True)
+            output = result.stdout + result.stderr
+            if "unrecognized arguments" in output or "invalid choice" in output:
+                stale.append((command, output.strip().splitlines()[-1]))
+        self.assertEqual(stale, [], "documented commands the parser rejects: %s" % stale)
+
+
 class TheQuickStartRunsOnAFreshClone(unittest.TestCase):
     """The README's first command was `verify policy.json trace.jsonl`, and a fresh clone has neither.
 
