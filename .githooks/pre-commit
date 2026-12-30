@@ -5,7 +5,9 @@
 # core.hooksPath=/dev/null through GIT_CONFIG_PARAMETERS on every git command, which
 # beats the repository setting, so `git config --get core.hooksPath` can report this
 # directory while the effective value is /dev/null - and it did, measured: a hook that
-# echoed its own name printed nothing and the commit landed. The checks are therefore run
+# echoed its own name printed nothing under a plain `git commit`, and printed its line
+# under `git -c core.hooksPath=.githooks commit`. A hook runs only when the command
+# re-enables it, which is why the enforcement is the command and not this file. The checks are therefore run
 # by the command itself - `python3 scripts/commit.py` runs scripts/precommit.py and refuses
 # to commit when it fails - and this file is the same set for clones where hooks do run.
 #

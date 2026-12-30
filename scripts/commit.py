@@ -8,12 +8,13 @@ of defence and a second clone is a second chance to forget it, so the identity i
 into the environment of the commit itself here - there is no place left to type it - and
 then read back off the commit that landed.
 
-The hook in .githooks/ cannot be relied on: this sandbox passes core.hooksPath=/dev/null
-through GIT_CONFIG_PARAMETERS on every git command, which beats the repository setting, so
-a hook reads as installed and never runs. `git config --get core.hooksPath` reporting
-/dev/null while .git/config names .githooks is that override, not a mistake in the config.
-So the checks run here, in the command, and the hook stays wired for clones where hooks do
-run.
+The hook in .githooks/ cannot be relied on: this sandbox injects core.hooksPath=/dev/null
+through GIT_CONFIG_PARAMETERS on every git command, so a hook reads as installed and does
+not fire. A later `-c core.hooksPath=.githooks` on the same command line beats that
+injection - measured both ways, a hook that echoed its own name printed nothing under a
+plain commit and printed its line under the -c form - which makes a hook run only when the
+command re-enables it. So the checks run here, in the command, and the hook stays wired for
+clones where it fires.
 
     python3 scripts/commit.py -m "what changed"
     python3 scripts/commit.py -F message.txt

@@ -349,8 +349,8 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **26.7 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 26.2-28.8 ms, about 749,064 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **138.2 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 134.8-145.5 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **25.7 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 23.6-30.0 ms, about 778,210 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **161.2 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 148.4-173.8 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
 | **177** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
@@ -407,6 +407,7 @@ file that recompute it, so a reader can check the number instead of trusting the
 - a second `measure.py` in a row, which recorded `tests.passed` false over a green suite because the figures were
   one run behind;
 - a gate added to `check_all` that the workflow never ran, twice in one night;
+- a sentence saying hooks never run here, when they run whenever a later `-c` re-enables them;
 - `-` for stdin, which was read as a path and answered "evidence not found: -";
 
 ## Architecture
@@ -502,10 +503,13 @@ Two of them stay local. The staging check is about the commit being made rather 
 identity check would be checking the runner, whose checkout has no identity configured. The other five are steps in
 `.github/workflows/pramana.yml` as well.
 
-Those two are the ones a hook would have covered, and a hook does not run here: this sandbox passes
-`core.hooksPath=/dev/null` on the git command line, which beats the repository setting, so `.githooks/pre-commit`
-reads as installed and never fires. Measured, not assumed: a hook written to echo its own name printed nothing and the
-commit landed. So the commit goes through `scripts/commit.py`, which clears any inherited `GIT_AUTHOR_*` and `GIT_COMMITTER_*`
+Those two are the ones a hook would have covered, and a hook is not the enforcement here. This sandbox injects
+`core.hooksPath=/dev/null` through `GIT_CONFIG_PARAMETERS` on every git command, so `.githooks/pre-commit` reads as
+installed and does not fire - and a later `-c core.hooksPath=.githooks` on the same command line beats that injection,
+so a hook runs only when the command re-enables it. Measured both ways in a throwaway repository: a hook written to
+echo its own name printed nothing under a plain `git commit`, and printed its line under
+`git -c core.hooksPath=.githooks commit`. So the enforcement is a command that cannot forget the flag; the hook is the
+same set of checks for clones where it fires. So the commit goes through `scripts/commit.py`, which clears any inherited `GIT_AUTHOR_*` and `GIT_COMMITTER_*`
 before setting the owner's - a variable exported earlier in the process would otherwise survive - and passes the same
 identity to git on the command line, so a clone with a wrong `user.name` cannot put its own name on the commit. It runs
 `precommit.py` and refuses to commit when that fails, commits, and then reads both identities back off the commit and
