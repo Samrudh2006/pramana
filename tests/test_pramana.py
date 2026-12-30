@@ -2289,12 +2289,18 @@ class ALineThatNamesAKeyTwiceIsNotEvidence(unittest.TestCase):
         self.assertEqual(report["evidence"]["parse_errors"], [])
         self.assertEqual(report["evidence"]["events"], 1)
 
-    def test_a_text_that_mentions_a_watched_key_is_not_a_duplicate(self):
-        # the fast check counts substrings, so a message that says "tool" twice must not be
-        # mistaken for a line with two keys: the slow parse decides, and it finds one object
+    def test_a_text_that_mentions_a_key_is_not_a_duplicate(self):
         result = self.verify('{"type": "message", "role": "user", "text": "tool call: tool used"}\n')
         report = json.loads(result.stdout)
         self.assertEqual(report["evidence"]["parse_errors"], [])
+
+    def test_a_duplicate_inside_the_arguments_is_caught_too(self):
+        # args is where a duplicate would be planted: the arguments are what the call runs with,
+        # so a check that covered only the keys the verifier reads would name the safe field
+        result = self.verify('{"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/x", "path": "/etc/passwd"}}\n')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertIn("appears twice", report["evidence"]["parse_errors"][0]["error"])
 
 
 class TheGateMarkerIsRequiredToCommit(unittest.TestCase):

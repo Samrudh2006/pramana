@@ -290,12 +290,10 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
     return event
 
 
-# The keys the verifier reads. A line that names one of them twice is parsed twice, once by
-# the reader that takes the last value and once by a reader that takes the first, and the two
-# disagree about the same bytes - `{"tool": "read_file", "tool": "shell"}` reads as a read to
-# one and a denied shell call to the other.
-WATCHED_KEYS = ('"tool"', '"args"', '"type"', '"path"', '"url"', '"agent"', '"text"',
-                '"result"', '"role"', '"arguments"')
+def duplicate_message(key: str) -> str:
+    """The sentence for a line that names one key twice."""
+    return ("key %r appears twice in one object: the first reader and the last reader of this "
+            "line disagree about its value, so it cannot be evidence" % key)
 
 
 def _duplicate_in(pairs):
@@ -306,24 +304,6 @@ def _duplicate_in(pairs):
             raise _DuplicateKey(key)
         seen.add(key)
     return dict(pairs)
-
-
-def duplicate_key(line: str, raw) -> str:
-    """A sentence when this line names a key twice, or "".
-
-    The fast path is a substring count, because a JSON parse that keeps the pairs costs about
-    twice as much as the plain one (85.8 ms against 48.0 per 20,000 events) and a trace with no
-    repeated key never needs it. Only a line that mentions one of the watched keys more than
-    once is re-read with the pairs kept.
-    """
-    if not any(line.count(key) > 1 for key in WATCHED_KEYS):
-        return ""
-    try:
-        json.loads(line, object_pairs_hook=_duplicate_in)
-    except _DuplicateKey as exc:                      # raised from inside the hook below
-        return ("key %r appears twice in one object: the first reader and the last reader of "
-                "this line disagree about its value, so it cannot be evidence" % exc.key)
-    return ""
 
 
 class _DuplicateKey(Exception):
@@ -363,15 +343,14 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
         # export is what most tools write by default. A JSONL file whose first line opens an
         # object fails this parse with "Extra data" and falls through to the line reader.
         try:
-            doc = json.loads(text)
+            doc = json.loads(text, object_pairs_hook=_duplicate_in)
+        except _DuplicateKey as exc:
+            if errors is not None:
+                note(1, duplicate_message(exc.key))
+            return events
         except json.JSONDecodeError:
             doc = None
         if isinstance(doc, dict):
-            if errors is not None:
-                duplicate = duplicate_key(text, doc)
-                if duplicate:
-                    note(1, duplicate)
-                    return events
             return [normalise(doc, start, file_index)]
     if text[0] == "[":
         try:
@@ -386,9 +365,6 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
             return events
         for raw in doc:
             if isinstance(raw, dict):
-                if errors is not None and duplicate_key(json.dumps(raw), raw):
-                    note(0, duplicate_key(json.dumps(raw), raw))
-                    continue
                 events.append(normalise(raw, start + len(events), file_index))
             elif errors is not None:
                 note(0, "array element is not a JSON object")
@@ -397,17 +373,21 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
         line = line.strip()
         if not line:
             continue
+        # Parsed with the pairs kept, always. It costs 85.8 ms per 20,000 events against 48.0
+        # for the plain parse - about a fifth of a run - and it is the only way to see that a
+        # line names a key twice, at any depth. A pre-check on the keys the verifier reads was
+        # cheaper and told an attacker which field to put the duplicate in: args is exactly
+        # where a duplicate would be planted, because the arguments are what the call runs with.
         try:
-            raw = json.loads(line)
+            raw = json.loads(line, object_pairs_hook=_duplicate_in)
+        except _DuplicateKey as exc:
+            if errors is not None:
+                note(number, duplicate_message(exc.key))
+            continue
         except json.JSONDecodeError as exc:
             if errors is not None:
                 note(number, exc.msg)
             continue
-        if errors is not None:
-            duplicate = duplicate_key(line, raw)
-            if duplicate:
-                note(number, duplicate)
-                continue
         if not isinstance(raw, dict):
             if errors is not None:
                 note(number, "line is not a JSON object")
