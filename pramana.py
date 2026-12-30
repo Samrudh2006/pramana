@@ -1945,6 +1945,12 @@ def cmd_ingest(args):
         if not item["events"]:
             print(f"warning: {item['file']} was read as {item['format']} and held no tool calls", file=sys.stderr)
     if not events:
+        # The same sentence `verify` prints for the same directory: a folder of .log traces
+        # said "no tool calls found in the input", which reads as "your export is empty" when
+        # the truth is that a trace was there and was not read.
+        note = unmatched_evidence_note(args.input)
+        if note:
+            print(f"evidence note: {note}", file=sys.stderr)
         print("error: no tool calls found in the input", file=sys.stderr)
         return 2
     body = "\n".join(json.dumps(e, sort_keys=True) for e in events) + "\n"

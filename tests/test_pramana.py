@@ -2249,6 +2249,37 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class IngestSaysWhatItDidNotRead(unittest.TestCase):
+    """A directory of .log traces was told "no tool calls found in the input".
+
+    `verify` prints "holds no .json or .jsonl file, so no evidence was read; 1 other file(s)
+    were left alone: a.log" for that directory. `ingest` printed only the second half, which
+    reads as "your export is empty" when a trace was there and was not read - and ingest is the
+    command whose whole job is to say what it found.
+    """
+
+    def run_ingest(self, path):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "ingest", path],
+                              capture_output=True, text=True)
+
+    def test_a_directory_of_logs_names_the_file_it_left_alone(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        with open(os.path.join(root, "a.log"), "w", encoding="utf-8") as fh:
+            fh.write('{"type": "tool_call", "tool": "shell", "args": {}}\n')
+        result = self.run_ingest(root)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("holds no .json or .jsonl file", result.stderr, result.stderr)
+        self.assertIn("a.log", result.stderr, result.stderr)
+
+    def test_an_empty_directory_still_gets_only_the_error(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        result = self.run_ingest(root)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertNotIn("evidence note", result.stderr, result.stderr)
+
+
 class TheEvidenceDigestCoversEveryField(unittest.TestCase):
     """The digest names its fields, so a field added to the reader could fall outside the hash.
 
