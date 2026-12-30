@@ -271,6 +271,23 @@ def record_measurement(out: dict, path: str) -> dict:
     return out
 
 
+def timed_report_build(policy, events, violations, repeats: int = 5) -> dict:
+    """What building the report costs on its own, now that it hashes the evidence.
+
+    The report carries `evidence.sha256`, a digest over every event, and the report hash is
+    taken over the whole body - so a run serialises the evidence once more than it used to.
+    That cost was invisible in a figure that timed parse and verify only, and a reader who
+    asks what the digest costs deserves a number rather than an assurance.
+    """
+    samples = []
+    for _ in range(max(1, repeats)):
+        started = time.perf_counter()
+        pramana.build_report(policy, ["generated.jsonl"], events, violations)
+        samples.append((time.perf_counter() - started) * 1000)
+    return {"milliseconds": round(statistics.median(samples), 1), "runs": len(samples),
+            "samples_milliseconds": [round(value, 1) for value in samples]}
+
+
 def end_to_end_once(directory: str, runs: int) -> dict:
     """One process, one trace on disk: the figure a command line run actually pays.
 
@@ -368,6 +385,8 @@ def main():
     bigger_events = generate_trace(args.scale * 5, seed=99)
     bigger_policy = derived_policy(bigger_events)
     bigger_timing, bigger_violations = timed_bursts(bigger_policy, bigger_events, args.runs, args.bursts)
+    scale_report_build = timed_report_build(scale_policy, scale_events, scale_violations)
+    bigger_report_build = timed_report_build(bigger_policy, bigger_events, bigger_violations)
     scale_end_to_end = timed_end_to_end(scale_policy, scale_events, 2, 1, repeats=3)
     bigger_end_to_end = timed_end_to_end(bigger_policy, bigger_events, 2, 1, repeats=3)
     for key, timing in (("load", scale_end_to_end), ("load.larger", bigger_end_to_end)):
@@ -462,12 +481,14 @@ def main():
             "note": "generated so the timing can be reproduced; it measures speed, not detection quality",
             "events_per_second": round(len(scale_events) / (scale_timing["seconds"] or 1)),
             "end_to_end": scale_end_to_end,
+            "report_build": scale_report_build,
             "larger": {
                 "events": len(bigger_events),
                 **bigger_timing,
                 "violations": len(bigger_violations),
                 "events_per_second": round(len(bigger_events) / (bigger_timing["seconds"] or 1)),
                 "end_to_end": bigger_end_to_end,
+                "report_build": bigger_report_build,
             },
         },
         "tests": tests,
