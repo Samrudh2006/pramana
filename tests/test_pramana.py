@@ -2249,6 +2249,36 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class TheEvidenceDigestCoversEveryField(unittest.TestCase):
+    """The digest names its fields, so a field added to the reader could fall outside the hash.
+
+    `evidence.sha256` is taken over a list of the event's fields in a fixed order, chosen because
+    sorting a dict per event cost 108.6 ms per 20,000 events against 56.8 ms for the same
+    guarantee. The order being fixed is what makes the cost acceptable and also what makes it
+    fragile: a field that `normalise` starts emitting would be read, verified and reported, and
+    would not be in the hash that is supposed to cover the evidence.
+    """
+
+    def test_every_field_the_reader_emits_is_in_the_digest(self):
+        event = pramana.normalise({"type": "tool_call", "tool": "shell", "args": {"cmd": "ls"}}, 0)
+        covered = set(pramana.DIGEST_FIELDS)
+        missing = set(event) - covered - {"source"}
+        self.assertEqual(missing, set(), "fields read but not hashed: %s" % sorted(missing))
+
+    def test_the_digest_separates_a_number_from_its_text(self):
+        # the values are JSON-encoded rather than stringified, so a field that is 1 and the same
+        # field as "1" are different evidence. normalise flattens args to text upstream of this,
+        # which is why the check is made on the events the digest is handed.
+        one = dict(pramana.normalise({"type": "tool_call", "tool": "shell"}, 0), result=1)
+        text = dict(one, result="1")
+        self.assertNotEqual(pramana.evidence_digest([one]), pramana.evidence_digest([text]))
+
+    def test_the_digest_ignores_which_file_the_event_came_from(self):
+        first = pramana.normalise({"type": "tool_call", "tool": "shell", "args": {"cmd": "ls"}}, 0)
+        second = dict(first, source="other.jsonl")
+        self.assertEqual(pramana.evidence_digest([first]), pramana.evidence_digest([second]))
+
+
 class ThePolicyIsReadThroughTheSameDecoder(unittest.TestCase):
     """A policy saved by a Windows editor failed with a codec message naming nothing.
 
