@@ -603,15 +603,12 @@ def load_evidence(path: str, notes=None):
     export held nothing" and "your export could not be read", and a reader who is handed
     "0 events in 3 file(s)" cannot tell them apart.
     """
-    files = []
-    if os.path.isdir(path):
-        for root, dirs, names in os.walk(path):
-            dirs.sort()  # the walk order decides event indexes, so it cannot be left to the filesystem
-            for name in sorted(names):
-                if is_session_file(name):
-                    files.append(os.path.join(root, name))
-    else:
-        files = [path]
+    duplicates = []
+    files = session_files(path, duplicates)
+    if notes is not None:
+        for kept, again in duplicates:
+            notes.append(f"{again} is the same file as {kept}, listed twice in {path}: read once, "
+                         f"because one file is one piece of evidence")
     ambiguous = ambiguous_session_names(files)
     if ambiguous:
         raise ValueError(ambiguous)
@@ -1650,21 +1647,41 @@ def is_session_file(name: str) -> bool:
     return name.lower().endswith((".json", ".jsonl"))
 
 
-def session_files(path: str) -> list:
-    """Every session file under a path, in a fixed order.
+def session_files(path: str, duplicates: list | None = None) -> list:
+    """Every session file under a path, in a fixed order, each one once.
 
     The order decides the event indexes in the report, so it is sorted here and
     not left to the filesystem: the same directory has to hash the same way on
     every machine.
+
+    One file listed twice is one piece of evidence. A directory holding a symlink to a trace,
+    or a hard link to it, was read twice: the same bytes counted as two events, so one denied
+    call reported as two and a clean run as a busier one. Identity is the device and inode a
+    name resolves to, which covers a symlink and a hard link alike; `realpath` would catch only
+    the first. A path that is one file is never deduplicated against anything - there is
+    nothing to compare it with, and refusing to read the file someone named would be worse.
     """
     if not os.path.isdir(path):
         return [path]
-    files = []
+    files, seen = [], {}
     for root, dirs, names in os.walk(path):
         dirs.sort()
         for name in sorted(names):
-            if is_session_file(name):
-                files.append(os.path.join(root, name))
+            if not is_session_file(name):
+                continue
+            full = os.path.join(root, name)
+            try:
+                stat = os.stat(full)
+                identity = (stat.st_dev, stat.st_ino)
+            except OSError:
+                identity = None  # unreadable now, and read_evidence_bytes will say so
+            if identity is not None and identity in seen:
+                if duplicates is not None:
+                    duplicates.append((seen[identity], full))
+                continue
+            if identity is not None:
+                seen[identity] = full
+            files.append(full)
     return files
 
 
@@ -1678,7 +1695,12 @@ def ingest_path(path: str, fmt: str = "auto"):
     """
     events, per_file, skipped = [], [], []
     directory = os.path.isdir(path)
-    candidates = session_files(path)
+    duplicates = []
+    candidates = session_files(path, duplicates)
+    for kept, again in duplicates:
+        # the same bytes under two names: counted once, and said out loud, because a folder
+        # that reads as two events from one is a report a team cannot reason about
+        skipped.append({"file": again, "reason": f"the same file as {kept}, listed twice: read once"})
     ambiguous = ambiguous_session_names(candidates)
     if ambiguous:
         raise ValueError(ambiguous)

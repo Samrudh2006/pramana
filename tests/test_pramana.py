@@ -2323,6 +2323,55 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class OneFileListedTwiceIsOnePieceOfEvidence(unittest.TestCase):
+    """A directory holding a symlink or a hard link to a trace read that trace twice.
+
+    The same bytes counted as two events, so one denied call reported as two and a clean run
+    as a busier one. Identity is the device and inode a name resolves to, which covers a
+    symlink and a hard link alike - `realpath` would catch only the first.
+    """
+
+    def tree(self):
+        import tempfile
+        root = tempfile.mkdtemp()
+        with open(os.path.join(root, "a.jsonl"), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "ls"}}) + "\n")
+        os.symlink("a.jsonl", os.path.join(root, "link.jsonl"))
+        os.link(os.path.join(root, "a.jsonl"), os.path.join(root, "hard.jsonl"))
+        return root
+
+    def test_a_symlink_and_a_hard_link_are_read_once(self):
+        root = self.tree()
+        notes = []
+        files, events, _errors = pramana.load_evidence(root, notes)
+        self.assertEqual(len(files), 1, files)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(len(notes), 2, notes)
+        for note in notes:
+            self.assertIn("the same file as", note)
+            self.assertIn("one file is one piece of evidence", note)
+
+    def test_ingest_names_the_duplicate_and_writes_the_event_once(self):
+        root = self.tree()
+        result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "ingest", root],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("the same file as", result.stderr)
+        written = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+        self.assertEqual(len(written), 1, written)
+
+    def test_two_files_with_the_same_text_are_two_pieces_of_evidence(self):
+        # a copy is not a link: two exports that happen to say the same thing are two records,
+        # and collapsing them would hide a real repeat
+        import tempfile
+        root = tempfile.mkdtemp()
+        for name in ("one.jsonl", "two.jsonl"):
+            with open(os.path.join(root, name), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "ls"}}) + "\n")
+        _files, events, _errors = pramana.load_evidence(root)
+        self.assertEqual(len(events), 2)
+
+
 class TheStylesheetKeyNamesThisBuild(unittest.TestCase):
     """The stylesheet is fetched with the same kind of key as the scripts, and it was never stamped.
 

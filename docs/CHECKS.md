@@ -358,3 +358,17 @@ the page to `pramana.py` and `build.json` reads the stylesheet's key as well.
 
 Found by grepping the site for version strings after a release, which is the pass that catches a
 number in prose that no gate holds.
+
+## One file listed twice is one piece of evidence
+
+A directory holding a symlink to a trace, or a hard link to it, read that trace twice: the same
+bytes counted as two events, so one denied call reported as two violations and a clean run as a
+busier one. Nothing in the report could tell that apart from an agent that really did call the tool
+twice.
+
+Identity is the device and inode a name resolves to, which covers a symlink and a hard link alike -
+`realpath` would catch only the first, and a hard link is the same file by every measure that
+matters. The duplicate is named on stderr and read once; two separate files that happen to hold the
+same text are still two pieces of evidence, because a copy is not a link.
+
+Found by putting a symlink loop in an evidence folder and noticing the verdict said two events.
