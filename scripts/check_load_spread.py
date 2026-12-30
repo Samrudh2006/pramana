@@ -137,6 +137,23 @@ def check(measurement: dict, runs: int, machine: str = "") -> tuple[list[str], l
     return problems, notes, lines
 
 
+def load_refusal(load: float, cpus: int, ceiling: float) -> str:
+    """A sentence when this box is too busy to measure on, or "".
+
+    The same code read 31 ms on a quiet afternoon and 35-45 ms while this lane was measuring
+    it - and a recording taken at 31 is only meaningful at a comparable load. So the load is a
+    condition of the measurement, not a field beside it: above the ceiling the gate declines
+    rather than sampling its way to green, because measuring less on a busy box is measuring
+    least where the number is least trustworthy.
+    """
+    if load <= ceiling:
+        return ""
+    return ("not measured: load average %.2f on %d core(s) is above the %.2f this gate measures "
+            "at. A timing taken here would be about the box, not the code. Wait for a quieter "
+            "machine, or pass --any-load to measure anyway and record it as taken under load"
+            % (load, cpus, ceiling))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--measurement", default=os.path.join(HERE, "results", "measurement.json"))
@@ -146,7 +163,21 @@ def main() -> int:
     # when the samples are comparable in size.
     ap.add_argument("--runs", type=int, default=9, help="timed runs per trace in this check")
     ap.add_argument("--machine", default="", help="treat this run as coming from that machine")
+    ap.add_argument("--max-load", type=float, default=0.3,
+                    help="per-core load average above which the gate declines to measure")
+    ap.add_argument("--any-load", action="store_true",
+                    help="measure even on a busy box, for a deliberate recording taken under load")
     args = ap.parse_args()
+    cpus = os.cpu_count() or 1
+    load = os.getloadavg()[0] if hasattr(os, "getloadavg") else 0.0
+    ceiling = args.max_load * cpus
+    if not args.any_load:
+        refusal = load_refusal(load, cpus, ceiling)
+        if refusal:
+            print("load spread: %s" % refusal)
+            # 75 is EX_TEMPFAIL: not a verdict about the tree, a statement that this was not the
+            # moment to measure it. check_all prints it as skipped rather than pass or FAIL.
+            return 75
     try:
         with open(args.measurement, encoding="utf-8") as fh:
             measurement = json.load(fh)

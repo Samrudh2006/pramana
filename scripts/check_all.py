@@ -62,7 +62,10 @@ def main(argv: list[str] | None = None) -> int:
     for name, command in gates(with_measure):
         result = subprocess.run(command, cwd=HERE, capture_output=True, text=True)
         output = (result.stdout or "") + (result.stderr or "")
-        status = "pass" if result.returncode == 0 else "FAIL"
+        # 75 (EX_TEMPFAIL) is a gate declining to measure rather than a failure: the timing gate
+        # refuses on a box it knows is too busy to measure on. A skip is honest and is printed as
+        # one; it is not a pass, and it is not a failure of the tree.
+        status = {0: "pass", 75: "skipped"}.get(result.returncode, "FAIL")
         print("%-32s %s (exit %d)" % (name, status, result.returncode))
         if name == "tests":
             # the suite counts itself, and results/measurement.json carries the count the
@@ -71,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
             # here - the count is read off the run that just happened, not off the file.
             found = re.search(r"^Ran (\d+) tests?", output, re.MULTILINE)
             ran = int(found.group(1)) if found else None
-        if result.returncode != 0:
+        if result.returncode not in (0, 75):
             failed.append(name)
             tail = [line for line in output.strip().splitlines() if line.strip()][-6:]
             for line in tail:

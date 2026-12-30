@@ -2303,6 +2303,38 @@ class ALineThatNamesAKeyTwiceIsNotEvidence(unittest.TestCase):
         self.assertIn("appears twice", report["evidence"]["parse_errors"][0]["error"])
 
 
+class TheTimingGateDeclinesOnABusyBox(unittest.TestCase):
+    """The same code read 31 ms on a quiet afternoon and 35-45 ms while this lane measured it.
+
+    A recording is only meaningful at a comparable load, so the load is a condition of the
+    measurement rather than a field beside it. Above the ceiling the gate declines, names the
+    load, and says how to proceed; it does not sample fewer runs and pass.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_load_spread
+        cls.gate = check_load_spread
+
+    def test_a_quiet_box_is_measured(self):
+        self.assertEqual(self.gate.load_refusal(0.1, 1, 0.3), "")
+
+    def test_a_busy_box_is_refused_with_the_load_named(self):
+        refusal = self.gate.load_refusal(1.4, 2, 0.6)
+        self.assertIn("not measured", refusal)
+        self.assertIn("1.40", refusal)
+        self.assertIn("--any-load", refusal)
+
+    def test_the_ceiling_scales_with_the_cores(self):
+        self.assertEqual(self.gate.load_refusal(0.5, 4, 1.2), "")
+        self.assertIn("not measured", self.gate.load_refusal(1.3, 4, 1.2))
+
+    def test_a_skip_is_not_a_pass_and_not_a_failure(self):
+        source = open(os.path.join(HERE, "scripts", "check_all.py"), encoding="utf-8").read()
+        self.assertIn('75: "skipped"', source)
+
+
 class TheGateMarkerIsRequiredToCommit(unittest.TestCase):
     """`commit.py` used to check nothing about the gates, so a red gate and a commit could share a call.
 

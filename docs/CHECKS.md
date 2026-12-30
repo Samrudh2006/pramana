@@ -74,3 +74,22 @@ The rule: a probe builds its own state. Either it runs in a temporary repository
 five tests do), or it uses a flag that exercises the check and stops - `commit.py --dry-run` runs
 the identity, staging, marker and precommit checks and commits nothing, so the refusal can be
 seen without touching a tracked file. Never point a probe at a path that holds live work.
+
+## A recording is valid at the load it was taken at
+
+The same tree measured 31 ms for 20,000 events on a quiet afternoon and 35-45 ms while this
+lane was measuring it, with the load average between 0.03 and 0.45 on one core. That is why the
+load average is recorded beside the figure and why the timing gate now declines to measure above
+a per-core ceiling: on a busy box the number describes the box, and a gate that samples fewer
+runs to reach green measures least where the number is least trustworthy.
+
+A decline is exit 75 (`EX_TEMPFAIL`): `check_all` prints it as `skipped`, not `pass` and not
+`FAIL`. Waiting, or `--any-load` for a recording deliberately taken under load, are the two ways
+forward.
+
+The limit this leaves: the published figure is an absolute number that only holds on this box at
+a comparable load. The machine-independent comparison - old code against new code, timed in the
+same session - is the form that survives a drifting box, and it is what to reach for when a
+recording and a fresh timing disagree. It was used on 2026-12-30 to prove that a re-recorded
+spread was the machine's drift rather than a regression: `e40e7c2`, whose own recording says
+31.1 ms, read 35.5 ms on the same box hours later, and failed its own gate.
