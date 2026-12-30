@@ -237,6 +237,12 @@ of the session it came from, and an approval covers only its own session: an app
 call in Tuesday's. A file that cannot be read, cannot be identified or does not parse is named on stderr and listed in
 `skipped`; `--strict` turns any of those into exit 2, which is the setting for a gate.
 
+Write the ingested file **outside** the directory you just read. `ingest examples/sessions --out examples/sessions/all.jsonl`
+is the obvious thing to type, and it leaves that directory holding every event twice: verifying the directory then reads
+the original and the copy, counts each event twice and reports findings the agent never made twice over. No report can
+tell a duplicate from a real repeated call - the two differ only in their position in the evidence - so `ingest` says so
+itself when the path it is about to write is inside the folder it read, naming the folder and both ways out.
+
 Only `.json` and `.jsonl` are read. A directory holding traces named anything else gets a line on stderr naming the
 files it left alone - a directory of `.log` traces and an empty directory used to produce the same report, the same sha
 and the same words, so the trace that was there read as evidence that did not exist. A file that was read and held no
