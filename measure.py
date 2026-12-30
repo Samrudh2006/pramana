@@ -27,6 +27,7 @@ import platform
 import statistics
 import subprocess
 import sys
+import shutil
 import tempfile
 import time
 
@@ -113,71 +114,76 @@ def timed_runs(policy, events, runs: int):
 def timed_end_to_end(policy, events, runs: int, bursts: int, repeats: int = 3):
     """Time what a command line run costs: reading the trace, then checking it.
 
-    The load figure above times the check pass alone, over events already in memory. A
-    reader comparing it to their own wall clock is reading a number five times smaller
-    than what they will see, because reading 100,000 JSONL lines costs more than checking
-    them. This times the pair on the same trace, so the page can print both and say which
-    is which.
+    The repeats are separate processes. Repeats inside one process share a warm interpreter,
+    a warm page cache and the allocator's state, so they measure the steady state: they moved
+    1.1% here while two separate invocations of this script moved 11% on the same tree twenty
+    minutes apart. The published range is the one across processes, because that is the thing
+    a reader experiences.
     """
     text = "\n".join(json.dumps(event, sort_keys=True) for event in events) + "\n"
-    samples = []
-    burst_medians = []
-    repeat_medians = []
-    # One run of this is not a sample of anything: the same tree measured 852 ms and then 948 ms
-    # twenty minutes apart with the box idle, so the figure is repeated and the range between
-    # repeats is published beside it. A single number would claim a precision the measurement
-    # does not have.
-    for _ in range(max(1, repeats)):
-        this_repeat = []
-        for _ in range(max(1, bursts)):
-            burst = []
-            for _ in range(max(1, runs)):
-                started = time.perf_counter()
-                parsed = pramana.parse_trace_text(text, 0, 0, [], "generated.jsonl")
-                pramana.verify(policy, parsed)
-                burst.append((time.perf_counter() - started) * 1000)
-            samples.extend(burst)
-            burst_medians.append(round(statistics.median(burst), 1))
-            this_repeat.extend(burst)
-        repeat_medians.append(round(statistics.median(this_repeat), 1))
-    ordered = sorted(samples)
-    median = statistics.median(ordered)
-    # how much of the read is the parser itself: json.loads on each line is the part the
-    # standard library will not do faster, and the rest is turning each record into the
-    # shape the checks read. Measured here rather than asserted, because "most of it is the
-    # parser" turned out to be 41% when it was first counted.
-    lines = [line for line in text.splitlines() if line.strip()]
-    loads = []
-    for _ in range(max(1, runs)):
-        started = time.perf_counter()
-        for line in lines:
-            json.loads(line)
-        loads.append((time.perf_counter() - started) * 1000)
-    loads_median = statistics.median(loads)
-    return {
-        "runs": len(ordered),
-        "bursts": len(burst_medians),
-        "milliseconds": round(median, 1),
-        "median_milliseconds": round(median, 1),
-        "fastest_milliseconds": round(ordered[0], 1),
-        "slowest_milliseconds": round(ordered[-1], 1),
-        "burst_medians_milliseconds": burst_medians,
-        "samples_milliseconds": [round(value, 1) for value in ordered],
-        "seconds": round(median / 1000, 4),
-        "includes": "reading the JSONL and checking it; a command line run also pays for interpreter start",
-        "repeats": len(repeat_medians),
-        "repeat_medians_milliseconds": repeat_medians,
-        "repeat_min_milliseconds": round(min(repeat_medians), 1) if repeat_medians else None,
-        "repeat_max_milliseconds": round(max(repeat_medians), 1) if repeat_medians else None,
-        "repeat_spread_percent": (round((max(repeat_medians) - min(repeat_medians)) / median * 100, 1)
-                                  if repeat_medians and median else None),
-        # the box's own speed, so a reader comparing two of these numbers knows whether the
-        # difference is the code or the machine
-        "load_average": round(os.getloadavg()[0], 2) if hasattr(os, "getloadavg") else None,
-        "cpus": os.cpu_count(),
-        "json_loads_milliseconds": round(loads_median, 1),
-        "json_loads_percent_of_run": round(loads_median / median * 100, 1) if median else None,
-    }
+    directory = tempfile.mkdtemp(prefix="pramana-timing-")
+    try:
+        with open(os.path.join(directory, "trace.jsonl"), "w", encoding="utf-8") as fh:
+            fh.write(text)
+        with open(os.path.join(directory, "policy.json"), "w", encoding="utf-8") as fh:
+            json.dump(policy, fh)
+
+        repeat_medians = []
+        samples = []
+        failures = []
+        for _ in range(max(1, repeats)):
+            result = subprocess.run([sys.executable, os.path.abspath(__file__), "--end-to-end-once",
+                                     directory, "--runs", str(max(1, runs))],
+                                    capture_output=True, text=True)
+            try:
+                got = json.loads((result.stdout or "").strip())
+            except ValueError:
+                failures.append((result.stderr or "").strip()[:200] or "no output")
+                continue
+            repeat_medians.append(got["milliseconds"])
+            samples.extend(got["samples_milliseconds"])
+        if not repeat_medians:
+            raise SystemExit("the end-to-end timing could not run in a separate process: %s"
+                             % "; ".join(failures[:2]))
+
+        ordered = sorted(samples)
+        median = statistics.median(ordered)
+        # how much of the read is the parser itself: json.loads on each line is the part the
+        # standard library will not do faster, and the rest is turning each record into the
+        # shape the checks read. Measured here rather than asserted, because "most of it is the
+        # parser" turned out to be 41% when it was first counted.
+        lines = [line for line in text.splitlines() if line.strip()]
+        loads = []
+        for _ in range(max(1, runs)):
+            started = time.perf_counter()
+            for line in lines:
+                json.loads(line)
+            loads.append((time.perf_counter() - started) * 1000)
+        loads_median = statistics.median(loads)
+        return {
+            "runs": len(ordered),
+            "bursts": max(1, bursts),
+            "repeats": len(repeat_medians),
+            "milliseconds": round(median, 1),
+            "median_milliseconds": round(median, 1),
+            "fastest_milliseconds": round(ordered[0], 1),
+            "slowest_milliseconds": round(ordered[-1], 1),
+            "repeat_medians_milliseconds": [round(value, 1) for value in repeat_medians],
+            "repeat_min_milliseconds": round(min(repeat_medians), 1),
+            "repeat_max_milliseconds": round(max(repeat_medians), 1),
+            "repeat_spread_percent": round((max(repeat_medians) - min(repeat_medians)) / median * 100, 1) if median else None,
+            "processes": len(repeat_medians),
+            "load_average": round(os.getloadavg()[0], 2) if hasattr(os, "getloadavg") else None,
+            "cpus": os.cpu_count(),
+            "samples_milliseconds": [round(value, 1) for value in ordered],
+            "seconds": round(median / 1000, 4),
+            "includes": "reading the JSONL and checking it, in a separate process per repeat; a command "
+                        "line run also pays for interpreter start",
+            "json_loads_milliseconds": round(loads_median, 1),
+            "json_loads_percent_of_run": round(loads_median / median * 100, 1) if median else None,
+        }
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
 
 
 def timed_bursts(policy, events, runs: int, bursts: int):
@@ -265,8 +271,32 @@ def record_measurement(out: dict, path: str) -> dict:
     return out
 
 
+def end_to_end_once(directory: str, runs: int) -> dict:
+    """One process, one trace on disk: the figure a command line run actually pays.
+
+    The repeats inside a single process share warm caches and a warm interpreter, which is why
+    they moved 1.1% while two separate invocations of this script moved 11% on the same tree.
+    A repeat that starts a process is a sample of the thing a reader experiences, so the
+    published range is taken across these.
+    """
+    with open(os.path.join(directory, "trace.jsonl"), encoding="utf-8") as fh:
+        text = fh.read()
+    with open(os.path.join(directory, "policy.json"), encoding="utf-8") as fh:
+        policy = json.load(fh)
+    samples = []
+    for _ in range(max(1, runs)):
+        started = time.perf_counter()
+        parsed = pramana.parse_trace_text(text, 0, 0, [], "generated.jsonl")
+        pramana.verify(policy, parsed)
+        samples.append((time.perf_counter() - started) * 1000)
+    return {"milliseconds": round(statistics.median(samples), 1), "runs": len(samples),
+            "samples_milliseconds": [round(value, 1) for value in samples]}
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--end-to-end-once", default=None,
+                    help="internal: time one trace file in this process and print the result as JSON")
     ap.add_argument("--evidence", default=None, help="optional real trace (JSONL or a directory) to measure as well")
     ap.add_argument("--scale", type=int, default=20000, help="events in the generated timing trace")
     ap.add_argument("--runs", type=int, default=7,
@@ -275,6 +305,19 @@ def main():
                     help="bursts of runs, because a burst has its own speed; the range spans them")
     ap.add_argument("--out", default=os.path.join(HERE, "results", "measurement.json"))
     args = ap.parse_args()
+
+    if args.end_to_end_once:
+        print(json.dumps(end_to_end_once(args.end_to_end_once, max(1, args.runs))))
+        return 0
+
+    # the file this run is about to replace: comparing against it is how the page can say how
+    # far the figure drifts between measurements of the same tree, which no single run can show
+    previous = {}
+    try:
+        with open(args.out, encoding="utf-8") as fh:
+            previous = json.load(fh)
+    except (OSError, ValueError):
+        previous = {}
 
     scenarios = pramana.run_scenarios(os.path.join(HERE, "scenarios"))
     policy_path = os.path.join(HERE, "scenarios", "policy.json")
@@ -325,8 +368,15 @@ def main():
     bigger_events = generate_trace(args.scale * 5, seed=99)
     bigger_policy = derived_policy(bigger_events)
     bigger_timing, bigger_violations = timed_bursts(bigger_policy, bigger_events, args.runs, args.bursts)
-    scale_end_to_end = timed_end_to_end(scale_policy, scale_events, 3, 1)
-    bigger_end_to_end = timed_end_to_end(bigger_policy, bigger_events, 3, 1)
+    scale_end_to_end = timed_end_to_end(scale_policy, scale_events, 2, 1, repeats=3)
+    bigger_end_to_end = timed_end_to_end(bigger_policy, bigger_events, 2, 1, repeats=3)
+    for key, timing in (("load", scale_end_to_end), ("load.larger", bigger_end_to_end)):
+        before = previous
+        for part in key.split("."):
+            before = (before or {}).get(part, {}) if isinstance(before, dict) else {}
+        was = ((before or {}).get("end_to_end") or {}).get("milliseconds") if isinstance(before, dict) else None
+        timing["previous_milliseconds"] = was
+        timing["change_percent"] = (round((timing["milliseconds"] - was) / was * 100, 1) if was else None)
 
     # the regression suite, counted here so the number the README prints has a source
     tests = {"count": 0, "passed": False}
