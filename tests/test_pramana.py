@@ -1267,6 +1267,21 @@ class SessionDirectories(unittest.TestCase):
         self.assertEqual([s["file"] for s in skipped], ["broken.jsonl"])
         self.assertIn("not JSON", skipped[0]["reason"])
 
+    def test_a_directory_with_nothing_readable_says_what_it_left_alone(self):
+        # A directory of .log traces and an empty directory produced the same report, the same
+        # sha and the same words - "no-evidence, 0 events in 0 file(s)" - with nothing on
+        # stderr. The trace that was there had not been read, and nothing said so.
+        self.write("trace.log", json.dumps({"type": "tool_call", "tool": "shell"}) + "\n")
+        self.write("notes.txt", "hello\n")
+        note = pramana.unmatched_evidence_note(self.root)
+        self.assertIn("holds no .json or .jsonl file", note)
+        self.assertIn("notes.txt, trace.log", note)
+        self.assertEqual(pramana.unmatched_evidence_note(os.path.join(self.root, "trace.log")), "",
+                         "a file path is not a directory, and the note is about a directory")
+
+    def test_an_empty_directory_gets_no_note(self):
+        self.assertEqual(pramana.unmatched_evidence_note(self.root), "")
+
     def test_a_report_in_the_directory_is_skipped_not_ingested(self):
         # ingest used to turn its own report into a tool call named "pramana 1.7.7" and
         # write that call into the evidence the next command reads.

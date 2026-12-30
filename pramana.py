@@ -452,6 +452,30 @@ def looks_like_a_report(text: str) -> bool:
     return isinstance(doc, dict) and isinstance(doc.get("counts"), dict) and "report_sha256" in doc and "verdict" in doc
 
 
+def unmatched_evidence_note(path: str) -> str:
+    """A sentence for a directory holding files but none this tool reads, or "".
+
+    A directory of `.log` traces and an empty directory produced the same report, the same
+    sha and the same words - "no-evidence, 0 events in 0 file(s)" - with nothing on stderr.
+    Two different situations with one answer, and the only thing separating them was a file
+    extension: the trace that was there had not been read, and nothing said so.
+    """
+    if not os.path.isdir(path):
+        return ""
+    skipped = []
+    for root, dirs, names in os.walk(path):
+        dirs.sort()
+        for name in sorted(names):
+            if not name.endswith((".json", ".jsonl")):
+                skipped.append(os.path.relpath(os.path.join(root, name), path))
+    if not skipped:
+        return ""
+    shown = ", ".join(skipped[:5])
+    rest = f" and {len(skipped) - 5} more" if len(skipped) > 5 else ""
+    return (f"{path} holds no .json or .jsonl file, so no evidence was read; "
+            f"{len(skipped)} other file(s) were left alone: {shown}{rest}")
+
+
 def load_evidence(path: str):
     files = []
     if os.path.isdir(path):
@@ -1525,6 +1549,10 @@ def cmd_verify(args):
     except FileNotFoundError:
         print(f"error: evidence not found: {args.evidence}", file=sys.stderr)
         return 2
+    if not files:
+        note = unmatched_evidence_note(args.evidence)
+        if note:
+            print(f"evidence note: {note}", file=sys.stderr)
     problem = policy_problem(policy)
     if problem:
         print(f"error: {problem}", file=sys.stderr)
