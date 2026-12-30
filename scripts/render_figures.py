@@ -240,13 +240,13 @@ def readme_table(document):
         "| `results/measurement.json -> load.larger.end_to_end` | `python3 measure.py` |",
         f"| **{report_build.get('milliseconds', 0)} ms** to build the report for {load.get('events', 0):,} events "
         f"| median of {report_build.get('runs', 0)} builds. The report carries a digest over every event and "
-        f"its hash covers the whole body: this is what the hash covering the evidence costs, about a third of "
-        f"a run at this size "
+        f"its hash covers the whole body: this is what the hash covering the evidence costs, "
+        f"{report_build.get('share_percent', 0)}% of a run at this size "
         "| `results/measurement.json -> load.report_build` | `python3 measure.py` |",
         f"| **{larger_report_build.get('milliseconds', 0)} ms** to build the report for "
         f"{larger.get('events', 0):,} events "
         f"| median of {larger_report_build.get('runs', 0)} builds, the same shape five times larger: the digest "
-        f"stays about a third of the run as the trace grows "
+        f"is {larger_report_build.get('share_percent', 0)}% of the run there, so its share does not grow with the trace "
         "| `results/measurement.json -> load.larger.report_build` | `python3 measure.py` |",
         f"| **{load.get('growth_ratio', 0)}x** the work for five times the events "
         f"| the check pass over events already in memory costs the same per event at the larger size, so a "

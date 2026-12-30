@@ -389,6 +389,12 @@ def main():
     bigger_report_build = timed_report_build(bigger_policy, bigger_events, bigger_violations)
     scale_end_to_end = timed_end_to_end(scale_policy, scale_events, 2, 1, repeats=3)
     bigger_end_to_end = timed_end_to_end(bigger_policy, bigger_events, 2, 1, repeats=3)
+    # What share of a run the report build is, computed here rather than said in prose: the row
+    # that quotes it said "about a third" for a day after the digest was made twice as cheap,
+    # and a claim like that is exactly what a generator exists to keep true.
+    for block, timing in ((scale_report_build, scale_end_to_end), (bigger_report_build, bigger_end_to_end)):
+        total = block["milliseconds"] + timing["milliseconds"]
+        block["share_percent"] = round(100 * block["milliseconds"] / total, 1) if total else None
     for key, timing in (("load", scale_end_to_end), ("load.larger", bigger_end_to_end)):
         before = previous
         for part in key.split("."):
