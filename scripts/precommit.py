@@ -37,6 +37,12 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # loose object that will not inflate; the same check passes on the next run, on the same
 # staged tree. So a check that fails this way is retried once, out loud, and the retry is
 # what gates the commit. A real fault fails both times and keeps its red.
+#
+# If it fails twice, the recovery is non-destructive and nothing is wrong with the history:
+# one object on disk is short. Confirm HEAD's tree reads (git cat-file -e HEAD^{tree}),
+# re-run `git fetch origin` to rewrite the object, rebase if that left the branch behind,
+# push, then require `git fsck --connectivity-only` to exit 0 with no output. Do not reset
+# --hard, do not re-clone over the working tree, and do not force-push past it.
 FAULT = re.compile(r"inflate: data stream error|unable to unpack ([0-9a-f]{40}) header|"
                    r"loose object ([0-9a-f]{40})")
 
