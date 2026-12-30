@@ -311,3 +311,9 @@ verification and ask for `--coverage` to learn that a clause they never wrote le
 nothing to do; `lint` now names them, in the text output and in the JSON block, and exits 0 - an
 undeclared clause is a limit of the policy, not a clause the verifier cannot use, and conflating the
 two would make lint refuse every policy that does not declare everything.
+
+`derive` writes what the trace shows, so its starting policy leaves several checks unreachable, and
+the author is the person most likely to read that file as finished. It names the missing clauses
+now, in the same breath as the sentence that already said the policy describes rather than approves.
+The test asserts the printed list and the file agree, because a sentence that names different gaps
+from the file it just wrote is its own kind of wrong.

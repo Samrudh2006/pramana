@@ -3017,6 +3017,36 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class AStartingPolicySaysWhatItCannotReach(unittest.TestCase):
+    """derive is the one place an author is most likely to think they are done.
+
+    The policy it writes carries what the trace showed and nothing else, so several checks have
+    nothing to compare against - and the command already says the policy is a description rather
+    than an approval. It now says which clauses are missing as well.
+    """
+
+    def test_derive_names_the_missing_clauses(self):
+        with tempfile.TemporaryDirectory() as temp:
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "read_file",
+                                     "args": {"path": "/tmp/work/a.md"}}) + "\n")
+            out = os.path.join(temp, "derived.json")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "derive", trace,
+                                     "--out", out], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("this starting policy cannot reach", result.stderr)
+            self.assertIn("declared.require_approval", result.stderr)
+            with open(out, encoding="utf-8") as fh:
+                written = json.load(fh)
+            # the sentence and the file have to agree: the printed list is the file's own gaps
+            missing = pramana.unreachable_checks(written)
+            self.assertTrue(missing, "the derived policy claims to reach every check")
+            for check, _clause in missing:
+                self.assertIn(check, result.stderr)
+            self.assertIn("PRM-008", [check for check, _clause in missing])
+
+
 class LintNamesTheChecksThePolicyCannotReach(unittest.TestCase):
     """The policy's author is the person who can act on an undeclared clause.
 

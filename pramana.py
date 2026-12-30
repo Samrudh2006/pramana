@@ -2182,6 +2182,17 @@ def cmd_derive(args):
           file=sys.stderr)
     for warning in validate_policy(policy):
         print(f"policy warning: {warning}", file=sys.stderr)
+    # The starting policy is the one place an author is most likely to think they are done. It
+    # carries what the trace showed and nothing else, so it leaves several checks with nothing to
+    # compare against - and saying so here is cheaper than the author learning it from a verdict
+    # that looked complete.
+    missing = unreachable_checks(policy)
+    if missing:
+        print(f"this starting policy cannot reach {len(missing)} of {len(CHECKS)} checks: "
+              + ", ".join(check for check, _clause in missing), file=sys.stderr)
+        print("  they have nothing to compare against until the policy declares "
+              + ", ".join(sorted({clause for _check, clause in missing}))
+              + "; the evidence cannot tell you what should be denied or approved", file=sys.stderr)
     return 0
 
 
