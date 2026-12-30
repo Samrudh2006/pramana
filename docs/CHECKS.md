@@ -243,3 +243,14 @@ carried an approval for that agent is not an unapproved write, because an approv
 calls by the same agent. The trace was clean and the "miss" was in the fixture, not the verifier -
 which is the failure mode of a generated corpus, so the test asserts the caught count as well as
 the clean one.
+
+## The stamp commit carries only the stamp
+
+`stamp_build.py` commits the sha it names into `build.json` and `index.html`. A commit before it
+was refused by the gate marker, the working tree still held a whole feature, and the stamp
+committed everything under a message that said "Stamp build <previous head>" - a commit whose
+message misdescribes its content, which is the same fault as a page that misdescribes its number.
+
+The script now reads `git status --porcelain` and refuses unless every changed path is one of the
+two stamp files, naming the others. A rename is judged by its new path, since that is the file the
+commit would carry.

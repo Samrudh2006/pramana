@@ -3017,6 +3017,46 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class TheStampCommitCarriesOnlyTheStamp(unittest.TestCase):
+    """The stamp commit changes the sha it names and nothing else.
+
+    It once carried a whole feature: the commit before it was refused by the gate marker, the
+    working tree still held the change, and stamp_build.py committed everything under a message
+    that said "Stamp build <previous head>". A message that misdescribes its commit is the same
+    fault as a page that misdescribes its number, so the script refuses a tree it does not own.
+    """
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import stamp_build
+        self.stamp = stamp_build
+        self.real_git = stamp_build.git
+
+    def tearDown(self):
+        self.stamp.git = self.real_git
+
+    def status(self, text):
+        self.stamp.git = lambda *args: text
+        return self.stamp.foreign_changes()
+
+    def test_a_clean_tree_is_allowed(self):
+        self.assertEqual(self.status(""), "")
+
+    def test_the_stamp_files_are_allowed(self):
+        self.assertEqual(self.status(" M build.json\n M index.html\n"), "")
+
+    def test_anything_else_is_refused_and_named(self):
+        problem = self.status(" M FACTS.md\n?? notes.txt\n")
+        self.assertIn("FACTS.md", problem)
+        self.assertIn("notes.txt", problem)
+        self.assertIn("2 change(s)", problem)
+
+    def test_a_rename_is_named_by_its_new_path(self):
+        problem = self.status("R  old.md -> FACTS.md\n")
+        self.assertIn("FACTS.md", problem)
+        self.assertNotIn("old.md", problem)
+
+
 class AGeneratedCorpusFailsBothWays(unittest.TestCase):
     """A verifier that is quiet on generated ordinary work, and still catches planted violations.
 

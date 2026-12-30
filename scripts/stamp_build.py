@@ -57,6 +57,40 @@ def stamped() -> str:
     return match.group(1)
 
 
+STAMP_FILES = ("build.json", "index.html")
+
+
+def foreign_changes() -> str:
+    """A sentence when the working tree holds anything but the stamp files, or "".
+
+    The stamp commit is supposed to change nothing a reader sees except the sha it names. It once
+    carried a whole feature: the commit before it was refused by the gate marker, the working tree
+    still held the change, and this script committed everything under a message that said
+    "Stamp build <previous head>". A message that misdescribes its commit is the same fault as a
+    page that misdescribes its number, so the script refuses to run over a tree it does not own.
+    """
+    try:
+        status = git("status", "--porcelain")
+    except subprocess.CalledProcessError as exc:
+        return "could not read the working tree: %s" % (exc,)
+    foreign = []
+    for line in status.splitlines():
+        if not line.strip():
+            continue
+        # porcelain is two status characters, a space, then the path - and a rename writes
+        # "old -> new", of which only the new name is a file this commit would carry
+        path = line[2:].strip().strip('"')
+        if " -> " in path:
+            path = path.split(" -> ", 1)[1].strip().strip('"')
+        if path not in STAMP_FILES:
+            foreign.append(path)
+    if not foreign:
+        return ""
+    return ("the working tree holds %d change(s) that are not the stamp (%s): commit or discard them "
+            "first, so the stamp commit carries only the sha it names"
+            % (len(foreign), ", ".join(sorted(foreign)[:5])))
+
+
 def main(argv: list[str]) -> int:
     target = head()
     if "--check" in argv:
@@ -66,6 +100,11 @@ def main(argv: list[str]) -> int:
             return 0
         print("stamp is stale: page names %s, HEAD is %s" % (current[:7], target[:7]))
         return 1
+
+    foreign = foreign_changes()
+    if foreign:
+        print("error: %s" % foreign, file=sys.stderr)
+        return 2
 
     html = io.open(PAGE, encoding="utf-8").read()
     if not META.search(html):
