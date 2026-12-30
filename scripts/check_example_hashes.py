@@ -8,6 +8,10 @@ the panel shows; this runs the six traces out of `app.js` through the CLI with t
 policy and compares, then writes what it found to `results/example-hashes.json` so the
 figure on the site has a source a reader can check.
 
+What is compared is the page's policy *and* the trace, not the trace alone: the policy is part of
+the report hash, so running the same trace under `scenarios/policy.json` gives a different hash and
+a different report. A comparison against another policy is not a disagreement, it is two reports.
+
 The traces are read out of `app.js`, not kept in a second copy: a copy would drift, and
 the drift would be invisible - the guard would keep passing against a stale trace while
 the page showed something else. If the block cannot be read the guard fails rather than

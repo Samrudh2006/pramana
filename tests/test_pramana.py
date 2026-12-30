@@ -14,6 +14,7 @@ import io
 import json
 import re
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -2301,6 +2302,47 @@ class ALineThatNamesAKeyTwiceIsNotEvidence(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         report = json.loads(result.stdout)
         self.assertIn("appears twice", report["evidence"]["parse_errors"][0]["error"])
+
+
+class TheQuickStartRunsOnAFreshClone(unittest.TestCase):
+    """The README's first command was `verify policy.json trace.jsonl`, and a fresh clone has neither.
+
+    A stranger who copies the block got "error: policy not found: policy.json" on line one, which
+    is the worst place for a documented path to fail: it reads as the tool being broken rather
+    than the instructions being stale. Every line is run here against the files the repository
+    actually ships, and a line that exits 2 - the "your input is wrong" code - fails the test.
+    """
+
+    def test_every_quick_start_command_runs_on_a_fresh_clone(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        for name in ("pramana.py", "scenarios", "examples"):
+            source = os.path.join(HERE, name)
+            target = os.path.join(root, name)
+            if os.path.isdir(source):
+                shutil.copytree(source, target)
+            else:
+                shutil.copy2(source, target)
+        block = re.search(r"## Quick start\s*```bash\n(.*?)```",
+                          open(os.path.join(HERE, "README.md"), encoding="utf-8").read(), re.S).group(1)
+        commands = [line.strip() for line in block.splitlines()
+                    if line.strip() and not line.strip().startswith("#")]
+        self.assertGreater(len(commands), 5, "the quick start block did not parse")
+        expected = {}
+        for line in commands:
+            if line.startswith("git clone") or "unittest discover" in line:
+                continue
+            parts = shlex.split(line)
+            self.assertEqual(parts[0], "python3", line)
+            result = subprocess.run([sys.executable] + parts[1:], cwd=root, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 2,
+                                "%s\n%s" % (line, (result.stdout + result.stderr)[-400:]))
+            expected[line] = result.returncode
+        # the two documented exit codes, so a command that silently starts passing is caught too
+        planted = [code for line, code in expected.items() if line.endswith("scenarios/planted")]
+        normal = [code for line, code in expected.items() if line.endswith("scenarios/normal")]
+        self.assertEqual(planted, [1])
+        self.assertEqual(normal, [0])
 
 
 class ARecordingIsWrittenWholeOrNotAtAll(unittest.TestCase):
