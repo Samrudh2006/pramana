@@ -3017,6 +3017,31 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class AGeneratedCorpusFailsBothWays(unittest.TestCase):
+    """A verifier that is quiet on generated ordinary work, and still catches planted violations.
+
+    Two hundred clean traces on their own prove only that the verifier is silent, which is what a
+    guard that cannot fail looks like. The same generator plants one violation per check per seed,
+    so the false-positive rate has a denominator that means something.
+    """
+
+    def test_the_generated_corpus_is_clean_and_still_catches_its_plants(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import measure
+        policy = pramana.load_policy(os.path.join(HERE, "scenarios", "policy.json"))
+        result = measure.generated_corpus(policy)
+        self.assertEqual(result["clean_flagged"], 0, result["flagged"])
+        self.assertEqual(result["planted_caught"], result["planted"], result["missed"])
+        self.assertEqual(result["kinds"], len(measure.PLANTED_CHECKS))
+
+    def test_every_planted_check_is_one_the_verifier_has(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import measure
+        self.assertEqual(sorted(measure.PLANTED_CHECKS), sorted(set(measure.PLANTED_CHECKS)))
+        for check in measure.PLANTED_CHECKS:
+            self.assertIn(check, pramana.CHECKS)
+
+
 class APolicyPathSpellingSaysWhatItMatches(unittest.TestCase):
     """A declared path ending in a separator matches nothing, and the warning said otherwise.
 

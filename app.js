@@ -211,6 +211,10 @@
     var rows = [
       [s.caught + " / " + s.planted, "planted violations caught", "labelled corpus, at least one trace per check", "python3 pramana.py scenarios"],
       [s.false_positive_pct + "%", "false positives", s.clean + " of " + s.normal + " normal traces clean", "python3 pramana.py scenarios"],
+      [(m.generated_corpus || {}).clean_flagged + " of " + (m.generated_corpus || {}).clean,
+        "generated ordinary traces flagged",
+        "short traces of ordinary work that respect the policy; " + (m.generated_corpus || {}).planted + " more with one planted violation each, " + (m.generated_corpus || {}).planted_caught + " caught over " + (m.generated_corpus || {}).kinds + " checks",
+        "python3 measure.py"],
       [m.determinism.identical ? "identical" : "differing", "report hash across " + m.determinism.runs + " runs", "three in memory, one after a reload from disk", "python3 measure.py"],
       [typeof m.determinism.renamed_identical === "boolean" ? (m.determinism.renamed_identical ? "identical" : "differing") : "not measured",
         "hash after renaming the evidence", "three timestamped events, files named forward and then in reverse", "python3 measure.py"],

@@ -230,3 +230,16 @@ outside the declared paths, and the author had been told their clause covered a 
 The warning now says it matches nothing, and names both correct spellings. The same pass made the
 opposite boundary explicit: a write that names a declared root exactly is flagged, correctly, and
 the finding says why - `/tmp/work/**` covers the files under that root, not the root itself.
+
+## A verifier that is quiet proves nothing unless the same generator can make it speak
+
+The false-positive figure rested on eight hand-written normal traces, a denominator a reader has to
+take on trust. `measure.py` now generates a hundred short traces of ordinary work that respect the
+shipped policy, and one trace per check per seed with exactly one clause broken, and publishes both
+counts: `0 of 100` ordinary traces flagged, `99 of 99` planted violations caught over nine checks.
+
+Building it found a plant that planted nothing: an unapproved write added to a trace that already
+carried an approval for that agent is not an unapproved write, because an approval covers later
+calls by the same agent. The trace was clean and the "miss" was in the fixture, not the verifier -
+which is the failure mode of a generated corpus, so the test asserts the caught count as well as
+the clean one.

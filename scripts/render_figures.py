@@ -120,7 +120,24 @@ FIGURES = [
 def build():
     with open(os.path.join(HERE, MEASUREMENT), encoding="utf-8") as fh:
         document = json.load(fh)
-    figures = []
+    generated = document.get("generated_corpus") or {}
+    figures = [
+        {
+            "name": "Generated ordinary traces flagged",
+            "value": "%d of %d" % (generated.get("clean_flagged", 0), generated.get("clean", 0)),
+            "file": "results/measurement.json",
+            "keys": ["generated_corpus.clean_flagged", "generated_corpus.clean"],
+            "note": "short traces of ordinary work that respect the shipped policy; any finding here is a false alarm",
+            "derivable": True,
+        },
+        {
+            "name": "Generated planted violations caught",
+            "value": "%d of %d" % (generated.get("planted_caught", 0), generated.get("planted", 0)),
+            "file": "results/measurement.json",
+            "keys": ["generated_corpus.planted_caught", "generated_corpus.planted"],
+            "note": "one clause broken per trace, over the checks a generator can plant",
+            "derivable": True,
+        },]
     for name, path, keys, writer, note in FIGURES:
         values = [resolve(document, key) for key in keys]
         entry = {
@@ -179,6 +196,7 @@ def readme_table(document):
     runs = document.get("determinism", {}).get("runs", 0)
     identical = "identical" if document.get("determinism", {}).get("identical") else "differing"
     renamed = "identical" if document.get("determinism", {}).get("renamed_identical") else "differing"
+    generated = document.get("generated_corpus") or {}
     report_build = load.get("report_build") or {}
     parse_block = load.get("parse") or {}
     larger_report_build = larger.get("report_build") or {}
@@ -192,6 +210,11 @@ def readme_table(document):
         f"| {corpus.get('normal', 0)} normal traces, including a run at the budget edge and a message "
         "that mentions a secret without sending one "
         "| `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |",
+        f"| **{generated.get('clean_flagged', 0)} of {generated.get('clean', 0)}** generated ordinary traces flagged "
+        f"| {generated.get('planted', 0)} generated traces with one planted violation each, all "
+        f"{generated.get('planted_caught', 0)} caught over {generated.get('kinds', 0)} checks: a verifier that is "
+        "quiet on generated work proves nothing on its own, so the same generator breaks one clause per trace "
+        "| `results/measurement.json -> generated_corpus` | `python3 measure.py` |",
         f"| **{identical}** hash across {runs} runs | three runs in memory, one after reloading the evidence "
         "from disk | `results/measurement.json -> determinism` | `python3 measure.py` |",
         f"| **{renamed}** hash after renaming the evidence "
