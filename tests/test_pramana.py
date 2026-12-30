@@ -2231,6 +2231,86 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class EvidenceWithBytesThatAreNotText(unittest.TestCase):
+    """A latin-1 trace was read, altered, hashed and reported as complete.
+
+    `decode_evidence` decodes with "replace" so a Windows export is still readable, but the
+    decoded text is what the report hashes: a byte that is not valid UTF-8 became U+FFFD, the
+    report said "complete": true, and the hash covered text that does not exist on disk. Two
+    different files could hash the same, and a reader checking the hash against the file they
+    handed over would find it did not match with nothing to explain why.
+    """
+
+    POLICY = {"id": "p", "declared": {"tools": {"allow": ["read_file"], "deny": ["shell"]}}}
+
+    def run_verify_text(self, evidence: bytes, *extra):
+        return self.run_verify(evidence, *extra, json_output=False)
+
+    def run_verify(self, evidence: bytes, *extra, json_output=True):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        policy_path = os.path.join(root, "policy.json")
+        trace_path = os.path.join(root, "trace.jsonl")
+        with open(policy_path, "w", encoding="utf-8") as fh:
+            json.dump(self.POLICY, fh)
+        with open(trace_path, "wb") as fh:
+            fh.write(evidence)
+        flags = (["--json"] if json_output else []) + list(extra)
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                               policy_path, trace_path] + flags,
+                              capture_output=True, text=True)
+
+    def test_a_byte_that_is_not_utf8_is_reported_not_silently_replaced(self):
+        result = self.run_verify(b'{"type":"message","role":"user","text":"caf\xe9"}\n')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertFalse(report["evidence"]["complete"])
+        errors = report["evidence"]["parse_errors"]
+        self.assertEqual(len(errors), 1)
+        self.assertIn("not valid utf-8", errors[0]["error"])
+        self.assertIn("U+FFFD", errors[0]["error"])
+
+    def test_the_text_output_names_the_bytes_and_what_to_do(self):
+        result = self.run_verify_text(b'{"type":"message","role":"user","text":"caf\xe9"}\n')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("not valid utf-8", result.stderr, result.stderr)
+        self.assertIn("Re-export the trace as UTF-8", result.stderr, result.stderr)
+        self.assertIn("partial evidence", result.stdout, result.stdout)
+
+    def test_allow_parse_errors_reports_anyway_and_still_records_it(self):
+        result = self.run_verify(b'{"type":"message","role":"user","text":"caf\xe9"}\n', "--allow-parse-errors")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(len(report["evidence"]["parse_errors"]), 1)
+
+    def test_a_real_replacement_character_in_valid_utf8_is_not_a_fault(self):
+        # the same text, this time written correctly: a file that holds U+FFFD on purpose is
+        # valid UTF-8 and must not be reported as damaged
+        result = self.run_verify('{"type":"message","role":"user","text":"caf\ufffd"}\n'.encode("utf-8"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["evidence"]["parse_errors"], [])
+
+    def test_a_utf16_export_is_read_without_a_fault(self):
+        result = self.run_verify('{"type":"tool_call","tool":"shell","args":{"cmd":"ls"}}\n'.encode("utf-16"))
+        report = json.loads(result.stdout)
+        self.assertEqual(report["evidence"]["parse_errors"], [])
+        self.assertEqual(report["evidence"]["events"], 1)
+
+    def test_invalid_bytes_on_stdin_name_stdin(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        policy_path = os.path.join(root, "policy.json")
+        with open(policy_path, "w", encoding="utf-8") as fh:
+            json.dump(self.POLICY, fh)
+        result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                                 policy_path, "-"],
+                                input=b'{"type":"message","role":"user","text":"caf\xe9"}\n',
+                                capture_output=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("of stdin are not valid utf-8", result.stderr.decode(), result.stderr)
+
+
 class ThePageOpensInTheStateItPublishes(unittest.TestCase):
     """A returning visitor met "a different policy" on their first Verify.
 

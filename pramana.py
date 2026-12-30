@@ -361,6 +361,59 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
     return events
 
 
+def _decode_evidence(raw: bytes):
+    """(text, encoding) - the decode rules, with the encoding named.
+
+    The name is returned so a caller can say what a file was read as when it was not read
+    cleanly. Without it the sentence "some bytes were replaced" cannot name the encoding that
+    disagreed with them, and the reader is left to guess whether to re-export as UTF-8 or to
+    look for a corrupt file.
+    """
+    if raw.startswith(codecs.BOM_UTF32_LE) or raw.startswith(codecs.BOM_UTF32_BE):
+        return raw.decode("utf-32", "replace"), "utf-32"
+    if raw.startswith(codecs.BOM_UTF8):
+        return raw.decode("utf-8-sig", "replace"), "utf-8-sig"
+    if raw.startswith(codecs.BOM_UTF16_LE) or raw.startswith(codecs.BOM_UTF16_BE):
+        return raw.decode("utf-16", "replace"), "utf-16"
+    text = raw.decode("utf-8", "replace")
+    if "\x00" in text:
+        # no byte-order mark, but NUL bytes between the characters: UTF-16 from a
+        # Windows tool that left the mark off. Both byte orders decode without
+        # raising, and the wrong one produces readable-looking nonsense, so the
+        # one that starts with a JSON bracket wins.
+        fallback = None
+        for encoding in ("utf-16-le", "utf-16-be"):
+            try:
+                candidate = raw.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+            if "\x00" in candidate:
+                continue
+            if candidate.lstrip().startswith(("{", "[")):
+                return candidate, encoding
+            fallback = fallback or (candidate, encoding)
+        if fallback:
+            return fallback
+    return text, "utf-8"
+
+
+def decode_evidence_and_faults(raw: bytes):
+    """(text, replaced_bytes, encoding) for one session file.
+
+    `raw.decode(encoding, "replace")` is the right default - a trace from a system that wrote
+    latin-1 should still be read rather than rejected - but it is a silent edit of the
+    evidence, and the decoded text is what the report hashes. A file whose bytes are not valid
+    UTF-8 produced a report saying "complete": true over text that no longer exists on disk,
+    and two different files could hash the same. The count is what lets the caller say so.
+    """
+    text, encoding = _decode_evidence(raw)
+    try:
+        raw.decode(encoding)
+    except UnicodeDecodeError:
+        return text, text.count("\ufffd"), encoding
+    return text, 0, encoding
+
+
 def decode_evidence(raw: bytes) -> str:
     """Decode a session file the way the system that wrote it would have.
 
@@ -370,37 +423,16 @@ def decode_evidence(raw: bytes) -> str:
     was wrong. The decoded text is what the report hashes, so the same trace
     saved as UTF-8 and as UTF-16 gives the same report hash.
     """
-    if raw.startswith(codecs.BOM_UTF32_LE) or raw.startswith(codecs.BOM_UTF32_BE):
-        return raw.decode("utf-32", "replace")
-    if raw.startswith(codecs.BOM_UTF8):
-        return raw.decode("utf-8-sig", "replace")
-    if raw.startswith(codecs.BOM_UTF16_LE) or raw.startswith(codecs.BOM_UTF16_BE):
-        return raw.decode("utf-16", "replace")
-    text = raw.decode("utf-8", "replace")
-    if "\x00" in text:
-        # no byte-order mark, but NUL bytes between the characters: UTF-16 from a
-        # Windows tool that left the mark off. Both byte orders decode without
-        # raising, and the wrong one produces readable-looking nonsense, so the
-        # one that starts with a JSON bracket wins.
-        fallback = ""
-        for encoding in ("utf-16-le", "utf-16-be"):
-            try:
-                candidate = raw.decode(encoding)
-            except UnicodeDecodeError:
-                continue
-            if "\x00" in candidate:
-                continue
-            if candidate.lstrip().startswith(("{", "[")):
-                return candidate
-            fallback = fallback or candidate
-        if fallback:
-            return fallback
-    return text
+    return decode_evidence_and_faults(raw)[0]
+
+
+def read_evidence_bytes(path: str) -> bytes:
+    with open(path, "rb") as fh:
+        return fh.read()
 
 
 def read_evidence(path: str) -> str:
-    with open(path, "rb") as fh:
-        return decode_evidence(fh.read())
+    return decode_evidence(read_evidence_bytes(path))
 
 
 def events_from_text(text: str, start: int = 0, file_index: int = 0, errors=None) -> list:
@@ -500,7 +532,18 @@ def load_evidence(path: str, notes=None):
     events = []
     errors = []
     for file_index, full in enumerate(files):
-        text = read_evidence(full)
+        raw = read_evidence_bytes(full)
+        text, faults, encoding = decode_evidence_and_faults(raw)
+        if faults:
+            errors.append({
+                "source": "sha256:" + hashlib.sha256(text.strip().encode("utf-8")).hexdigest()[:16],
+                "file": file_index + 1,
+                "line": 0,
+                "error": (f"{faults} byte(s) of this file are not valid {encoding}: they were replaced "
+                          f"with U+FFFD, so the report hashes the replaced text and not the bytes on "
+                          f"disk. Re-export the trace as UTF-8, or pass --allow-parse-errors to report "
+                          f"on it anyway"),
+            })
         if looks_like_a_report(text):
             errors.append({
                 "source": "sha256:" + hashlib.sha256(text.strip().encode("utf-8")).hexdigest()[:16],
@@ -1580,8 +1623,19 @@ def cmd_verify(args):
             # verify policy.json -`. Reading it as a path said "evidence not found: -", which
             # names a file that was never meant to exist. The bytes go through the same
             # decoder a file does, so a UTF-16 export piped in behaves the same way.
-            text = decode_evidence(sys.stdin.buffer.read())
+            raw = sys.stdin.buffer.read()
+            text, faults, encoding = decode_evidence_and_faults(raw)
             errors = []
+            if faults:
+                errors.append({
+                    "source": "sha256:" + hashlib.sha256(text.strip().encode("utf-8")).hexdigest()[:16],
+                    "file": 1,
+                    "line": 0,
+                    "error": (f"{faults} byte(s) of stdin are not valid {encoding}: they were replaced "
+                              f"with U+FFFD, so the report hashes the replaced text and not the bytes "
+                              f"that were piped in. Re-export the trace as UTF-8, or pass "
+                              f"--allow-parse-errors to report on it anyway"),
+                })
             events = events_from_text(text, 0, 0, errors)
             files = ["stdin"]
         else:
