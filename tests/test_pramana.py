@@ -1407,6 +1407,25 @@ class PolicyDiff(unittest.TestCase):
 class SarifExport(unittest.TestCase):
     """SARIF for code scanning: every check is a rule, and a finding points at a line."""
 
+    def test_export_refuses_an_evidence_path_that_does_not_exist(self):
+        # It used to write a log with every finding and no location and exit 0: the line reader
+        # returns nothing for a file it cannot open, which is the same answer it gives for
+        # evidence that has no lines. verify refuses a missing path, so the export does too.
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            report = os.path.join(temp, "report.json")
+            with open(report, "w", encoding="utf-8") as fh:
+                json.dump(self.report([self.violation()]), fh)
+            out = os.path.join(temp, "out.sarif")
+            result = subprocess.run(
+                [sys.executable, os.path.join(HERE, "pramana.py"), "export",
+                 os.path.join(HERE, "scenarios", "policy.json"), report,
+                 "--format", "sarif", "--out", out, "--evidence", os.path.join(temp, "nope.jsonl")],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("evidence not found", result.stderr)
+            self.assertFalse(os.path.exists(out), "an export that refused the input wrote a file anyway")
+
     def report(self, violations, events=3):
         return {"verdict": "drift" if violations else "within-policy", "violations": violations,
                 "report_sha256": "x", "evidence": {"events": events, "files": 1, "complete": True},

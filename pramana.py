@@ -2234,6 +2234,14 @@ def cmd_export(args):
     if problem:
         print(f"error: {args.report}: {problem}", file=sys.stderr)
         return 2
+    if args.evidence and not os.path.exists(args.evidence):
+        # A typo here used to produce a SARIF log with every finding and no location, and exit
+        # 0: the line reader returns nothing for a file it cannot open, which is the same answer
+        # it gives for evidence that has no lines. verify already refuses a missing evidence
+        # path with these words, so the export says them too rather than writing a log that
+        # points nowhere and calling it a success.
+        print(f"error: evidence not found: {args.evidence}", file=sys.stderr)
+        return 2
     if args.format == "misp":
         doc = to_misp(policy, report)
         problem = write_text(args.out, json.dumps(doc, indent=2) + "\n")
