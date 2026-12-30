@@ -409,3 +409,16 @@ reader without the script would ever see.
 violation count, evidence row, agent row, event row and the hash - against the sample report, and
 fails naming the field. Found by grepping the page for hashes after a release, the same pass that
 found the stylesheet key.
+
+## Every hash in the page comes from the record
+
+The stylesheet key, the footer version and the hero's sha256 were three stale numbers found in one
+night, each a value the script overwrites at load: invisible to anyone with JavaScript, and the first
+thing a reader sees without it. Each was found by grepping the page after a release, which is a habit
+and not a gate.
+
+`scripts/check_page_hashes.py` is the gate for the hash class: a hex string of twelve characters or
+more in `index.html` has to appear in `results/*.json` or `build.json`, or be listed in
+`docs/page-hashes.json` with the reason it is there. Twelve is short enough to catch a truncated hash
+and long enough to leave CSS colours and the seven-character build in an asset key alone. Proved to
+bite: with the hero's old hash restored in a copy of the tree it exits 1 and names the token.

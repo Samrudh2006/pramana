@@ -40,6 +40,9 @@ def gates(with_measure: bool) -> list[tuple[str, list[str]]]:
         # fails: it paints from results/sample-report.json once loaded, so a stale static value
         # is invisible to anyone with JavaScript and wrong for everyone without it
         ("the hero sheet matches the sample report", [py, "scripts/check_hero_sheet.py"]),
+        # the hash class: three numbers on this page were found stale in one night, each one a
+        # value the script overwrites at load, each found by grepping the page after a release
+        ("every hash in the page comes from the record", [py, "scripts/check_page_hashes.py"]),
         ("published figures are current", [py, "scripts/render_figures.py", "--check"]),
     ]
     if with_measure:

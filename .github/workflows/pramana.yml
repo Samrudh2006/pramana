@@ -35,6 +35,9 @@ jobs:
       - name: The hero sheet against the sample report
         run: python3 scripts/check_hero_sheet.py
 
+      - name: Every hash in the page comes from the record
+        run: python3 scripts/check_page_hashes.py
+
       # The steps above name their guards one by one, and a gate added to check_all does
       # not reach CI on its own: that happened twice tonight. This runs every gate in one
       # command, so a new one is covered the moment it exists, and the named steps above
