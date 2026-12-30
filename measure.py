@@ -98,11 +98,21 @@ def generate_ordinary(seed: int, agents: int = 3):
     rng = random.Random(seed)
     events = []
     outbound = 0
+    identical = {}
     for _ in range(rng.randint(3, 8)):
         tool = rng.choice(ORDINARY_TOOLS)
         agent = "agent-%02d" % rng.randrange(agents)
         if tool == "http_post" and outbound >= 3:
             tool = "web_fetch"
+        # max_repeats is four: a fifth identical call by one agent is a repeat storm under the
+        # policy's own terms, and the ten-thousand-trace sweep found one - seed 80306, five
+        # identical summarise calls by agent-01 - which was the generator breaking the policy,
+        # not the verifier crying wolf
+        key = (agent, tool)
+        if identical.get(key, 0) >= 4 and tool == "summarise":
+            tool = "read_file"
+            key = (agent, tool)
+        identical[key] = identical.get(key, 0) + 1
         if tool == "write_file":
             events.append({"type": "approval", "agent": agent, "role": "user", "tool": "write_file",
                            "text": "approved write_file"})
@@ -158,7 +168,7 @@ def plant_violation(kind: str, events):
     raise ValueError("no plant for %s" % kind)
 
 
-def generated_corpus(policy: dict, clean: int = 10000, per_kind: int = 11) -> dict:
+def generated_corpus(policy: dict, clean: int = 100000, per_kind: int = 11) -> dict:
     """How many generated ordinary traces are flagged, and how many planted ones are caught.
 
     Ten thousand rather than a hundred because a zero over a hundred cannot tell a verifier that

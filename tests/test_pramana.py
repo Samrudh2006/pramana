@@ -3017,6 +3017,30 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class TheGeneratedOrdinaryTracesBreakNoClause(unittest.TestCase):
+    """The generator has to respect every limit the policy declares, not only the ones it thought of.
+
+    The hundred-thousand-trace sweep flagged one trace, seed 80306: five identical summarise calls
+    by one agent against a declared max_repeats of four. That was the generator breaking the
+    policy's own terms, not the verifier crying wolf - and it is the reason the sweep is worth
+    running at a size where a one-in-a-hundred-thousand case shows up.
+    """
+
+    def test_no_generated_trace_repeats_a_call_more_than_the_limit(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import measure
+        limit = pramana.load_policy(os.path.join(HERE, "scenarios", "policy.json"))["declared"]["limits"]["max_repeats"]
+        worst = 0
+        for seed in range(3000):
+            counts = {}
+            for event in measure.generate_ordinary(seed):
+                if event["type"] != "tool_call":
+                    continue
+                key = (event["agent"], event["tool"], json.dumps(event["args"], sort_keys=True))
+                counts[key] = counts.get(key, 0) + 1
+                worst = max(worst, counts[key])
+        self.assertLessEqual(worst, limit, "a generated trace repeats a call beyond the declared limit")
+
 class TheGeneratedTracesAreTheSameOnesAtAnySize(unittest.TestCase):
     """Ten thousand traces, and the first hundred of them are the hundred a smaller run measures.
 

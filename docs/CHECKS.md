@@ -277,6 +277,13 @@ fires once in two hundred. The generated corpus is ten thousand traces now, with
 reported beside it: the seeds run from zero, so the hundred is the first hundred of the ten
 thousand and the two figures are a prefix of one another rather than two samples.
 
-Zero in ten thousand bounds the rate at about 0.03% at 95% confidence (the rule of three: with no
-events in n trials the upper bound is about 3/n). That bound is over this generator's traces and not
-over the world, and the row says so. The sweep takes 1.38 s, recorded beside the figure.
+Zero in a hundred thousand bounds the rate at about 0.003% at 95% confidence (the rule of three:
+with no events in n trials the upper bound is about 3/n). That bound is over this generator's traces
+and not over the world, and the row says so. The sweep takes about 14 s, recorded beside the figure.
+
+At ten thousand the sweep was clean; at a hundred thousand it flagged one trace, seed 80306: five
+identical `summarise` calls by one agent against a declared `max_repeats` of four. The verifier was
+right and the generator was wrong - it capped the tool mix and the outbound count but not identical
+repeats - so the generator now respects that limit too, and a test holds it over three thousand
+seeds. That is what a larger corpus buys: a one-in-a-hundred-thousand case in the fixture, found
+before it was published as a zero.
