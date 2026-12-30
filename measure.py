@@ -133,6 +133,18 @@ def timed_end_to_end(policy, events, runs: int, bursts: int):
         burst_medians.append(round(statistics.median(burst), 1))
     ordered = sorted(samples)
     median = statistics.median(ordered)
+    # how much of the read is the parser itself: json.loads on each line is the part the
+    # standard library will not do faster, and the rest is turning each record into the
+    # shape the checks read. Measured here rather than asserted, because "most of it is the
+    # parser" turned out to be 41% when it was first counted.
+    lines = [line for line in text.splitlines() if line.strip()]
+    loads = []
+    for _ in range(max(1, runs)):
+        started = time.perf_counter()
+        for line in lines:
+            json.loads(line)
+        loads.append((time.perf_counter() - started) * 1000)
+    loads_median = statistics.median(loads)
     return {
         "runs": len(ordered),
         "bursts": len(burst_medians),
@@ -144,6 +156,8 @@ def timed_end_to_end(policy, events, runs: int, bursts: int):
         "samples_milliseconds": [round(value, 1) for value in ordered],
         "seconds": round(median / 1000, 4),
         "includes": "reading the JSONL and checking it; a command line run also pays for interpreter start",
+        "json_loads_milliseconds": round(loads_median, 1),
+        "json_loads_percent_of_run": round(loads_median / median * 100, 1) if median else None,
     }
 
 

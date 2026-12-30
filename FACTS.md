@@ -79,7 +79,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 26.8 ms median (21 runs, 3 bursts), 100,000 in 137.3 ms median
+## 4. Load: 20,000 events in 26.9 ms median (21 runs, 3 bursts), 100,000 in 137.3 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over that trace in three
@@ -87,14 +87,21 @@ bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 26.8 ms of 21 runs in 3 bursts (26.5-28.8 ms)
-# load: 100000 generated events, 0 violations, median 137.3 ms of 21 runs in 3 bursts (136.9-141.6 ms)
+# load: 20000 generated events, 0 violations, median 26.9 ms of 21 runs in 3 bursts (26.6-28.8 ms)
+# load: 100000 generated events, 0 violations, median 137.3 ms of 21 runs in 3 bursts (135.4-143.9 ms)
 ```
 
 The check pass is not the whole cost of a run, and the page says so rather than leaving a reader to find out. Reading
 100,000 JSONL lines costs several times what checking them costs, so `measure.py` times both and prints
 `end to end: ... reading included` beside the `load:` line; a command line run adds interpreter start on top of that.
 The Measured table in README.md carries both numbers, labelled.
+
+Of the reading, about a quarter of the whole run is `json.loads` on each line, timed on its own and recorded in
+`results/measurement.json` as `load.larger.end_to_end.json_loads_percent_of_run`. That part is a floor the standard
+library will not go under. The rest is turning each record into the shape the checks read, and the three compiled
+patterns that find a path or a URL in the arguments are most of that, which is why they are compiled once and kept
+(§3). Their cost is not published as a figure here: it was measured while looking for this one and the numbers belong
+to a single run on one machine, so the share above is the number that is gated and this sentence is not a second one.
 
 The figure is a median, not one sample. On this machine a single run of the 100,000-event trace came back at 162, 163
 and 192 ms within one evening - about 18% apart - so one wall clock reading published as "the cost" is a number a
@@ -121,7 +128,7 @@ this machine are not a comparison - it times the old `pramana.py` and the workin
 generated trace and compares medians. Interleaved, 9 runs each: 20,000 events 32.6 -> 29.0 ms, 100,000 events
 171.6 -> 149.7 ms.
 
-A second run uses a trace five times larger (seed 99). Both land at about 746,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 743,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
