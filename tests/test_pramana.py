@@ -1497,6 +1497,65 @@ class AFileThatHeldNothingSaysSo(unittest.TestCase):
             self.assertNotIn("held no events", result.stderr)
 
 
+class ARecordTheVerifierCannotRead(unittest.TestCase):
+    """A record that names none of the fields this tool reads is a line that could not be read.
+
+    `{"x": 1}` parsed, so it became a message event with every field empty and was counted in
+    "evidence N events". A file of records in an unrecognised schema therefore reported
+    "within-policy, 0 violations" over nothing at all - a clean verdict on evidence the tool
+    had not read, which is the one failure it exists to prevent.
+    """
+
+    def test_a_record_naming_nothing_is_not_an_event(self):
+        events, errors = events_from({"x": 1})
+        self.assertEqual(events, [])
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("names none of the fields this tool reads", errors[0]["error"])
+
+    def test_a_file_of_them_is_partial_evidence_not_a_clean_verdict(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = os.path.join(temp, "unrecognised.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write('{"x": 1}\n{"y": 2}\n')
+            result = subprocess.run(
+                [sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                 os.path.join(HERE, "scenarios", "policy.json"), path],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("partial evidence", result.stdout)
+            self.assertIn("0 events", result.stdout)
+            self.assertNotIn("within-policy", result.stdout)
+            self.assertIn("line 1", result.stderr)
+            self.assertIn("names none of the fields", result.stderr)
+
+    def test_an_alias_the_reader_uses_is_still_evidence(self):
+        # "content" is one of the keys normalise() falls back to, so a record naming it is
+        # read; only a record naming none of them is refused
+        events, errors = events_from({"content": "send the summary"})
+        self.assertEqual(errors, [])
+        self.assertEqual([e["text"] for e in events], ["send the summary"])
+
+    def test_the_array_and_document_readers_agree(self):
+        array_events, array_errors = events_from('[{"x": 1}]')
+        doc_events, doc_errors = events_from({"x": 1})
+        self.assertEqual(array_events, [])
+        self.assertEqual(doc_events, [])
+        self.assertEqual(len(array_errors), 1)
+        self.assertEqual(len(doc_errors), 1)
+
+    def test_ingest_names_the_reason_a_file_held_no_records(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = os.path.join(temp, "unrecognised.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write('{"x": 1}\n')
+            result = subprocess.run(
+                [sys.executable, os.path.join(HERE, "pramana.py"), "ingest", path],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("no record in it was readable as evidence", result.stderr)
+            self.assertNotIn("held no tool calls", result.stderr)
+
+
 class MalformedShapesAndStdout(unittest.TestCase):
     """A document shaped wrongly is an answer about the document, not a traceback.
 
@@ -1514,9 +1573,23 @@ class MalformedShapesAndStdout(unittest.TestCase):
         self.assertEqual(errors, [])
 
     def test_a_resource_spans_that_is_not_a_list_does_not_raise(self):
+        # An OTLP document read as evidence names none of the fields the verifier reads, so it is
+        # reported rather than turned into an empty event. `ingest` is the reader that knows the
+        # format, and it still accounts for the document.
         events, errors = events_from({"resourceSpans": 5})
-        self.assertEqual([e["type"] for e in events], ["message"])
-        self.assertEqual(errors, [])
+        self.assertEqual(events, [])
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("OpenTelemetry document", errors[0]["error"])
+        with tempfile.TemporaryDirectory() as temp:
+            path = os.path.join(temp, "run.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"resourceSpans": 5}))
+            found, per_file, skipped = pramana.ingest_path(path)
+            self.assertEqual(found, [])
+            self.assertEqual(skipped, [])
+            # read as OTLP and held nothing, which the file's own format says is true; the
+            # point of the test is that a number where a list belongs does not raise
+            self.assertEqual([f["format"] for f in per_file], ["otel"])
 
     def test_ingest_to_stdout_keeps_the_stream_to_evidence(self):
         import tempfile

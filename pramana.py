@@ -124,6 +124,32 @@ def secret_shaped(text: str) -> bool:
 
 FIELDS = ("type", "role", "tool", "text", "args", "result", "url", "path", "domain", "source")
 
+# Every key a record may use to say something the verifier reads. The aliases are the ones
+# normalise() falls back to, so a record naming "input" or "content" is read and must not be
+# refused as empty. A record naming none of them carries no evidence however well-formed it is:
+# counting it as an empty event let a file of records in an unrecognised schema report
+# "within-policy, 0 violations" over nothing at all, which is the one failure this tool exists
+# to prevent.
+READABLE_KEYS = frozenset(FIELDS) | {
+    "ts", "timestamp", "agent", "agent_id", "kind",
+    "arguments", "input", "params", "parameters",
+    "content", "message", "body",
+}
+
+
+def empty_record_message(raw: dict = None) -> str:
+    """The sentence for a record the verifier cannot read a single field of."""
+    raw = raw or {}
+    if any(key in raw for key in OTEL_DOC_KEYS):
+        return ("is an OpenTelemetry document, not evidence: `pramana ingest` turns one into "
+                "evidence, and verify reads what ingest writes")
+    if any(key in raw for key in OPENAI_RECORD_KEYS):
+        return ("is a chat-completions record, not evidence: `pramana ingest` turns one into "
+                "evidence, and verify reads what ingest writes")
+    return ("names none of the fields this tool reads (type, role, tool, text, args, path, url, ts), "
+            "so it carries no evidence; counting it as an empty event would let a file of "
+            "unrecognised records report a clean verdict")
+
 # The three patterns that read an argument key are compiled once and kept: they run
 # on every event in the trace, and a 20,000-event run was paying for the module's
 # pattern cache lookup on each one.
@@ -351,6 +377,10 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
         except json.JSONDecodeError:
             doc = None
         if isinstance(doc, dict):
+            if READABLE_KEYS.isdisjoint(doc):
+                if errors is not None:
+                    note(1, empty_record_message(doc))
+                return events
             return [normalise(doc, start, file_index)]
     if text[0] == "[":
         try:
@@ -365,6 +395,10 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
             return events
         for raw in doc:
             if isinstance(raw, dict):
+                if READABLE_KEYS.isdisjoint(raw):
+                    if errors is not None:
+                        note(0, empty_record_message(raw))
+                    continue
                 events.append(normalise(raw, start + len(events), file_index))
             elif errors is not None:
                 note(0, "array element is not a JSON object")
@@ -391,6 +425,10 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
         if not isinstance(raw, dict):
             if errors is not None:
                 note(number, "line is not a JSON object")
+            continue
+        if READABLE_KEYS.isdisjoint(raw):
+            if errors is not None:
+                note(number, empty_record_message(raw))
             continue
         events.append(normalise(raw, start + len(events), file_index))
     return events
@@ -1510,6 +1548,7 @@ def ingest_path(path: str, fmt: str = "auto"):
                 continue
         else:
             found, chosen, failure, parsed_any = None, "", "not JSON", False
+            evidence_errors = []
             for candidate in ("otel", "openai", "evidence"):
                 parse_errors = []
                 try:
@@ -1525,6 +1564,7 @@ def ingest_path(path: str, fmt: str = "auto"):
                 if candidate == "evidence" and parse_errors and not got:
                     first = parse_errors[0]
                     failure = f"not JSON: {first['error']} (line {first['line']})"
+                    evidence_errors = parse_errors
                     continue
                 parsed_any = True
                 found, chosen = got, candidate
@@ -1532,6 +1572,15 @@ def ingest_path(path: str, fmt: str = "auto"):
                     break
             if not parsed_any:
                 skipped.append({"file": label, "reason": failure})
+                continue
+            if not found and evidence_errors:
+                # A converter answered without raising and produced nothing, so the file was
+                # recorded as "read as openai, held no tool calls" - which reads as an empty
+                # export when the truth is that no reader recognised a single record in it.
+                first = evidence_errors[0]
+                skipped.append({"file": label,
+                                "reason": f"no record in it was readable as evidence: line "
+                                          f"{first['line']}: {first['error']}"})
                 continue
         # the source file travels with every event, so an approval in one
         # session cannot cover a call in another once they are merged

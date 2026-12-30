@@ -107,3 +107,36 @@ copy of the repository, skipping only the clone and the suite. A line that exits
 input is wrong" code - fails the test, because for a documented command that means the
 documentation is wrong. The exit codes the block's own comments claim are asserted too, so a
 command that silently starts passing is caught as well as one that starts failing.
+
+## A record the tool cannot read is not an empty event
+
+An empty event is a statement about the trace: there was a record here and it said nothing. A
+record in a schema the tool does not know is a different statement, and printing the first when
+the second is true turns a refusal into a pass.
+
+Found by handing `verify` a file of records from a schema it does not read:
+
+```
+{"x": 1}
+{"y": 2}
+```
+
+Both lines parsed, both became message events with every field empty, and the run printed
+`verdict: within-policy  violations 0  evidence 2 events in 1 file(s)` with exit 0. The evidence
+had not been read at all, and the tool said it was clean. `ingest` described the same file as
+`was read as openai and held no tool calls`, which reads as an empty export rather than as a file
+nothing could read.
+
+The rule: a record that names none of the fields the reader uses (`type`, `role`, `tool`, `text`,
+`args`, `result`, `url`, `path`, `domain`, `source`, and the aliases `normalise()` falls back to)
+is a line that could not be read. It goes in the same list as a line that would not parse, so the
+verdict word becomes `partial evidence`, the sentence names the line, and the exit code is 1 -
+because a tool call in a schema this build does not know could be sitting in the record that was
+skipped, and `--allow-parse-errors` is the deliberate way past that. A record naming a recognised
+foreign format is told which format it is, since the reader can say that much: an OpenTelemetry
+document is read by `pramana ingest`, not by `verify`.
+
+The limit this leaves: the field list is the whole of what the reader understands, so a trace in
+an unfamiliar schema is refused rather than half-read. That is the intended direction - a refusal
+a stranger can act on beats a green verdict over nothing - and `ingest` is where a new schema gets
+a reader.
