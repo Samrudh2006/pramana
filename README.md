@@ -199,6 +199,17 @@ cat trace.jsonl | python3 pramana.py verify scenarios/policy.json -
 report is the same one the file produces - the file name is not part of the hash. Before this, `-` was read as a path
 and the answer was "evidence not found: -", naming a file that was never meant to exist.
 
+`ingest` reads stdin the same way, which is how an export is converted without leaving a file behind:
+
+```bash
+cat otel-export.json | python3 pramana.py ingest - | python3 pramana.py verify scenarios/policy.json -
+```
+
+The same six events come out of an export ingested from stdin and one ingested from disk, and the evidence digest is
+the same, because the label a file's name would give an event is not part of what the digest covers. `ingest -` used to
+answer "input not found: -", and `--report -` and `export --out -` wrote files literally named `-`; `-` is a stream in
+every command now, and a refusal that names itself is the answer where a stream would be a guess.
+
 A file holding one JSON object reads as one record however it is indented, the same way a JSON array reads as an array
 of them. It used to be read line by line, so a pretty-printed export - which is what most exporters write by default -
 came back as one parse error per line and the verdict "partial evidence": the same bytes, differing only in whitespace,
