@@ -142,14 +142,26 @@ def main() -> int:
         policy_shas.add(str((report.get("policy") or {}).get("sha256") or ""))
         agrees = digest in known
         matched += 1 if agrees else 0
-        result["examples"].append({"name": name, "sha256": digest, "matches_published": agrees})
+        result["examples"].append({"name": name, "sha256": digest, "matches_published": agrees,
+                                   "checks": sorted({v["check"] for v in report.get("violations", [])})})
     if len(policy_shas) != 1 or not next(iter(policy_shas)):
         print("error: the six examples were hashed under %d different policies (%s), so there is "
               "no single shipped policy sha to publish" % (len(policy_shas), ", ".join(sorted(policy_shas))))
         return 1
     result["policy_sha256"] = next(iter(policy_shas))
+    # Which checks the six examples ever raise. Every check runs on every trace - the verifier
+    # evaluates the whole set - so "10 checks ran" is true of each example and says nothing about
+    # which of them the page has ever shown firing. A visitor reading the checks table sees ten
+    # rules; the examples reach four of them, and the page should say so rather than let the
+    # coverage line imply otherwise.
+    fired = set()
+    for entry in result["examples"]:
+        fired |= set(entry.get("checks") or [])
+    catalogue = sorted(pramana.CHECKS)
     result["summary"] = {"examples": len(examples), "matched": matched,
-                         "published": len(known)}
+                         "published": len(known), "checks_total": len(catalogue),
+                         "checks_fired": len(fired & set(catalogue)),
+                         "checks_never_fired": sorted(set(catalogue) - fired)}
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(result, fh, indent=2)
@@ -158,6 +170,9 @@ def main() -> int:
         print("%-12s %s %s" % (entry["name"], entry["sha256"],
                                "published" if entry["matches_published"] else "NOT IN FACTS 6"))
     print("example hashes: %d of %d match a hash FACTS §6 publishes" % (matched, len(examples)))
+    print("example coverage: %d of %d checks fire across the six examples; never fired here: %s"
+          % (result["summary"]["checks_fired"], result["summary"]["checks_total"],
+             ", ".join(result["summary"]["checks_never_fired"]) or "none"))
     return 0 if matched == len(examples) == len(known) else 1
 
 

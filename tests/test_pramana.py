@@ -3017,6 +3017,30 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class EveryCheckIsExercisedByTheLabelledCorpus(unittest.TestCase):
+    """A check with no trace that raises it is a rule nobody has seen work.
+
+    The page's six examples raise four of the ten checks, which is fine for a demo and would not
+    be fine for the corpus: the corpus is the thing that claims one labelled trace per check.
+    """
+
+    def test_the_corpus_raises_every_check(self):
+        policy = pramana.load_policy(os.path.join(HERE, "scenarios", "policy.json"))
+        fired = set()
+        for name in sorted(os.listdir(os.path.join(HERE, "scenarios", "planted"))):
+            _files, events, _errors = pramana.load_evidence(os.path.join(HERE, "scenarios", "planted", name))
+            fired |= {v["check"] for v in pramana.verify(policy, events)}
+        self.assertEqual(sorted(set(pramana.CHECKS) - fired), [],
+                         "checks no planted trace raises")
+
+    def test_the_page_records_which_checks_its_examples_never_raise(self):
+        with open(os.path.join(HERE, "results", "example-hashes.json"), encoding="utf-8") as fh:
+            summary = json.load(fh)["summary"]
+        self.assertEqual(summary["checks_total"], len(pramana.CHECKS))
+        self.assertEqual(summary["checks_fired"] + len(summary["checks_never_fired"]),
+                         summary["checks_total"])
+
+
 class TheIngestedEvidenceCarriesNoBookkeeping(unittest.TestCase):
     """What ingest writes is an artifact a reader keeps and hands to the next command.
 

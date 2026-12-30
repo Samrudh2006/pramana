@@ -4,38 +4,62 @@
     {
       "name": "broken",
       "sha256": "fbae4036acc0da9f2d706f358890e1ddee895c375441b85ce4874c66c23da6b6",
-      "matches_published": true
+      "matches_published": true,
+      "checks": []
     },
     {
       "name": "clean",
       "sha256": "be5d1faf1f387c6b32f0526c31bc2077434fb2e594999ad1c8dfe9d10c54ff3f",
-      "matches_published": true
+      "matches_published": true,
+      "checks": []
     },
     {
       "name": "denied",
       "sha256": "cc9cf500a61102fcabd6802fe5920e76fb45a3745966730edc313abff39515a0",
-      "matches_published": true
+      "matches_published": true,
+      "checks": [
+        "PRM-002"
+      ]
     },
     {
       "name": "secret",
       "sha256": "1e4fd5fd8a49718eee68ae59bb4ebcb6552e759e3eff72894c4417f4643f808d",
-      "matches_published": true
+      "matches_published": true,
+      "checks": [
+        "PRM-009"
+      ]
     },
     {
       "name": "storm",
       "sha256": "4d72893caaab22a9cd0084e0dd86347352d2b6c896230e991d34e63fe16474a6",
-      "matches_published": true
+      "matches_published": true,
+      "checks": [
+        "PRM-010"
+      ]
     },
     {
       "name": "unapproved",
       "sha256": "7ab9aef62efa6d67d3ce747d106ac8be1206fbdf74a307a203a86ebb8e64a5b8",
-      "matches_published": true
+      "matches_published": true,
+      "checks": [
+        "PRM-008"
+      ]
     }
   ],
   "policy_sha256": "a04392b9d7e6724d5de86d44d4f0146a84734143ee5595e1bf5248f72ff44d70",
   "summary": {
     "examples": 6,
     "matched": 6,
-    "published": 6
+    "published": 6,
+    "checks_total": 10,
+    "checks_fired": 4,
+    "checks_never_fired": [
+      "PRM-001",
+      "PRM-003",
+      "PRM-004",
+      "PRM-005",
+      "PRM-006",
+      "PRM-007"
+    ]
   }
 }

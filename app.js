@@ -242,9 +242,15 @@
     // the panel's six examples, run through the command line with the panel's own policy:
     // the figure the page is making when it shows a hash for the trace in the box
     if (examples && examples.summary) {
+      var coverage = examples.summary.checks_fired !== undefined
+        ? "; the examples raise " + examples.summary.checks_fired + " of the " + examples.summary.checks_total +
+          " checks, and the labelled corpus is what exercises all " + examples.summary.checks_total +
+          (examples.summary.checks_never_fired && examples.summary.checks_never_fired.length
+            ? " - never raised by an example: " + examples.summary.checks_never_fired.join(", ") : "")
+        : "";
       rows.push([examples.summary.matched + " of " + examples.summary.examples,
         "page examples the CLI reproduces",
-        "the six traces this page ships, run through pramana.py with this page's policy",
+        "the six traces this page ships, run through pramana.py with this page's policy" + coverage,
         "python3 scripts/check_example_hashes.py"]);
     }
     $("measured-table").innerHTML =
