@@ -2323,6 +2323,58 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class TheStylesheetKeyNamesThisBuild(unittest.TestCase):
+    """The stylesheet is fetched with the same kind of key as the scripts, and it was never stamped.
+
+    It read `style.css?v=1.7.7-b5df9a5c` on a page whose build was 1.8.0 and whose verifier key
+    said 1.8.0-42af2b8: a returning visitor could be served a cached stylesheet under a key that
+    named a build two releases old, and nothing about the page would look wrong. One asset key
+    that lags is the same fault as another, so the stamp writes this one too and the guard reads it.
+    """
+
+    def tree(self, style_version="1.8.0", style_build="abc1234"):
+        import tempfile
+        root = tempfile.mkdtemp()
+        with open(os.path.join(root, "pramana.py"), "w", encoding="utf-8") as fh:
+            fh.write('VERSION = "1.8.0"\n')
+        with open(os.path.join(root, "build.json"), "w", encoding="utf-8") as fh:
+            json.dump({"short": "abc1234"}, fh)
+        page = ('<meta name="pramana-build" content="abc1234">'
+                '<link rel="stylesheet" href="style.css?v=%s-%s">'
+                '<script src="app.js?v=1.8.0-abc1234"></script>'
+                '<span id="version">1.8.0</span>' % (style_version, style_build))
+        with open(os.path.join(root, "index.html"), "w", encoding="utf-8") as fh:
+            fh.write(page)
+        return root
+
+    def guard(self, root):
+        return subprocess.run([sys.executable, os.path.join(HERE, "scripts", "check_asset_version.py"),
+                               "--repo", root], capture_output=True, text=True)
+
+    def test_a_stylesheet_key_from_an_older_release_fails_the_guard(self):
+        result = self.guard(self.tree(style_version="1.7.7", style_build="b5df9a5c"))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("the stylesheet key names version 1.7.7, pramana.py says 1.8.0", result.stdout)
+
+    def test_a_stylesheet_key_from_another_build_fails_the_guard(self):
+        result = self.guard(self.tree(style_build="b5df9a5c"))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("the stylesheet key names build b5df9a5c, build.json names abc1234", result.stdout)
+
+    def test_a_stylesheet_key_for_this_build_passes(self):
+        result = self.guard(self.tree())
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_this_repositorys_stylesheet_key_names_its_build(self):
+        page = open(os.path.join(HERE, "index.html"), encoding="utf-8").read()
+        source = open(os.path.join(HERE, "pramana.py"), encoding="utf-8").read()
+        version = re.search(r'^VERSION = "([^"]+)"', source, re.MULTILINE).group(1)
+        with open(os.path.join(HERE, "build.json"), encoding="utf-8") as fh:
+            build = json.load(fh)
+        key = re.search(r'style\.css\?v=([^"]*)', page).group(1)
+        self.assertEqual(key, "%s-%s" % (version, build["short"]))
+
+
 class ALineThatNamesAKeyTwiceIsNotEvidence(unittest.TestCase):
     """`{"tool": "read_file", "tool": "shell"}` read as a read, and reported within policy.
 

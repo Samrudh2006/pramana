@@ -22,6 +22,7 @@ import os
 import re
 
 ASSET = re.compile(r'app\.js\?v=([^"]*)')
+STYLE = re.compile(r'style\.css\?v=([^"]*)')
 META = re.compile(r'<meta name="pramana-build" content="([^"]*)">')
 # The footer prints the version before any script runs, so it is a number in prose with
 # nothing holding it: it read 1.2.0 on a page whose code was 1.7.7, and only a slow load
@@ -54,6 +55,16 @@ def main(argv: list[str] | None = None) -> int:
     build = json.load(io.open(os.path.join(args.repo, "build.json"), encoding="utf-8"))
     if suffix != build.get("short"):
         problems.append("the key names build %s, build.json names %s" % (suffix or "(nothing)", build.get("short")))
+
+    style = STYLE.search(page)
+    if style:
+        style_prefix, _, style_suffix = style.group(1).rpartition("-")
+        if version and style_prefix != version.group(1):
+            problems.append("the stylesheet key names version %s, pramana.py says %s"
+                            % (style_prefix, version.group(1)))
+        if style_suffix != build.get("short"):
+            problems.append("the stylesheet key names build %s, build.json names %s"
+                            % (style_suffix or "(nothing)", build.get("short")))
 
     meta = META.search(page)
     if not meta:

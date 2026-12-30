@@ -39,6 +39,11 @@ PAGE = os.path.join(HERE, "index.html")
 BUILD = os.path.join(HERE, "build.json")
 META = re.compile(r'<meta name="pramana-build" content="([^"]*)">')
 ASSET = re.compile(r'app\.js\?v=([^"]*)')
+# the stylesheet is fetched with the same kind of key and was never stamped: it read
+# `style.css?v=1.7.7-b5df9a5c` on a page whose build was 1.8.0, so a returning visitor could be
+# served a cached stylesheet under a key that named a build two releases old, and nothing about
+# the page would look wrong. One asset key that lags is the same fault as another.
+STYLE = re.compile(r'style\.css\?v=([^"]*)')
 VERSION = re.compile(r'^VERSION = "([^"]+)"', re.M)
 
 
@@ -118,6 +123,8 @@ def main(argv: list[str]) -> int:
     if not ASSET.search(html):
         raise SystemExit("index.html has no app.js?v= key to stamp")
     html = ASSET.sub('app.js?v=%s-%s' % (version.group(1), target[:7]), html, count=1)
+    if STYLE.search(html):
+        html = STYLE.sub('style.css?v=%s-%s' % (version.group(1), target[:7]), html, count=1)
     io.open(PAGE, "w", encoding="utf-8").write(html)
     assert stamped() == target
 

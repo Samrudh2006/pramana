@@ -346,3 +346,15 @@ ways out: verify the ingested file itself, or write it outside the folder.
 
 Found by running the tool the way a stranger would: ingest a trace, put the output next to it, then
 verify the folder the way the README's own example invites.
+
+## The stylesheet key names this build too
+
+`style.css?v=1.7.7-b5df9a5c` sat in the page's `<head>` while the page was build 1.8.0 with a
+verifier key of `1.8.0-42af2b8`. The stamp wrote the script key and the meta tag and had never been
+taught about the stylesheet, so the one asset key nobody read drifted two releases behind: a
+returning visitor could be served a cached stylesheet under a key naming an old build, and nothing
+about the page would look wrong. The stamp writes all three keys now, and the guard that compares
+the page to `pramana.py` and `build.json` reads the stylesheet's key as well.
+
+Found by grepping the site for version strings after a release, which is the pass that catches a
+number in prose that no gate holds.
