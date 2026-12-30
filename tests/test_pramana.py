@@ -2557,9 +2557,16 @@ class TheLoadSpreadGuard(unittest.TestCase):
     def test_a_best_far_slower_than_the_recording_is_a_problem(self):
         # a real regression, not machine noise: 60 ms against a recorded 31.1-39.2
         problem, note = self.guard.spread_problem("20,000", 60.0, self.BLOCK, "linux-box", "linux-box")
-        self.assertIn("slower than the slowest recorded sample", problem)
+        self.assertIn("slower than the recorded best", problem)
         self.assertIn("linux-box", problem)
         self.assertEqual(note, "")
+
+    def test_the_bound_is_the_recorded_best_not_the_recorded_slowest(self):
+        # 40 ms is inside the recorded slowest sample (39.2 ms, plus tolerance) and outside the
+        # recorded best (31.1 ms, plus tolerance). Comparing a fresh minimum against the recorded
+        # maximum would have let a 29% regression through as green.
+        problem, _note = self.guard.spread_problem("20,000", 40.0, self.BLOCK, "linux-box", "linux-box")
+        self.assertIn("slower than the recorded best", problem)
 
     def test_a_best_faster_than_the_recording_is_a_note_not_a_problem(self):
         # the figure is a best-of-N now, so being faster than the recording is a quiet box

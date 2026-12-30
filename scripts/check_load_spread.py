@@ -62,14 +62,16 @@ def spread_problem(label: str, median: float, block: dict, recorded_machine: str
     if machine != recorded_machine:
         return ("", "%s events: timed on %s, spread recorded on %s, so the spread is not "
                     "enforced here" % (label, machine, recorded_machine or "an unrecorded machine"))
-    # One-sided now that the figure is a best-of-N: a run that is FASTER than the recording
-    # is the box being quiet, not a regression, and the recording can be refreshed later. A
-    # run that is slower than the slowest recorded sample by more than the tolerance is the
-    # direction that matters.
-    if median > slowest * (1 + TOLERANCE):
-        return ("%s events: best %.1f ms is more than %d%% slower than the slowest recorded sample "
-                "%s ms on %s; re-time and commit the new spread deliberately if this is real"
-                % (label, median, int(TOLERANCE * 100), slowest, recorded_machine), "")
+    # Like against like: the fresh figure is the fastest of its runs and the recorded figure is
+    # the fastest of its own, so the failure bound is the recorded BEST plus the tolerance.
+    # Comparing the fresh minimum with the recorded slowest sample compared two different
+    # estimators, and the gap between them became free tolerance - a 34.2 ms recording whose
+    # slowest sample was 52 ms would have accepted a fresh 50 ms without a word.
+    # One-sided: faster than the recording is a quiet box, worth a note, never a failure.
+    if median > fastest * (1 + TOLERANCE):
+        return ("%s events: best %.1f ms is more than %d%% slower than the recorded best %s ms on %s; "
+                "re-time and commit the new spread deliberately if this is real"
+                % (label, median, int(TOLERANCE * 100), fastest, recorded_machine), "")
     if median < fastest * (1 - TOLERANCE):
         return ("", "%s events: best %.1f ms is faster than the recording's %s ms; re-record when "
                     "the machine is quiet and the published figure can come down"
