@@ -434,3 +434,17 @@ The report now goes to stdout and the verdict text to stderr, so the stream carr
 asserts the bytes are identical to what a named file would hold, so the two routes cannot drift.
 
 Found by trying the convention on the one flag that had not been taught it.
+
+## `-` is a stream, never a name
+
+Three faults of one kind in this tool's history: `ingest --out -` wrote a file called `-`,
+`verify --report -` did the same, and `policy-diff --evidence -` raised a `FileNotFoundError`
+traceback about a file called `-` instead of reading the pipeline it had been handed.
+
+The convention now lives in one function, `load_evidence_arg`, which every command that reads
+evidence calls, so a command added later cannot get it wrong on its own. A test runs `verify`,
+`ingest` and `export` with `-` in a temporary working directory and asserts that none of them
+writes a file by that name and none of them prints a traceback - the rule behind the three faults
+rather than three fixes.
+
+Found by trying the convention on each flag in turn instead of assuming the siblings agreed.

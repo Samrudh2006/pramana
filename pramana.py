@@ -596,6 +596,33 @@ def unmatched_evidence_note(path: str) -> str:
             f"{len(skipped)} other file(s) were left alone: {shown}{rest}")
 
 
+def load_evidence_arg(path: str, notes=None):
+    """Evidence from a path, a directory, or `-` for stdin.
+
+    `-` is stdin in every command that takes evidence. It was a file name in `policy-diff`, which
+    raised a traceback about a file called "-" instead of reading the pipeline it had been handed -
+    the third `-` fault in this tool, so the convention lives in one place now rather than in each
+    command that remembered it. The bytes go through the same decoder a file does, so a UTF-16
+    export piped in behaves the same way it does on disk.
+    """
+    if path != "-":
+        return load_evidence(path, notes)
+    raw = sys.stdin.buffer.read()
+    text, faults, encoding = decode_evidence_and_faults(raw)
+    errors = []
+    if faults:
+        errors.append({
+            "source": "sha256:" + hashlib.sha256(text.strip().encode("utf-8")).hexdigest()[:16],
+            "file": 1,
+            "line": 0,
+            "error": (f"{faults} byte(s) of stdin are not valid {encoding}: they were replaced "
+                      f"with U+FFFD, so the report hashes the replaced text and not the bytes "
+                      f"that were piped in. Re-export the trace as UTF-8, or pass "
+                      f"--allow-parse-errors to report on it anyway"),
+        })
+    return ["stdin"], events_from_text(text, 0, 0, errors), errors
+
+
 def load_evidence(path: str, notes=None):
     """Every event in a file or a directory, with the errors and the files that held nothing.
 
@@ -1968,28 +1995,10 @@ def cmd_verify(args):
         return 2
     notes = []
     try:
-        if args.evidence == "-":
-            # a pipeline is how a stranger hands evidence over: `cat trace.jsonl | pramana.py
-            # verify policy.json -`. Reading it as a path said "evidence not found: -", which
-            # names a file that was never meant to exist. The bytes go through the same
-            # decoder a file does, so a UTF-16 export piped in behaves the same way.
-            raw = sys.stdin.buffer.read()
-            text, faults, encoding = decode_evidence_and_faults(raw)
-            errors = []
-            if faults:
-                errors.append({
-                    "source": "sha256:" + hashlib.sha256(text.strip().encode("utf-8")).hexdigest()[:16],
-                    "file": 1,
-                    "line": 0,
-                    "error": (f"{faults} byte(s) of stdin are not valid {encoding}: they were replaced "
-                              f"with U+FFFD, so the report hashes the replaced text and not the bytes "
-                              f"that were piped in. Re-export the trace as UTF-8, or pass "
-                              f"--allow-parse-errors to report on it anyway"),
-                })
-            events = events_from_text(text, 0, 0, errors)
-            files = ["stdin"]
-        else:
-            files, events, errors = load_evidence(args.evidence, notes)
+        # a pipeline is how a stranger hands evidence over: `cat trace.jsonl | pramana.py verify
+        # policy.json -`. What `-` means is decided in one place, for every command that takes
+        # evidence, so a command added later cannot get it wrong on its own.
+        files, events, errors = load_evidence_arg(args.evidence, notes)
     except FileNotFoundError:
         print(f"error: evidence not found: {args.evidence}", file=sys.stderr)
         return 2
@@ -2502,7 +2511,7 @@ def cmd_policy_diff(args):
     code = 0
     if args.evidence:
         notes = []
-        files, events, errors = load_evidence(args.evidence, notes)
+        files, events, errors = load_evidence_arg(args.evidence, notes)
         for note in notes:
             print(f"evidence note: {note}", file=sys.stderr)
         if not events:

@@ -2323,6 +2323,48 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class DashIsStdinWhereverEvidenceIsRead(unittest.TestCase):
+    """`policy-diff --evidence -` raised a traceback about a file called "-".
+
+    `-` is stdin for `verify` and stdout for `ingest --out -`. `policy-diff` had never been taught
+    it, so a pipeline handed to it produced a FileNotFoundError rather than an answer - the third
+    `-` fault in this tool, which is why the convention lives in one function now.
+    """
+
+    def test_policy_diff_reads_evidence_from_stdin(self):
+        trace = open(os.path.join(HERE, "examples", "otel-agent-run.json"), encoding="utf-8").read()
+        result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "policy-diff",
+                                 os.path.join(HERE, "scenarios", "policy.json"),
+                                 os.path.join(HERE, "examples", "policy-v4-stricter.json"),
+                                 "--evidence", "-"], input=trace, capture_output=True, text=True)
+        # exit 1 is the command's own answer here: the stricter policy opens gaps, and a gate
+        # that exits 0 on that would be telling a team the change was safe
+        self.assertIn(result.returncode, (0, 1), result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("opened by", result.stdout)
+
+    def test_no_command_writes_a_file_called_dash(self):
+        # the rule behind the three faults: `-` is a stream, never a name
+        import tempfile
+        root = tempfile.mkdtemp()
+        trace = os.path.join(root, "trace.jsonl")
+        with open(trace, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+        policy = os.path.join(root, "policy.json")
+        with open(policy, "w", encoding="utf-8") as fh:
+            json.dump({"id": "p", "declared": {"tools": {"allow": ["shell"]}}}, fh)
+        runs = [
+            ["verify", policy, trace, "--report", "-"],
+            ["ingest", trace, "--out", "-"],
+            ["export", "--format", "sarif", "--out", "-", "--policy", policy, "--evidence", trace],
+        ]
+        for argv in runs:
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + argv,
+                                    capture_output=True, text=True, cwd=root)
+            self.assertNotIn("Traceback", result.stderr, argv)
+            self.assertFalse(os.path.exists(os.path.join(root, "-")), "%s wrote a file called '-'" % argv[0])
+
+
 class ReportToStdoutIsStdout(unittest.TestCase):
     """`--report -` wrote a file called "-" into the working directory and printed the verdict text.
 
