@@ -180,6 +180,7 @@ def readme_table(document):
     identical = "identical" if document.get("determinism", {}).get("identical") else "differing"
     renamed = "identical" if document.get("determinism", {}).get("renamed_identical") else "differing"
     report_build = load.get("report_build") or {}
+    parse_block = load.get("parse") or {}
     larger_report_build = larger.get("report_build") or {}
     rows = [
         TABLE_HEAD,
@@ -241,6 +242,14 @@ def readme_table(document):
         f"{larger.get('end_to_end', {}).get('history_min_milliseconds', 0)} to "
         f"{larger.get('end_to_end', {}).get('history_max_milliseconds', 0)} ms "
         "| `results/measurement.json -> load.larger.end_to_end` | `python3 measure.py` |",
+        f"| **{parse_block.get('parse_milliseconds', 0)} ms** to read {parse_block.get('events', 0):,} events "
+        f"| the shipped parse, which keeps every object's pairs so a key repeated at any depth is refused. "
+        f"The same lines through plain `json.loads` are {parse_block.get('plain_json_milliseconds', 0)} ms and "
+        f"through the hook alone {parse_block.get('strict_json_milliseconds', 0)} ms: the duplicate check is about "
+        f"half the JSON work, and a cheaper pre-check does not exist - a generic key scan cost more than the "
+        f"strict parse itself, and a check limited to the keys the verifier reads would name the field to hide a "
+        f"duplicate in "
+        "| `results/measurement.json -> load.parse` | `python3 measure.py` |",
         f"| **{report_build.get('milliseconds', 0)} ms** to build the report for {load.get('events', 0):,} events "
         f"| median of {report_build.get('runs', 0)} builds. The report carries a digest over every event and "
         f"its hash covers the whole body: this is what the hash covering the evidence costs, "

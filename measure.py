@@ -291,6 +291,45 @@ def record_measurement(out: dict, path: str) -> dict:
     return out
 
 
+def timed_parse(text: str, repeats: int = 5) -> dict:
+    """What reading the evidence costs, and what the duplicate check adds to it.
+
+    The strict parse keeps every object's pairs so a key repeated at any depth can be refused,
+    which is the only way to see a duplicate hidden in `args`. The plain number beside it is the
+    same lines through `json.loads` without the hook: the difference is the price of the
+    guarantee, and it is published so the next optimisation has to argue with it rather than
+    rediscover it.
+    """
+    def best_of(fn):
+        best = None
+        for _ in range(max(1, repeats)):
+            started = time.perf_counter()
+            fn()
+            took = (time.perf_counter() - started) * 1000
+            best = took if best is None else min(best, took)
+        return round(best, 1)
+
+    lines = [line for line in text.splitlines() if line.strip()]
+
+    def plain():
+        for line in lines:
+            json.loads(line)
+
+    def strict():
+        for line in lines:
+            json.loads(line, object_pairs_hook=pramana._duplicate_in)
+
+    def whole():
+        errors = []
+        pramana.parse_trace_text(text, 0, 0, errors, "generated.jsonl")
+
+    return {"events": len(lines), "runs": repeats,
+            "parse_milliseconds": best_of(whole),
+            "plain_json_milliseconds": best_of(plain),
+            "strict_json_milliseconds": best_of(strict),
+            "note": "the strict parse is the shipped one: a key repeated at any depth is refused"}
+
+
 def timed_report_build(policy, events, violations, repeats: int = 5) -> dict:
     """What building the report costs on its own, now that it hashes the evidence.
 
@@ -410,6 +449,8 @@ def main():
     bigger_events = generate_trace(args.scale * 5, seed=99)
     bigger_policy = derived_policy(bigger_events)
     bigger_timing, bigger_violations = timed_bursts(bigger_policy, bigger_events, args.runs, args.bursts)
+    scale_text = "\n".join(json.dumps(event) for event in scale_events)
+    scale_parse = timed_parse(scale_text)
     scale_report_build = timed_report_build(scale_policy, scale_events, scale_violations)
     bigger_report_build = timed_report_build(bigger_policy, bigger_events, bigger_violations)
     scale_end_to_end = timed_end_to_end(scale_policy, scale_events, 2, 1, repeats=3)
@@ -515,6 +556,7 @@ def main():
             "events_per_second": round(len(scale_events) / (scale_timing["seconds"] or 1)),
             "end_to_end": scale_end_to_end,
             "report_build": scale_report_build,
+            "parse": scale_parse,
             "larger": {
                 "events": len(bigger_events),
                 "load_average": timing_load_average,
