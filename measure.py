@@ -270,9 +270,19 @@ def render_figures() -> str:
 
 
 def write_measurement(out: dict, path: str) -> None:
+    """Write the recording atomically: a killed run leaves the previous file, not half a one.
+
+    A measure.py run interrupted by a timeout left results/measurement.json with tests.count 0 -
+    a file that reads as a recording and is not one. A rename is atomic, so the only two states
+    are the previous recording and the new one.
+    """
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
+    temporary = path + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=2)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(temporary, path)
 
 
 def record_measurement(out: dict, path: str) -> dict:

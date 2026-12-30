@@ -2303,6 +2303,34 @@ class ALineThatNamesAKeyTwiceIsNotEvidence(unittest.TestCase):
         self.assertIn("appears twice", report["evidence"]["parse_errors"][0]["error"])
 
 
+class ARecordingIsWrittenWholeOrNotAtAll(unittest.TestCase):
+    """A killed measure.py left results/measurement.json with tests.count 0.
+
+    The file read as a recording and was not one: every later gate would have compared a real
+    timing against a half-written file. The write is atomic now, and the reader refuses a file
+    that is missing what a recording carries.
+    """
+
+    def test_the_write_goes_through_a_temporary_file_and_a_rename(self):
+        source = open(os.path.join(HERE, "measure.py"), encoding="utf-8").read()
+        self.assertIn('temporary = path + ".tmp"', source)
+        self.assertIn("os.replace(temporary, path)", source)
+
+    def test_a_recording_without_its_parts_is_refused(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_load_spread
+        complete = {"load": {"milliseconds": 32.3, "fastest_milliseconds": 32.3,
+                             "slowest_milliseconds": 40.0, "events": 20000,
+                             "larger": {"milliseconds": 170.0}},
+                    "tests": {"count": 251}}
+        self.assertEqual(check_load_spread.recording_problem(complete), "")
+        broken = {"load": {"milliseconds": 32.3, "fastest_milliseconds": 32.3,
+                           "slowest_milliseconds": 40.0, "events": 20000,
+                           "larger": {"milliseconds": 170.0}},
+                  "tests": {"count": 0}}
+        self.assertIn("tests.count", check_load_spread.recording_problem(broken))
+
+
 class TheTimingGateDeclinesOnABusyBox(unittest.TestCase):
     """The same code read 31 ms on a quiet afternoon and 35-45 ms while this lane measured it.
 

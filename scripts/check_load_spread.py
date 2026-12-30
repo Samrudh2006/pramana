@@ -137,6 +137,34 @@ def check(measurement: dict, runs: int, machine: str = "") -> tuple[list[str], l
     return problems, notes, lines
 
 
+# What a recording has to carry before a timing can be held to it. The write side is atomic now,
+# but a file can still arrive truncated from a bad merge, an older clone, or a version that wrote
+# before that fix - and a reader that accepts a recording with no test count accepts a file that
+# is not a recording.
+REQUIRED = (("load.milliseconds", ("load", "milliseconds")),
+            ("load.fastest_milliseconds", ("load", "fastest_milliseconds")),
+            ("load.slowest_milliseconds", ("load", "slowest_milliseconds")),
+            ("load.events", ("load", "events")),
+            ("load.larger.milliseconds", ("load", "larger", "milliseconds")),
+            ("tests.count", ("tests", "count")))
+
+
+def recording_problem(measurement: dict) -> str:
+    """A sentence naming what this recording is missing, or "" when it is complete."""
+    missing = []
+    for name, path in REQUIRED:
+        node = measurement
+        for part in path:
+            node = node.get(part) if isinstance(node, dict) else None
+        if not node:
+            missing.append(name)
+    if not missing:
+        return ""
+    return ("this is not a complete recording: it carries no %s. A run that was killed mid-write "
+            "leaves a file that reads like a recording; run python3 measure.py again"
+            % ", ".join(missing))
+
+
 def load_refusal(load: float, cpus: int, ceiling: float) -> str:
     """A sentence when this box is too busy to measure on, or "".
 
@@ -186,6 +214,10 @@ def main() -> int:
         return 1
     except ValueError as exc:
         print("%s is not JSON: %s" % (args.measurement, exc))
+        return 1
+    incomplete = recording_problem(measurement)
+    if incomplete:
+        print("load spread: %s" % incomplete)
         return 1
     problems, notes, lines = check(measurement, args.runs, args.machine)
     if problems:
