@@ -3032,6 +3032,10 @@ class ThePaneSaysHowManyChecksRan(unittest.TestCase):
         self.assertIn("checkIds = checks.map(", script)
         self.assertIn("checks ran, ", script)
         self.assertIn("verify --coverage", script)
+        # the version in the verdict is the code that ran, and the build is the commit: labelled,
+        # side by side, so a reader cannot take one for the other
+        self.assertIn("function buildSha()", script)
+        self.assertIn("<span>verifier</span>", script)
 
 
 class TheStampCommitCarriesOnlyTheStamp(unittest.TestCase):

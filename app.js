@@ -178,6 +178,16 @@
   /* checks and measured numbers                                         */
   /* ------------------------------------------------------------------ */
 
+  /* The commit this page was deployed at, from the meta tag the stamp writes. The verdict names
+     the verifier version - "pramana 1.7.7" is pramana.VERSION, the code that ran in the tab - and
+     that is not the commit; the two sit labelled together in the verdict foot so neither is read
+     as the other. */
+  function buildSha() {
+    var meta = document.querySelector('meta[name="pramana-build"]');
+    var sha = meta ? (meta.getAttribute("content") || "").trim() : "";
+    return sha && sha !== "dev" ? sha : "";
+  }
+
   /* The check set this page runs, kept for the verdict: a clean verdict is ten checks' worth of
      nothing only if all ten ran, and "0 violations" on its own does not say how many did. */
   var checkIds = [];
@@ -509,6 +519,9 @@
     }
 
     html += coverage;
+    var sha = buildSha();
+    html += '<div class="verdict-foot tight"><span>verifier</span><code>' + esc(report.tool) +
+      (sha ? " &middot; build " + esc(sha.slice(0, 7)) : "") + "</code></div>";
     html += '<div class="verdict-foot"><span>report sha256</span><code>' + esc(report.report_sha256) + "</code></div>";
     if (report.evidence && report.evidence.sha256) {
       /* The report hash covers this digest of the evidence, so a reader can compare the pane
