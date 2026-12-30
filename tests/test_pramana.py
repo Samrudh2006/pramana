@@ -2249,6 +2249,54 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class ALineThatNamesAKeyTwiceIsNotEvidence(unittest.TestCase):
+    """`{"tool": "read_file", "tool": "shell"}` read as a read, and reported within policy.
+
+    Python keeps the last value, so the line the tool verified was not the line a reader sees
+    first. Two readers of the same bytes disagreeing about a denied call is the same fault as
+    the decoder that replaced a byte: the report is about a document that is not the one on disk.
+    """
+
+    POLICY = {"id": "p", "declared": {"tools": {"allow": ["read_file"], "deny": ["shell"]}}}
+
+    def verify(self, text):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        policy_path = os.path.join(root, "policy.json")
+        trace_path = os.path.join(root, "trace.jsonl")
+        with open(policy_path, "w", encoding="utf-8") as fh:
+            json.dump(self.POLICY, fh)
+        with open(trace_path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                               policy_path, trace_path, "--json"], capture_output=True, text=True)
+
+    def test_a_repeated_tool_key_is_a_parse_error_not_a_verdict(self):
+        result = self.verify('{"type": "tool_call", "tool": "read_file", "tool": "shell", "args": {}}\n')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertFalse(report["evidence"]["complete"])
+        self.assertIn("appears twice", report["evidence"]["parse_errors"][0]["error"])
+
+    def test_the_same_bytes_as_one_document_are_refused_too(self):
+        result = self.verify('{"type": "tool_call", "tool": "read_file", "tool": "shell", "args": {}}')
+        report = json.loads(result.stdout)
+        self.assertFalse(report["evidence"]["complete"])
+
+    def test_a_clean_line_is_not_touched(self):
+        result = self.verify('{"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/x"}}\n')
+        report = json.loads(result.stdout)
+        self.assertEqual(report["evidence"]["parse_errors"], [])
+        self.assertEqual(report["evidence"]["events"], 1)
+
+    def test_a_text_that_mentions_a_watched_key_is_not_a_duplicate(self):
+        # the fast check counts substrings, so a message that says "tool" twice must not be
+        # mistaken for a line with two keys: the slow parse decides, and it finds one object
+        result = self.verify('{"type": "message", "role": "user", "text": "tool call: tool used"}\n')
+        report = json.loads(result.stdout)
+        self.assertEqual(report["evidence"]["parse_errors"], [])
+
+
 class TheGateMarkerIsRequiredToCommit(unittest.TestCase):
     """`commit.py` used to check nothing about the gates, so a red gate and a commit could share a call.
 
