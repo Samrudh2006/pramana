@@ -2231,6 +2231,37 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class ThePageScriptIsExecutedNotJustParsed(unittest.TestCase):
+    """A JavaScript change that throws on its first frame passed every gate here.
+
+    Every other guard reads a file. node --check reads a file too, and a ReferenceError is a
+    runtime error rather than a syntax one, so a patch that removed a helper its own draw()
+    called was green everywhere and would have shipped a canvas that never painted - with the
+    static SVG underneath covering for it. The page script is now run against a stub DOM and a
+    recording WebGL context, and the failure is held by a test that makes it fail.
+    """
+
+    def test_the_page_script_draws_a_frame(self):
+        result = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "check_hero_script.py")],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("hero.js runs and draws", result.stdout)
+
+    def test_a_script_that_calls_a_helper_it_no_longer_has_fails_the_gate(self):
+        import tempfile
+        source = open(os.path.join(HERE, "hero.js"), encoding="utf-8").read()
+        broken = source.replace("function bind(b, loc, size) {", "function bindRenamed(b, loc, size) {")
+        self.assertNotEqual(broken, source, "the helper this test removes is gone from hero.js")
+        with tempfile.TemporaryDirectory() as temp:
+            path = os.path.join(temp, "hero.js")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(broken)
+            result = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "check_hero_script.py"), path],
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("bind is not defined", result.stdout)
+
+
 class TheLoadSpreadGuard(unittest.TestCase):
     """The load figures are a median with a range; a gate holds a later run to it.
 

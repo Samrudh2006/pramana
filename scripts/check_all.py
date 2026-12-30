@@ -35,6 +35,7 @@ def gates(with_measure: bool) -> list[tuple[str, list[str]]]:
         ("asset key names this build", [py, "scripts/check_asset_version.py"]),
         ("load spread within its recorded range", [py, "scripts/check_load_spread.py"]),
         ("page examples the CLI reproduces", [py, "scripts/check_example_hashes.py"]),
+        ("the page script runs", [py, "scripts/check_hero_script.py"]),
         ("published figures are current", [py, "scripts/render_figures.py", "--check"]),
     ]
     if with_measure:

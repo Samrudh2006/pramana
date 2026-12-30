@@ -29,6 +29,9 @@ jobs:
       - name: The page's six examples, through the command line
         run: python3 scripts/check_example_hashes.py
 
+      - name: The page script, run against a stub DOM
+        run: python3 scripts/check_hero_script.py
+
       # The steps above name their guards one by one, and a gate added to check_all does
       # not reach CI on its own: that happened twice tonight. This runs every gate in one
       # command, so a new one is covered the moment it exists, and the named steps above

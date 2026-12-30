@@ -95,19 +95,43 @@
     var uPulse = gl.getUniformLocation(prog, 'uPulse');
     gl.uniform3fv(gl.getUniformLocation(prog, 'uColour'), [0.690, 0.0, 0.416]);   /* the magenta */
 
-    /* the same four nodes the SVG draws, in the same 900x150 space: policy and trace in, the ten
-       checks in the middle, the report out. Nothing here is invented - it is that diagram, moving. */
     var W = 900, H = 150;
     function nx(px) { return (px / W) * 2 - 1; }
     function ny(py) { return 1 - (py / H) * 2; }
-    var nodes = [[100, 41], [100, 109], [450, 75], [750, 41]];
-    var links = [[100, 41, 450, 75], [100, 109, 450, 75], [450, 75, 750, 41]];
-    var pos = [], t = [], seg = [], N = nodes.length, k;
-    for (k = 0; k < N; k++) { pos.push(nx(nodes[k][0]), ny(nodes[k][1])); t.push(k / (N - 1)); }
-    for (k = 0; k < links.length; k++) {
-      var L = links[k];
-      seg.push(nx(L[0]), ny(L[1]), nx(L[2]), ny(L[3]));
+
+    /* The pulse runs in the GAPS between the boxes, never through them. The SVG underneath draws
+       elbows: policy and trace leave their boxes at y=41 and y=109, turn at x=320, meet at y=75 and
+       enter the ten-checks box at x=360; the report leaves it at x=540 and enters report.json at
+       x=600. The first version drew centre to centre, which cut diagonals through the box interiors
+       and across "violations, evidence" - visible on the served page. This follows the drawing. */
+    var paths = [
+      [[200, 41], [300, 41], [320, 61], [320, 75], [360, 75]],
+      [[200, 109], [300, 109], [320, 89], [320, 75], [360, 75]],
+      [[540, 75], [600, 75]]
+    ];
+
+    /* aT runs 0..1 over the whole walk, normalised by total length, so the pulse crosses policy, then
+       trace, then the report in one pass instead of lighting all three at once. */
+    var seg = [], segT = [], lens = [], total = 0, pl, q, run;
+    for (pl = 0; pl < paths.length; pl++) {
+      run = 0;
+      for (q = 1; q < paths[pl].length; q++) {
+        run += Math.abs(paths[pl][q][0] - paths[pl][q - 1][0]) + Math.abs(paths[pl][q][1] - paths[pl][q - 1][1]);
+      }
+      lens.push(run); total += run;
     }
+    var walkedTotal = 0;
+    for (pl = 0; pl < paths.length; pl++) {
+      var pts = paths[pl], walked = 0;
+      for (q = 1; q < pts.length; q++) {
+        var L = Math.abs(pts[q][0] - pts[q - 1][0]) + Math.abs(pts[q][1] - pts[q - 1][1]);
+        seg.push(nx(pts[q - 1][0]), ny(pts[q - 1][1]), nx(pts[q][0]), ny(pts[q][1]));
+        segT.push((walkedTotal + walked) / total, (walkedTotal + walked + L) / total);
+        walked += L;
+      }
+      walkedTotal += lens[pl];
+    }
+
     /* Every buffer is created once, here, and draw() only rebinds them. Creating them inside draw()
        leaked 240 buffers a second at 60fps: the page looked right and got slower the longer it was
        open, which is the kind of fault a screenshot never shows. */
@@ -117,15 +141,12 @@
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
       return b;
     }
-    var bufSeg, bufSegT, bufPos, bufT;
     function bind(b, loc, size) {
       gl.bindBuffer(gl.ARRAY_BUFFER, b);
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
     }
-    var segT = [0, 0.5, 0, 0.5, 0.5, 1];
-    bufSeg = makeBuffer(seg); bufSegT = makeBuffer(segT);
-    bufPos = makeBuffer(pos); bufT = makeBuffer(t);
+    var bufSeg = makeBuffer(seg), bufSegT = makeBuffer(segT);
 
     function draw(pulse) {
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -135,9 +156,6 @@
       bind(bufSeg, aPos, 2);
       bind(bufSegT, aT, 1);
       gl.drawArrays(gl.LINES, 0, seg.length / 2);
-      bind(bufPos, aPos, 2);
-      bind(bufT, aT, 1);
-      gl.drawArrays(gl.POINTS, 0, N);
     }
 
     draw(0);
