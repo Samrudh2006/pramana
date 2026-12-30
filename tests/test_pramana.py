@@ -1327,6 +1327,43 @@ class SessionDirectories(unittest.TestCase):
             self.assertEqual(pramana.main(["ingest", self.root]), 2)
 
 
+class MalformedShapesAndStdout(unittest.TestCase):
+    """A document shaped wrongly is an answer about the document, not a traceback.
+
+    A chat log with `"tool_calls": 3` and an OTLP document with `"resourceSpans": 5` both
+    raised TypeError out of a `for ... in doc.get(...) or []`: a number is truthy, so the
+    fallback never fired. And `ingest --out -` wrote a file named "-" while printing the
+    summary on stdout, so the pipeline it exists for carried two JSON documents and no
+    evidence.
+    """
+
+    def test_a_tool_calls_that_is_not_a_list_does_not_raise(self):
+        # a number is truthy, so `doc.get("tool_calls") or []` handed the loop an int
+        events, errors = events_from({"role": "assistant", "tool_calls": 3})
+        self.assertEqual([e["type"] for e in events], ["message"])
+        self.assertEqual(errors, [])
+
+    def test_a_resource_spans_that_is_not_a_list_does_not_raise(self):
+        events, errors = events_from({"resourceSpans": 5})
+        self.assertEqual([e["type"] for e in events], ["message"])
+        self.assertEqual(errors, [])
+
+    def test_ingest_to_stdout_keeps_the_stream_to_evidence(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            trace = os.path.join(temp, "a.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "ingest", trace, "--out", "-"],
+                                    capture_output=True, text=True, cwd=temp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(os.path.exists(os.path.join(temp, "-")), "a file named - was written")
+            lines = [line for line in result.stdout.splitlines() if line.strip()]
+            self.assertEqual(len(lines), 1, result.stdout)
+            self.assertEqual(json.loads(lines[0])["tool"], "shell")
+            self.assertIn('"out": "stdout"', result.stderr)
+
+
 class EvidenceErrorsAreNotSwallowed(unittest.TestCase):
     """A command that is handed evidence errors has to say so, or read as a clean answer.
 

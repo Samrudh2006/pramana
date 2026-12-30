@@ -1071,6 +1071,17 @@ def _otel_attributes(raw):
     return out
 
 
+def as_list(value) -> list:
+    """A value that should be a list, or [] when a malformed document put something else there.
+
+    `for span in doc.get("spans") or []` raises TypeError when the export holds a number or a
+    string where a list belongs, and a traceback is not a verdict: it tells the reader the tool
+    is broken when the answer is that their export is. A document shaped like that is read as
+    holding no spans, which is what a parser can honestly say about it.
+    """
+    return value if isinstance(value, list) else []
+
+
 def _otel_spans(doc):
     """Every (resource attributes, span) pair in an OTLP JSON export or a span list."""
     spans = []
@@ -1085,10 +1096,14 @@ def _otel_spans(doc):
         return spans
     if not isinstance(doc, dict):
         return spans
-    for resource_span in doc.get("resourceSpans") or []:
+    for resource_span in as_list(doc.get("resourceSpans")):
+        if not isinstance(resource_span, dict):
+            continue
         resource = _otel_attributes((resource_span.get("resource") or {}).get("attributes"))
-        for scope_span in resource_span.get("scopeSpans") or []:
-            for span in scope_span.get("spans") or []:
+        for scope_span in as_list(resource_span.get("scopeSpans")):
+            if not isinstance(scope_span, dict):
+                continue
+            for span in as_list(scope_span.get("spans")):
                 spans.append((resource, span))
     return spans
 
@@ -1190,7 +1205,7 @@ def openai_to_events(doc) -> list:
         if isinstance(approval, dict) and approval.get("tool"):
             events.append({"type": "approval", "agent": agent, "role": "user", "tool": str(approval["tool"]),
                            "ts": stamp, "text": f"approved {approval['tool']}"})
-        for call in message.get("tool_calls") or []:
+        for call in as_list(message.get("tool_calls")):
             if not isinstance(call, dict):
                 continue
             function = call.get("function") if isinstance(call.get("function"), dict) else {}
@@ -1806,18 +1821,26 @@ def cmd_ingest(args):
         print("error: no tool calls found in the input", file=sys.stderr)
         return 2
     body = "\n".join(json.dumps(e, sort_keys=True) for e in events) + "\n"
-    if args.out:
+    # "-" is stdout, the same as it is for verify: `ingest --out - | verify policy.json -` is
+    # the pipeline this exists for. It used to be taken as a file name, so it wrote a file
+    # called "-" and printed the summary on stdout instead - two JSON documents on one stream,
+    # neither of them evidence.
+    to_stdout = not args.out or args.out == "-"
+    if to_stdout:
+        sys.stdout.write(body)
+    else:
         problem = write_text(args.out, body)
         if problem:
             print(f"error: cannot write the evidence: {problem}", file=sys.stderr)
             return 2
-        tool_calls = sum(1 for e in events if e["type"] == "tool_call")
-        approvals = sum(1 for e in events if e["type"] == "approval")
-        summary = {"format": args.format, "files": per_file, "skipped": skipped, "events": len(events),
-                   "tool_calls": tool_calls, "approvals": approvals, "out": args.out}
-        print(json.dumps(summary))
-    else:
-        sys.stdout.write(body)
+    tool_calls = sum(1 for e in events if e["type"] == "tool_call")
+    approvals = sum(1 for e in events if e["type"] == "approval")
+    summary = {"format": args.format, "files": per_file, "skipped": skipped, "events": len(events),
+               "tool_calls": tool_calls, "approvals": approvals,
+               "out": "stdout" if to_stdout else args.out}
+    # when the evidence is on stdout the summary goes to stderr: the stream carries the
+    # evidence and nothing else, so a pipe into verify reads it
+    print(json.dumps(summary), file=sys.stderr if to_stdout else sys.stdout)
     if args.strict and skipped:
         print(f"error: --strict: {len(skipped)} session file(s) could not be read as evidence", file=sys.stderr)
         return 2
