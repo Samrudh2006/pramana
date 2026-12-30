@@ -1175,6 +1175,56 @@ class OpenAILogs(unittest.TestCase):
         self.assertEqual(found, ["PRM-002", "PRM-008"])
 
 
+class EveryCommandThatTakesEvidenceNamesItsErrors(unittest.TestCase):
+    """The class of fault, held by a test that walks the parser.
+
+    verify, ingest, policy-diff, derive and diff each had a way of dropping the errors that
+    reading evidence produced - one crashed on them, one counted them into a JSON field and
+    printed nothing, one read a key that was not there. A command added tomorrow would inherit
+    that, so the parser is walked rather than a list being trusted: any subcommand that takes
+    evidence must be named, and each named one must name a broken line on stderr.
+    """
+
+    def subcommands(self):
+        parser = pramana.build_parser()
+        found = {}
+        for action in parser._actions:
+            choices = getattr(action, "choices", None)
+            if isinstance(choices, dict):
+                found.update(choices)
+        return found
+
+    def test_every_subcommand_that_takes_evidence_is_named(self):
+        taking = set()
+        for name, sub in self.subcommands().items():
+            dests = {a.dest for a in sub._actions}
+            if dests & {"evidence", "input"}:
+                taking.add(name)
+        self.assertEqual(sorted(taking - set(pramana.EVIDENCE_COMMANDS)), [],
+                         "a command takes evidence and is not in EVIDENCE_COMMANDS")
+
+    def test_each_named_command_names_a_broken_line(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            with open(os.path.join(temp, "good.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/x"}}) + "\n")
+            with open(os.path.join(temp, "broken.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write("not json\n")
+            policy = os.path.join(HERE, "scenarios", "policy.json")
+            commands = {
+                "verify": ["verify", policy, temp],
+                "ingest": ["ingest", temp],
+                "policy-diff": ["policy-diff", policy, os.path.join(HERE, "examples", "policy-v4-stricter.json"),
+                                "--evidence", temp],
+                "derive": ["derive", temp],
+            }
+            for name, argv in commands.items():
+                result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), *argv],
+                                        capture_output=True, text=True)
+                self.assertNotIn("Traceback", result.stderr, name)
+                self.assertIn("broken.jsonl", result.stderr, "%s did not name the broken file: %s" % (name, result.stderr))
+
+
 class AClearedFindingMayBeAnUnreadLine(unittest.TestCase):
     """diff said a finding was fixed when the second run simply could not read its line."""
 

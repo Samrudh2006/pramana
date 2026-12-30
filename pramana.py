@@ -2379,7 +2379,19 @@ def cmd_export(args):
     return 0
 
 
-def main(argv=None) -> int:
+# The subcommands that read evidence. Kept here rather than inferred so a test can walk the
+# parser and refuse a new command that takes evidence without being named: the whole class of
+# fault this list guards is a command that is handed evidence errors and drops them, and a
+# command added tomorrow would inherit the fault silently.
+EVIDENCE_COMMANDS = ("verify", "ingest", "policy-diff", "derive", "diff", "scenarios", "export")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The command line, built where a test can walk it.
+
+    `main` was the only place this existed, so a test could not ask the parser which commands
+    take evidence - it had to hard-code the list, which is the list it was meant to check.
+    """
     ap = argparse.ArgumentParser(prog="pramana", description="Deterministic policy drift verifier for AI agents.")
     ap.add_argument("--version", action="version", version=f"pramana {VERSION}")
     sub = ap.add_subparsers(dest="command")
@@ -2441,7 +2453,11 @@ def main(argv=None) -> int:
     e.add_argument("--evidence", default=None,
                    help="the JSONL evidence the report was built from, so SARIF findings point at a line")
     e.set_defaults(func=cmd_export)
+    return ap
 
+
+def main(argv=None) -> int:
+    ap = build_parser()
     args = ap.parse_args(argv)
     if not getattr(args, "func", None):
         ap.print_help()
