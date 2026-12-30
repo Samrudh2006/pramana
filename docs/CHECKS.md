@@ -299,3 +299,9 @@ finding - which a reader takes as satisfied.
 clause that is missing, and a test holds the shipped policy to leaving none. It is the same fault
 as a clause that can never match, read from the other side: there the policy looked protective, here
 the verdict looked complete.
+
+The text output and the JSON block have to carry the same facts. The text named the unreachable
+checks and `coverage.without_finding` did not, so a pipeline reading JSON could not tell a satisfied
+check from one that could not fire - the same gap, still open on the machine-readable path. Both
+carry `unreachable` now, with the missing clause for each, and a test asserts the two agree and that
+asking for coverage does not move the hash.

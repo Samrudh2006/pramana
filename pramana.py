@@ -1976,10 +1976,15 @@ def cmd_verify(args):
             # report rather than the coverage that happened to be asked for.
             fired = sorted({v["check"] for v in violations})
             payload = dict(report)
+            unreachable = unreachable_checks(policy)
             payload["coverage"] = {
                 "checks": len(CHECKS),
                 "with_finding": fired,
                 "without_finding": [c for c in sorted(CHECKS) if c not in fired],
+                # The text output names the checks this policy leaves with nothing to compare
+                # against; the machine-readable block said only which checks found nothing, so a
+                # pipeline could not tell a check that was satisfied from one that could not fire.
+                "unreachable": [{"check": check, "clause": clause} for check, clause in unreachable],
                 "note": "added after report_sha256 was computed; not part of the hash",
             }
         if since is not None:

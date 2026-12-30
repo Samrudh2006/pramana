@@ -3052,6 +3052,27 @@ class APolicyThatCannotReachACheckSaysSo(unittest.TestCase):
             self.assertIn("PRM-010 has nothing to check: declared.limits.max_repeats is not declared",
                           result.stdout)
 
+    def test_the_json_block_carries_the_same_fact(self):
+        # the text output named the unreachable checks and the machine-readable block did not, so a
+        # pipeline reading JSON could not tell a satisfied check from one that could not fire
+        with tempfile.TemporaryDirectory() as temp:
+            policy = os.path.join(temp, "thin.json")
+            with open(policy, "w", encoding="utf-8") as fh:
+                json.dump({"id": "thin", "declared": {"tools": {"allow": ["read_file"]}}}, fh)
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "read_file",
+                                     "args": {"path": "/tmp/work/a.md"}}) + "\n")
+            plain = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, trace,
+                                    "--json"], capture_output=True, text=True)
+            covered = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, trace,
+                                      "--coverage", "--json"], capture_output=True, text=True)
+            self.assertEqual(json.loads(plain.stdout)["report_sha256"],
+                             json.loads(covered.stdout)["report_sha256"], "asking for coverage moved the hash")
+            block = json.loads(covered.stdout)["coverage"]
+            self.assertEqual(len(block["unreachable"]), len(pramana.CHECKS) - 1)
+            self.assertEqual(block["unreachable"][0], {"check": "PRM-002", "clause": "declared.tools.deny"})
+
 
 class TheGeneratedOrdinaryTracesBreakNoClause(unittest.TestCase):
     """The generator has to respect every limit the policy declares, not only the ones it thought of.
