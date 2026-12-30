@@ -75,13 +75,14 @@ def main() -> int:
                     help="repeat for paragraphs, the way git does; joined with a blank line")
     ap.add_argument("-F", "--message-file", default="")
     ap.add_argument("--dry-run", action="store_true",
-                    help="run every check this script makes and commit nothing: the way to see "
-                         "what it would refuse, without editing a file in the working tree to find out")
+                    help="run every check this script makes, including the message, and commit "
+                         "nothing: the way to see what it would refuse without editing a file in the "
+                         "working tree to find out")
     ap.add_argument("--identity", default=EXPECTED,
                     help="the identity this commit will carry; anything but the owner's is refused")
     args = ap.parse_args()
     message = compose(args.message)
-    if not message and not args.message_file and not args.dry_run:
+    if not message and not args.message_file:
         print("error: give -m or -F; this script does not open an editor", file=sys.stderr)
         return 2
     if args.identity.strip() != EXPECTED:

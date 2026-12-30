@@ -2329,6 +2329,14 @@ class AProbeDoesNotEditTheWorkingTree(unittest.TestCase):
         build = source.index('command = ["-c", "user.name=%s"')
         self.assertLess(dry, build)
 
+    def test_a_dry_run_still_needs_a_message(self):
+        # the message is the one thing a commit writes that no later gate can check, so a
+        # rehearsal that skips it is a rehearsal of part of the commit
+        result = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "commit.py"), "--dry-run"],
+                                cwd=HERE, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("give -m or -F", result.stderr, result.stderr)
+
     def test_the_marker_refusal_is_covered_here_rather_than_by_editing_a_file(self):
         # the refusal has a test that builds its own temporary repository; that is the probe
         source = open(os.path.join(HERE, "tests", "test_pramana.py"), encoding="utf-8").read()
