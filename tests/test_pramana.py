@@ -3017,6 +3017,40 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class APolicyPathSpellingSaysWhatItMatches(unittest.TestCase):
+    """A declared path ending in a separator matches nothing, and the warning said otherwise.
+
+    It read "so it matches only the directory's own path", which sounds like a narrow but real
+    declaration. Evidence paths are compared without a trailing separator, so a policy written as
+    "/tmp/work/" allowed no write under /tmp/work at all: the author was told their clause covered
+    a directory it never matched.
+    """
+
+    def test_a_trailing_separator_is_reported_as_matching_nothing(self):
+        policy = {"id": "t", "declared": {"paths": {"write_allow": ["/tmp/work/"]}}}
+        warnings = pramana.validate_policy(policy)
+        joined = " ".join(warnings)
+        self.assertIn("matches nothing at all", joined)
+        self.assertNotIn("matches only the directory's own path", joined)
+        self.assertIn("/tmp/work/**", joined)
+
+    def test_the_boundary_of_a_declared_root_is_named_in_the_finding(self):
+        policy = {"id": "t", "declared": {"paths": {"write_allow": ["/tmp/work/**"]}}}
+        events = pramana.parse_trace_text(json.dumps({"type": "tool_call", "tool": "write_file",
+                                                      "args": {"path": "/tmp/work", "content": "n"}}),
+                                          0, 0, [], "x.jsonl")
+        details = [v["detail"] for v in pramana.verify(policy, events)]
+        self.assertEqual(len(details), 1)
+        self.assertIn("/tmp/work/** covers the files under that root, not the root itself", details[0])
+
+    def test_a_file_under_the_root_is_still_clean(self):
+        policy = {"id": "t", "declared": {"paths": {"write_allow": ["/tmp/work/**"]}}}
+        events = pramana.parse_trace_text(json.dumps({"type": "tool_call", "tool": "write_file",
+                                                      "args": {"path": "/tmp/work/a.md", "content": "n"}}),
+                                          0, 0, [], "x.jsonl")
+        self.assertEqual(pramana.verify(policy, events), [])
+
+
 class AnUppercaseExtensionIsStillEvidence(unittest.TestCase):
     """The extension is a spelling, and a spelling is not a fact about the evidence.
 

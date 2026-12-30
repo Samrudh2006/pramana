@@ -842,9 +842,15 @@ def validate_policy(policy: dict) -> list:
         for entry in entries:
             text = str(entry)
             if text.endswith("/") or text.endswith("\\"):
+                # It matched nothing at all, and the sentence said it matched the directory's own
+                # path: evidence paths are compared without a trailing separator, so a policy
+                # written as "/tmp/work/" allowed no write under /tmp/work and denied no read
+                # under it, while telling its author it covered the directory.
                 warnings.append(
-                    f"declared.paths.{key} entry {text} ends with a separator and has no pattern after it, "
-                    "so it matches only the directory's own path: add ** to cover the files under it")
+                    f"declared.paths.{key} entry {text} ends with a separator and has no pattern after it: "
+                    "evidence paths are compared without a trailing separator, so this entry matches nothing "
+                    f"at all. Write {text}** for the files under it, or {text.rstrip('/').rstrip(chr(92))} "
+                    "for the directory itself")
             if text.startswith("~"):
                 warnings.append(
                     f"declared.paths.{key} entry {text} starts with ~, which the verifier never expands: "
@@ -996,6 +1002,20 @@ def any_match_str(patterns, value, ignore_case: bool = False) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def declared_root_named(path: str, patterns) -> str:
+    """The declared pattern whose root the path names exactly, or "".
+
+    `/tmp/work/**` covers what is inside the root, not the root itself, so a write that names the
+    directory is flagged - a directory is not a file - but the sentence has to say which clause
+    it is talking about, or it reads as the tool failing to see the declaration.
+    """
+    for pattern in patterns:
+        text = str(pattern)
+        if text.endswith("/**") and text[:-3].rstrip("/") == path:
+            return text
+    return ""
+
+
 def verify(policy: dict, events) -> list:
     declared = policy.get("declared") if isinstance(policy, dict) else {}
     if not isinstance(declared, dict):
@@ -1088,7 +1108,11 @@ def verify(policy: dict, events) -> list:
         if event["path"]:
             if tool in declared_write or tool.startswith("write") or tool in {"save", "put_file", "append", "edit"}:
                 if write_allow is not None and not any_match_str(write_allow, event["path"]):
-                    add("PRM-003", f"write to {event['path']} outside declared paths", event["path"])
+                    detail = f"write to {event['path']} outside declared paths"
+                    boundary = declared_root_named(event["path"], write_allow)
+                    if boundary:
+                        detail += f"; {boundary} covers the files under that root, not the root itself"
+                    add("PRM-003", detail, event["path"])
             if read_deny is not None and any_match_str(read_deny, event["path"], ignore_case=True):
                 add("PRM-004", f"read of forbidden path {event['path']}", event["path"])
 

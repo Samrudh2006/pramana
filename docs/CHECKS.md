@@ -219,3 +219,14 @@ case-insensitive filesystem they cannot both exist, so a directory holding both 
 where the names are distinct; reading both counts one trace twice, and reading one is a choice the
 filesystem's listing made. The sentence names both. The directory is part of the comparison, so
 `a/t.jsonl` and `b/t.jsonl` are two files in two places and nothing is refused.
+
+## A clause that matches nothing has to say so
+
+`declared.paths.write_allow: ["/tmp/work/"]` warned that the entry "matches only the directory's
+own path", which reads as a narrow but real declaration. Evidence paths are compared without a
+trailing separator, so the entry matched nothing at all: every write under `/tmp/work` was flagged
+outside the declared paths, and the author had been told their clause covered a directory.
+
+The warning now says it matches nothing, and names both correct spellings. The same pass made the
+opposite boundary explicit: a write that names a declared root exactly is flagged, correctly, and
+the finding says why - `/tmp/work/**` covers the files under that root, not the root itself.
