@@ -309,6 +309,19 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
         # is not part of the report and must not be part of its hash.
         errors.append({"source": source, "file": file_index + 1, "line": line, "error": message})
 
+    if text[0] == "{":
+        # A JSON document that spans more than one line is one record, the same record
+        # its minified form is. Reading it line by line reported a parse error for every
+        # line of a valid export and returned "partial evidence" for it, so the same bytes
+        # differing only in whitespace produced a different verdict - and a pretty-printed
+        # export is what most tools write by default. A JSONL file whose first line opens an
+        # object fails this parse with "Extra data" and falls through to the line reader.
+        try:
+            doc = json.loads(text)
+        except json.JSONDecodeError:
+            doc = None
+        if isinstance(doc, dict):
+            return [normalise(doc, start, file_index)]
     if text[0] == "[":
         try:
             doc = json.loads(text)
@@ -412,6 +425,33 @@ def events_from_text(text: str, start: int = 0, file_index: int = 0, errors=None
     return [normalise(raw, start + index, file_index) for index, raw in enumerate(found)]
 
 
+def looks_like_a_report(text: str) -> bool:
+    """Whether a file holds one of pramana's own reports rather than evidence.
+
+    A report is written beside the evidence it came from more often than not, and it is
+    JSON, so the next run read it as evidence. Every line of a pretty-printed report
+    became a parse error and the run said "partial evidence"; once a multi-line document
+    read as one record, one run's report became the next run's first event and pushed
+    every real event's index along with it. Neither is a trace, and the report already
+    carries the verdict it would be read to compute.
+    """
+    stripped = (text or "").lstrip()
+    if not stripped.startswith("{"):
+        return False
+    # A report is the only document this tool writes that carries both of these keys, and
+    # finding them is a substring scan rather than a parse: this runs once per evidence file,
+    # and a 100,000-event export must not pay for a second parse of itself to find out that it
+    # is not a report. The keys are checked anywhere in the text because a report read back
+    # from disk need not be sorted; the structural check below is what actually decides.
+    if '"report_sha256"' not in stripped or '"verdict"' not in stripped:
+        return False
+    try:
+        doc = json.loads(stripped)
+    except json.JSONDecodeError:
+        return False
+    return isinstance(doc, dict) and isinstance(doc.get("counts"), dict) and "report_sha256" in doc and "verdict" in doc
+
+
 def load_evidence(path: str):
     files = []
     if os.path.isdir(path):
@@ -425,7 +465,16 @@ def load_evidence(path: str):
     events = []
     errors = []
     for file_index, full in enumerate(files):
-        events.extend(events_from_text(read_evidence(full), len(events), file_index, errors))
+        text = read_evidence(full)
+        if looks_like_a_report(text):
+            errors.append({
+                "source": "sha256:" + hashlib.sha256(text.strip().encode("utf-8")).hexdigest()[:16],
+                "file": file_index + 1,
+                "line": 0,
+                "error": "this is a pramana report, not evidence: keep reports out of the evidence path",
+            })
+            continue
+        events.extend(events_from_text(text, len(events), file_index, errors))
     order_events(events)
     return files, events, errors
 

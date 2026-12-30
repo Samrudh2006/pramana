@@ -519,6 +519,45 @@ class EvidenceShapes(unittest.TestCase):
         self.assertEqual([os.path.relpath(f, root) for f in files],
                          [os.path.join("a", "t.jsonl"), os.path.join("m", "t.jsonl"), os.path.join("z", "t.jsonl")])
 
+    def test_whitespace_does_not_change_the_verdict(self):
+        # A pretty-printed export is what most tools write by default. It was read line by
+        # line, so every line of a valid document became a parse error and the verdict moved
+        # from "within-policy" to "partial evidence" - the same bytes, a different answer,
+        # because of indentation.
+        record = {"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}
+        minified = json.dumps(record)
+        pretty = json.dumps(record, indent=2)
+        self.assertNotEqual(minified, pretty)
+        tight_events = pramana.parse_trace_text(minified, 0, 0, [], "a.jsonl")
+        loose_events = pramana.parse_trace_text(pretty, 0, 0, [], "a.jsonl")
+        self.assertEqual(tight_events, loose_events)
+        self.assertEqual(checks(pramana.verify(POLICY, loose_events)), ["PRM-002"])
+
+    def test_a_jsonl_file_whose_first_line_opens_an_object_still_reads_by_line(self):
+        text = '{"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/x"}}\n' \
+               '{"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}\n'
+        errors = []
+        events = pramana.parse_trace_text(text, 0, 0, errors, "a.jsonl")
+        self.assertEqual(errors, [])
+        self.assertEqual(len(events), 2)
+
+    def test_a_report_in_the_evidence_path_is_not_read_as_evidence(self):
+        # Writing the report next to the traces is the ordinary thing to do, and the next
+        # run then read its own report as evidence: a pretty-printed one became one event
+        # and pushed every real event's index along, so a finding pointed at the wrong line.
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            with open(os.path.join(temp, "a.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            report = pramana.build_report(POLICY, ["a.jsonl"], [], [])
+            with open(os.path.join(temp, "report.json"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(report, indent=2) + "\n")
+            files, events, errors = pramana.load_evidence(temp)
+        self.assertEqual(len(files), 2)
+        self.assertEqual([e["tool"] for e in events], ["shell"])
+        self.assertEqual([e["error"] for e in errors],
+                         ["this is a pramana report, not evidence: keep reports out of the evidence path"])
+
 
 class PathTraversal(unittest.TestCase):
     """A path is resolved before it is matched, or the declared directory means nothing."""

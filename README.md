@@ -161,6 +161,16 @@ cat trace.jsonl | python3 pramana.py verify scenarios/policy.json -
 report is the same one the file produces - the file name is not part of the hash. Before this, `-` was read as a path
 and the answer was "evidence not found: -", naming a file that was never meant to exist.
 
+A file holding one JSON object reads as one record however it is indented, the same way a JSON array reads as an array
+of them. It used to be read line by line, so a pretty-printed export - which is what most exporters write by default -
+came back as one parse error per line and the verdict "partial evidence": the same bytes, differing only in whitespace,
+gave a different answer.
+
+A pramana report sitting in the evidence path is named on stderr and skipped rather than read as evidence. Writing
+`--report` next to the traces is the ordinary thing to do, and the run after it used to take its own report as input:
+every line of a pretty-printed one became a parse error, and once a document read as one record it became an event and
+pushed every real event's index along with it.
+
 `gen_ai.tool.name` (or an `execute_tool` span) names the tool, `gen_ai.tool.call.arguments` becomes the arguments,
 `gen_ai.agent.name` or the resource's `service.name` becomes the agent, and a `pramana.approval` attribute becomes an
 approval recorded before that span's call. OTLP JSON, a flat span list, OTLP AnyValue attributes or a plain attribute
@@ -349,11 +359,11 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **25.5 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 23.2-27.1 ms, about 784,314 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **131.2 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 127.2-153.8 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **22.4 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 22.1-26.0 ms, about 892,857 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **129.4 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 127.3-135.7 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **179** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **182** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 | **6 of 6** page examples the CLI reproduces | the six traces the page ships, run through `pramana.py` with the page's own policy, byte-identical to the hashes the panel shows | `results/example-hashes.json -> summary` | `python3 scripts/check_example_hashes.py` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
