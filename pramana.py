@@ -575,7 +575,7 @@ def unmatched_evidence_note(path: str) -> str:
     for root, dirs, names in os.walk(path):
         dirs.sort()
         for name in sorted(names):
-            if not name.endswith((".json", ".jsonl")):
+            if not is_session_file(name):
                 skipped.append(os.path.relpath(os.path.join(root, name), path))
     if not skipped:
         return ""
@@ -598,7 +598,7 @@ def load_evidence(path: str, notes=None):
         for root, dirs, names in os.walk(path):
             dirs.sort()  # the walk order decides event indexes, so it cannot be left to the filesystem
             for name in sorted(names):
-                if name.endswith((".jsonl", ".json")):
+                if is_session_file(name):
                     files.append(os.path.join(root, name))
     else:
         files = [path]
@@ -1515,6 +1515,17 @@ def detect_format(text: str) -> str:
     return ""
 
 
+def is_session_file(name: str) -> bool:
+    """Whether a file name is one this tool reads: .json or .jsonl, in any case.
+
+    The extension is a spelling, and a spelling is not a fact about the evidence. A directory
+    holding `TRACE.JSONL` - an export from a tool that upper-cases its file names, or a file that
+    came off a case-insensitive filesystem where the name was typed in capitals - was refused as
+    "holds no .json or .jsonl file", which is the tool declining to read a trace it can read.
+    """
+    return name.lower().endswith((".json", ".jsonl"))
+
+
 def session_files(path: str) -> list:
     """Every session file under a path, in a fixed order.
 
@@ -1528,7 +1539,7 @@ def session_files(path: str) -> list:
     for root, dirs, names in os.walk(path):
         dirs.sort()
         for name in sorted(names):
-            if name.endswith((".json", ".jsonl")):
+            if is_session_file(name):
                 files.append(os.path.join(root, name))
     return files
 

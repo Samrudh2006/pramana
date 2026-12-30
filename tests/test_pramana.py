@@ -3017,6 +3017,33 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class AnUppercaseExtensionIsStillEvidence(unittest.TestCase):
+    """The extension is a spelling, and a spelling is not a fact about the evidence.
+
+    A directory holding `TRACE.JSONL` - an export from a tool that upper-cases its file names, or
+    a name typed in capitals on a case-insensitive filesystem - was refused with "holds no .json
+    or .jsonl file", which is the tool declining to read a trace it can read.
+    """
+
+    def test_a_directory_of_uppercase_names_is_read(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with open(os.path.join(temp, "TRACE.JSONL"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            files, events, errors = pramana.load_evidence(temp)
+            self.assertEqual(len(files), 1)
+            self.assertEqual([e["tool"] for e in events], ["shell"])
+            self.assertEqual(errors, [])
+            found, per_file, skipped = pramana.ingest_path(temp)
+            self.assertEqual([e["tool"] for e in found], ["shell"])
+            self.assertEqual(skipped, [])
+
+    def test_the_extension_test_ignores_case_only(self):
+        self.assertTrue(pramana.is_session_file("a.JSON"))
+        self.assertTrue(pramana.is_session_file("a.JsonL"))
+        self.assertFalse(pramana.is_session_file("a.log"))
+        self.assertFalse(pramana.is_session_file("a.json.bak"))
+
+
 class ARecordingTakenUnderLoadIsNotPublished(unittest.TestCase):
     """The gate judged the box it ran on and never the box the recording came from.
 

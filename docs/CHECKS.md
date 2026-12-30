@@ -202,3 +202,14 @@ The ceiling is on the ambient load, not on the peak. The peak is sampled while `
 bursts are running, so on one core it read 0.34 on a box that was at 0.13 before the run started:
 the first version of this gate refused a recording taken on a quiet machine. A ceiling on the peak
 measures the measurement.
+
+## A spelling is not a fact about the evidence
+
+`.jsonl` and `.JSONL` are the same extension. A directory holding `TRACE.JSONL` was refused with
+"holds no .json or .jsonl file, so no evidence was read", which is the tool declining to read a
+trace it can read: a tool that upper-cases its export names, or a name typed in capitals on a
+case-insensitive filesystem, was enough. The extension test now compares lower-cased names, in one
+helper used by the directory walk, the session reader and the note that explains an empty one.
+
+Same family as CRLF against LF, a backslash path separator, and a thousands separator: the code
+was reading how a platform spells a thing instead of what the thing is.
