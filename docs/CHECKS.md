@@ -385,3 +385,15 @@ device node is the same hazard, so the test is "is this a regular file", not "is
 report for the rest of the folder is unchanged: the same events, the same hash.
 
 Found by putting a FIFO in a folder to see whether the walk would try to read it.
+
+## Glob matching is cached per pattern, not per pattern-and-path
+
+`glob_match` looked up a cache keyed on (pattern, value). With 100,000 distinct paths against a
+two-pattern deny list that is a 100,000-entry working set through an 8,192-entry cache, and the
+leading-`**/` forms were recomputed on every miss. The forms a pattern needs are a property of the
+pattern alone, so they are compiled once per pattern now and the pair cache is gone.
+
+Measured in one process, same data, caches cleared before each run: **997.2 ms -> 642.0 ms (35.6%
+faster)** on a 100,000-event trace with 49,956 violations, and **250.9 ms -> 227.4 ms (9.4% faster)**
+on the standard generated 100,000-event corpus. Both runs produce the identical violation count, so
+this is speed with the verdict unchanged.

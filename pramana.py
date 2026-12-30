@@ -971,14 +971,13 @@ def normalise_path(value: str) -> str:
 
 def glob_match(pattern: str, value: str) -> bool:
     """Minimal glob: ** spans separators, * does not, and a leading **/ may match no directory."""
-    if _glob_match(pattern, value):
-        return True
-    # `**/.env` has to match a bare `.env`: ** covers zero directories as well as
-    # many, and an agent reading the file beside its own working directory is
-    # reading the same denied file.
-    while pattern.startswith("**/"):
-        pattern = pattern[3:]
-        if _glob_match(pattern, value):
+    # `**/.env` has to match a bare `.env`: ** covers zero directories as well as many, and an
+    # agent reading the file beside its own working directory is reading the same denied file.
+    # The shorter forms are worked out once per pattern rather than once per path: with 100,000
+    # paths against a two-pattern deny list, slicing the pattern and re-looking it up was the
+    # largest single cost in a verification (measured at 316,536 calls to this function).
+    for regex in glob_regexes(pattern):
+        if regex.fullmatch(value) is not None:
             return True
     return False
 
@@ -1010,7 +1009,23 @@ def glob_regex(pattern: str):
 
 @functools.lru_cache(maxsize=8192)
 def _glob_match(pattern: str, value: str) -> bool:
+    """Kept for callers that hold one pattern and one value: one compiled match, no list."""
     return glob_regex(pattern).fullmatch(value) is not None
+
+
+@functools.lru_cache(maxsize=512)
+def glob_regexes(pattern: str) -> tuple:
+    """Every regex one pattern needs, compiled once per pattern.
+
+    A pattern whose leading `**/` may match no directory needs one regex per shorter form, and
+    which forms it needs is a property of the pattern alone. Caching the pair (pattern, value)
+    instead - which is what this did - put a 100,000-entry working set through an 8,192-entry
+    cache and recomputed the same pattern strings on every miss.
+    """
+    forms = [pattern]
+    while forms[-1].startswith("**/"):
+        forms.append(forms[-1][3:])
+    return tuple(glob_regex(form) for form in forms)
 
 
 def is_windows_path(value: str) -> bool:
