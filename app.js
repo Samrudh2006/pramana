@@ -144,7 +144,12 @@
   function $(id) { return document.getElementById(id); }
 
   function loadJson(url) {
-    return fetch(url).then(function (r) {
+    /* The script tag is keyed by the build, so app.js is always this deploy's. The JSON it
+       paints was not keyed at all: a deploy changed results/example-hashes.json and the page
+       kept showing the copy the CDN had cached for ten minutes - last deploy's numbers beside
+       this deploy's code, on a page whose claim is that the numbers are the measured ones. */
+    var keyed = ASSET_VERSION ? url + (url.indexOf("?") === -1 ? "?" : "&") + "v=" + encodeURIComponent(ASSET_VERSION) : url;
+    return fetch(keyed).then(function (r) {
       if (!r.ok) throw new Error(url);
       return r.json();
     });

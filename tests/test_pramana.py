@@ -2231,6 +2231,41 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class TheDataFilesAreFetchedWithTheDeploy(unittest.TestCase):
+    """A deploy changed results/example-hashes.json and the page kept painting the old copy.
+
+    The script tag carries the build as ?v=, so app.js is always the deploy's own; the four
+    JSON files it paints were fetched by bare path, and the CDN's ten-minute cache served the
+    previous deploy's copy. A first-time visitor could see last deploy's numbers beside this
+    deploy's code - on a page whose whole claim is that its numbers are the measured ones.
+    """
+
+    def run_node(self, script):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        result = subprocess.run([node, "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout
+
+    def test_load_json_keys_the_url_with_the_deploy(self):
+        source = open(os.path.join(HERE, "app.js"), encoding="utf-8").read()
+        body = re.search(r"function loadJson\(url\) \{.*?\n  \}", source, re.S).group(0)
+        script = ("var ASSET_VERSION = '1.7.7-abc1234';\n"
+                  "var seen = [];\n"
+                  "function fetch(u) { seen.push(u); return Promise.resolve({ok: true, json: function () { return {}; }}); }\n"
+                  + body + "\n"
+                  "loadJson('results/example-hashes.json').then(function () { console.log(seen[0]); });\n")
+        out = self.run_node(script).strip()
+        self.assertIn("results/example-hashes.json?v=1.7.7-abc1234", out)
+
+    def test_every_painted_data_file_goes_through_load_json(self):
+        source = open(os.path.join(HERE, "app.js"), encoding="utf-8").read()
+        for name in ("measurement.json", "checks-index.json", "sample-report.json", "example-hashes.json"):
+            self.assertIn('loadJson("results/%s")' % name, source)
+        self.assertNotIn("fetch(\"results/", source)
+
+
 class ThePageScriptIsExecutedNotJustParsed(unittest.TestCase):
     """A JavaScript change that throws on its first frame passed every gate here.
 
