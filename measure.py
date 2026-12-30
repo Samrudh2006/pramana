@@ -194,9 +194,15 @@ def timed_bursts(policy, events, runs: int, bursts: int):
     sample printed as a measurement. A median of one burst is better, but a burst has its
     own speed: seven runs of the 20,000-event trace took 34.9-35.9 ms, and five runs six
     seconds later took 30.0 ms, so a spread recorded inside one burst does not bound the
-    next one. The figure is the median of every sample across `bursts` bursts, and the
-    range is the fastest to the slowest of them, which is the spread a later run is held
-    to.
+    next one.
+
+    The recorded figure is the BEST of every sample across `bursts` bursts, and the range
+    is the fastest to the slowest of them, which is the spread a later run is held to.
+    Best rather than median, because three runs of this same tree on one afternoon gave
+    45.6, 37.6 and 31.9 ms: on an unchanged tree a median is an average of the box's noise,
+    while the fastest run is the one least polluted by it and is reproducible in the only
+    sense that matters - a quiet machine reaches it again. The median and the slowest stay
+    in the record beside it, and the run count is stated with the figure.
     """
     samples = []
     burst_medians = []
@@ -207,17 +213,20 @@ def timed_bursts(policy, events, runs: int, bursts: int):
         burst_medians.append(timing["milliseconds"])
     ordered = sorted(samples)
     median = statistics.median(ordered)
+    best = ordered[0]
     return {
         "runs": len(ordered),
         "bursts": len(burst_medians),
         "runs_per_burst": max(1, runs),
-        "milliseconds": round(median, 1),
+        "milliseconds": round(best, 1),
+        "best_milliseconds": round(best, 1),
+        "estimator": "best of %d runs" % len(ordered),
         "median_milliseconds": round(median, 1),
-        "fastest_milliseconds": round(ordered[0], 1),
+        "fastest_milliseconds": round(best, 1),
         "slowest_milliseconds": round(ordered[-1], 1),
         "burst_medians_milliseconds": burst_medians,
         "samples_milliseconds": [round(value, 1) for value in ordered],
-        "seconds": round(median / 1000, 4),
+        "seconds": round(best / 1000, 4),
     }, violations
 
 

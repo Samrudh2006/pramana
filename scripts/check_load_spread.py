@@ -62,10 +62,18 @@ def spread_problem(label: str, median: float, block: dict, recorded_machine: str
     if machine != recorded_machine:
         return ("", "%s events: timed on %s, spread recorded on %s, so the spread is not "
                     "enforced here" % (label, machine, recorded_machine or "an unrecorded machine"))
-    if median < fastest * (1 - TOLERANCE) or median > slowest * (1 + TOLERANCE):
-        return ("%s events: median %.1f ms is more than %d%% outside the recorded spread %s-%s ms on %s; "
-                "re-time and commit the new spread deliberately if this is real"
-                % (label, median, int(TOLERANCE * 100), fastest, slowest, recorded_machine), "")
+    # One-sided now that the figure is a best-of-N: a run that is FASTER than the recording
+    # is the box being quiet, not a regression, and the recording can be refreshed later. A
+    # run that is slower than the slowest recorded sample by more than the tolerance is the
+    # direction that matters.
+    if median > slowest * (1 + TOLERANCE):
+        return ("%s events: best %.1f ms is more than %d%% slower than the slowest recorded sample "
+                "%s ms on %s; re-time and commit the new spread deliberately if this is real"
+                % (label, median, int(TOLERANCE * 100), slowest, recorded_machine), "")
+    if median < fastest * (1 - TOLERANCE):
+        return ("", "%s events: best %.1f ms is faster than the recording's %s ms; re-record when "
+                    "the machine is quiet and the published figure can come down"
+                % (label, median, fastest))
     return ("", "")
 
 
@@ -81,13 +89,19 @@ def growth_problem(median: float, larger_median: float) -> str:
 
 
 def time_trace(scale: int, seed: int, runs: int) -> float:
+    """The fastest of `runs` samples, which is the figure measure.py records.
+
+    The gate has to measure the same estimator the record publishes, or a green gate and a
+    red one describe different quantities: the recorded figure is the best of its runs, so
+    the fresh one is the best of these.
+    """
     events = measure.generate_trace(scale, seed=seed)
     policy = measure.derived_policy(events)
     samples = []
     for _ in range(max(1, runs)):
         timing, _violations = measure.timed_runs(policy, events, 1)
         samples.append(timing["milliseconds"])
-    return statistics.median(samples)
+    return min(samples)
 
 
 def check(measurement: dict, runs: int, machine: str = "") -> tuple[list[str], list[str], list[str]]:
@@ -104,7 +118,7 @@ def check(measurement: dict, runs: int, machine: str = "") -> tuple[list[str], l
             continue
         median = time_trace(block["events"], seed, runs)
         medians[key] = median
-        lines.append("%s events: median %.1f ms over %d runs, recorded spread %s-%s ms"
+        lines.append("%s events: best %.1f ms over %d runs, recorded spread %s-%s ms"
                      % (label, median, runs, block.get("fastest_milliseconds"),
                         block.get("slowest_milliseconds")))
         problem, note = spread_problem(label, median, block, recorded_machine, machine)

@@ -2554,12 +2554,19 @@ class TheLoadSpreadGuard(unittest.TestCase):
         problem, note = self.guard.spread_problem("20,000", 33.0, self.BLOCK, "linux-box", "linux-box")
         self.assertEqual((problem, note), ("", ""))
 
-    def test_a_median_far_outside_the_recorded_spread_is_a_problem(self):
+    def test_a_best_far_slower_than_the_recording_is_a_problem(self):
         # a real regression, not machine noise: 60 ms against a recorded 31.1-39.2
         problem, note = self.guard.spread_problem("20,000", 60.0, self.BLOCK, "linux-box", "linux-box")
-        self.assertIn("outside the recorded spread", problem)
+        self.assertIn("slower than the slowest recorded sample", problem)
         self.assertIn("linux-box", problem)
         self.assertEqual(note, "")
+
+    def test_a_best_faster_than_the_recording_is_a_note_not_a_problem(self):
+        # the figure is a best-of-N now, so being faster than the recording is a quiet box
+        # rather than a regression: the recording can come down, and nothing is broken
+        problem, note = self.guard.spread_problem("20,000", 25.0, self.BLOCK, "linux-box", "linux-box")
+        self.assertEqual(problem, "")
+        self.assertIn("faster than the recording", note)
 
     def test_the_edges_are_not_exact(self):
         # a fresh median is not the recorded sample: 29.0 is just under 31.1 and is the
