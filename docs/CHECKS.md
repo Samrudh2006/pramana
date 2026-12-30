@@ -197,3 +197,8 @@ Western-grouped one is being asked to notice a difference the page cannot explai
 The rule: the page formats numbers with a fixed locale, in one helper, and a test refuses a second
 locale-aware call site. Found on the live page after the load condition landed, which is where the
 grouping was first visible because the sentence beside it now carries two more numbers.
+
+The ceiling is on the ambient load, not on the peak. The peak is sampled while `measure.py`'s own
+bursts are running, so on one core it read 0.34 on a box that was at 0.13 before the run started:
+the first version of this gate refused a recording taken on a quiet machine. A ceiling on the peak
+measures the measurement.

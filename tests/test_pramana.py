@@ -3037,16 +3037,21 @@ class ARecordingTakenUnderLoadIsNotPublished(unittest.TestCase):
         self.assertIn("taken under load", problem)
         self.assertIn("244.5", problem)
 
-    def test_a_peak_above_the_ceiling_is_refused_even_without_the_mark(self):
+    def test_an_ambient_load_above_the_ceiling_is_refused_without_the_mark(self):
         problem = self.gate.recording_load_problem(
-            {"load": {"milliseconds": 31.4, "load_average_max": 0.12,
-                      "larger": {"load_average_max": 0.44}}}, 0.3)
-        self.assertIn("100,000-event", problem)
+            {"load": {"milliseconds": 244.5, "load_average": 0.43}}, 0.3)
+        self.assertIn("load average of 0.43", problem)
+
+    def test_a_peak_from_the_measurement_itself_is_not_a_refusal(self):
+        # the peak is sampled while measure.py's own bursts are running: 0.34 on a box that was
+        # at 0.13 before the run started. A ceiling on the peak measures the measurement.
+        self.assertEqual(self.gate.recording_load_problem(
+            {"load": {"milliseconds": 31.7, "load_before": 0.13, "load_average_max": 0.34,
+                      "larger": {"load_average_max": 0.34}}}, 0.3), "")
 
     def test_the_quiet_recording_is_accepted(self):
         self.assertEqual(self.gate.recording_load_problem(
-            {"load": {"milliseconds": 31.4, "load_average_max": 0.12,
-                      "larger": {"load_average_max": 0.19}}}, 0.3), "")
+            {"load": {"milliseconds": 31.4, "load_before": 0.12, "load_average_max": 0.19}}, 0.3), "")
 
     def test_the_page_puts_the_load_beside_the_figure(self):
         # A source check, and it guards removal rather than behaviour: app.js is not executed by

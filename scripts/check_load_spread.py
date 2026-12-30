@@ -198,15 +198,15 @@ def recording_load_problem(measurement: dict, ceiling: float) -> str:
                 "code, so re-record on a quiet machine"
                 % (load.get("milliseconds"), load.get("events"), load.get("load_before", load.get("load_average")),
                    ceiling))
-    for key, label in (("", "20,000"), ("larger", "100,000")):
-        block = load.get(key) if key else load
-        if not block:
-            continue
-        worst = block.get("load_average_max")
-        if isinstance(worst, (int, float)) and worst > ceiling:
-            return ("the %s-event timing was recorded at a peak load average of %s, above the %.2f this "
-                    "project records at, so it describes the box rather than the code; re-record on a "
-                    "quiet machine" % (label, worst, ceiling))
+    # The ambient load, not the peak. The peak is measured while this script's own bursts are
+    # running, so on one core it reads 0.34 on a box that was at 0.13 before the run started: a
+    # ceiling on the peak measures the measurement, and this gate refused a recording taken on a
+    # quiet machine the first time it was run against one.
+    ambient = load.get("load_before", load.get("load_average"))
+    if isinstance(ambient, (int, float)) and ambient > ceiling:
+        return ("this recording was taken at a load average of %s, above the %.2f this project "
+                "records at, so its figures describe the box rather than the code; re-record on a "
+                "quiet machine" % (ambient, ceiling))
     return ""
 
 
