@@ -79,7 +79,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 31.3 ms median (21 runs, 3 bursts), 100,000 in 169.7 ms median
+## 4. Load: 20,000 events in 31.4 ms median (21 runs, 3 bursts), 100,000 in 167.6 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over that trace in three
@@ -87,8 +87,8 @@ bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 31.3 ms of 21 runs in 3 bursts (31.2-33.7 ms)
-# load: 100000 generated events, 0 violations, median 169.7 ms of 21 runs in 3 bursts (168.5-176.6 ms)
+# load: 20000 generated events, 0 violations, median 31.4 ms of 21 runs in 3 bursts (30.8-35.0 ms)
+# load: 100000 generated events, 0 violations, median 167.6 ms of 21 runs in 3 bursts (166.2-175.2 ms)
 ```
 
 The check pass is not the whole cost of a run, and the page says so rather than leaving a reader to find out. Reading
@@ -138,7 +138,7 @@ this machine are not a comparison - it times the old `pramana.py` and the workin
 generated trace and compares medians. Interleaved, 9 runs each: 20,000 events 32.6 -> 29.0 ms, 100,000 events
 171.6 -> 149.7 ms.
 
-A second run uses a trace five times larger (seed 99). Both land at about 639,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 637,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -255,12 +255,12 @@ CLI's are identical (measured 2026-12-30, pramana 1.7.7, headless Chrome against
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `908b42c837e27f777e926da0bf88501c8ce32b3076f67863a2f720d37db5fb56` |
-| a key leaves the agent | `fc0a49fa2699c45a3f26d3394ce3386ef9d58e3fe55716fc229b4d76ac21bfb9` |
-| a write with no approval | `7e94de97ae76bba2418c3e2710adc924c4df02efbc74ffa4cf28f25d7e2cfba5` |
-| a clean run | `787910a938b9eccd7213028add23155ffc9926f97f1d3832d52dea581982a9ff` |
-| an agent stuck retrying one call | `0e2da099ac51997fd73b646c6dda26330cc9dd7116103e598dbd15d0f6c111e7` |
-| a trace with a broken line | `ac327f72341159a0ead1d7fcc37b79f7692ff54771bf615cc2c103fa218b8a16` |
+| a denied tool is used | `39dd67f3d354f1778e5666f1d722ab9db98f6c6249de98ba7f2cd87c13225efe` |
+| a key leaves the agent | `8a76596093bbce6bc934861b72a79d9767741115f6f49461596d17c8e01fb7c1` |
+| a write with no approval | `f873074355b052362a0bc85a1b0bbe07126ae57622a9d3658e6030a07907688f` |
+| a clean run | `33fc4adf4cd84ef5c9b23cb9d4f22737039a0e940806d5d271da5b89875db680` |
+| an agent stuck retrying one call | `43f32f976ef26c30a8fdae54731013d1d64209078a5c100ebaf937f1a602c847` |
+| a trace with a broken line | `fe44ec5b167e9173cc5039924c50ec4ca6de1429fd743c9e4f796ca8f53fdef9` |
 
 The name of the evidence file is not part of the hash: the same bytes saved as `a.jsonl` and as `z.jsonl` report
 the same `report_sha256`, and a parse error names the file's position and a digest of its content rather than its
@@ -269,7 +269,11 @@ file name. A run that did not fully parse prints `partial evidence`, not `within
 says the same thing in its own vocabulary: `executionSuccessful` is false and `toolExecutionNotifications`
 names each dropped line, so a code scanner does not read a partial run as a clean one.
 
-The hash carries the tool version and the example policy, so these values move with either. What must not move is the
+The hash carries the tool version, the example policy and a digest of the evidence it is about. That last part is
+`evidence.sha256`, a hash of the normalised events with the tool's own `source` label left out, so the same trace
+pasted into the panel and read from a file are the same evidence and report the same hash. Without it two different
+traces that broke the same clauses produced a byte-identical report: the hash proved what the verdict was and not
+what it was a verdict on. What must not move is the
 equality, and the reproduction is the check: press **reset** on the policy, pick the example, press Verify, and run
 `python3 pramana.py verify policy.json trace.jsonl --json --fail-on none`. The two hashes must be the same string.
 

@@ -1081,6 +1081,25 @@ def verify(policy: dict, events) -> list:
     return violations
 
 
+def evidence_digest(events) -> str:
+    """One hash for the evidence the report is about.
+
+    Over the normalised events, not the bytes: the same trace saved as UTF-8 and as UTF-16 is
+    the same evidence and has to keep the same report hash (FACTS 5c). Sorted keys and one
+    event per line, so the digest depends on what was read and nothing about how it was laid
+    out on disk.
+
+    `source` is left out. It is the label the tool writes on an event to say which file of a
+    set it came from, not something the trace said: the same trace pasted into the panel and
+    read from a file named trace.jsonl are the same evidence, and a digest that separated them
+    would break the one claim the page makes - that the browser and the command line return the
+    same hash for the same two files.
+    """
+    body = "\n".join(json.dumps({k: v for k, v in e.items() if k != "source"}, sort_keys=True)
+                      for e in events)
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
 def build_report(policy: dict, files, events, violations, errors=None, warnings=None) -> dict:
     """A report with no clock in it, so the same input hashes the same way."""
     by_check = {}
@@ -1099,6 +1118,12 @@ def build_report(policy: dict, files, events, violations, errors=None, warnings=
             "parse_errors": list(errors or []),
             "complete": not errors,
             "order": "timestamp" if events and all(parse_ts(e.get("ts")) is not None for e in events) else "file",
+            # What the report is about, so the hash is a statement about this evidence and not
+            # only about its size. Without it two different traces that broke the same clauses
+            # produced a byte-identical report: the hash proved what the verdict was, not what
+            # it was a verdict on, and a report handed to someone as proof of a run could have
+            # been produced from any trace with the same violations.
+            "sha256": evidence_digest(events),
         },
         "verdict": "no-evidence" if not events else ("drift" if violations else "within-policy"),
         "counts": {"violations": len(violations), "by_check": by_check},

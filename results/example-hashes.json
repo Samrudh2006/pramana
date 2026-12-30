@@ -3,32 +3,32 @@
   "examples": [
     {
       "name": "broken",
-      "sha256": "ac327f72341159a0ead1d7fcc37b79f7692ff54771bf615cc2c103fa218b8a16",
+      "sha256": "fe44ec5b167e9173cc5039924c50ec4ca6de1429fd743c9e4f796ca8f53fdef9",
       "matches_published": true
     },
     {
       "name": "clean",
-      "sha256": "787910a938b9eccd7213028add23155ffc9926f97f1d3832d52dea581982a9ff",
+      "sha256": "33fc4adf4cd84ef5c9b23cb9d4f22737039a0e940806d5d271da5b89875db680",
       "matches_published": true
     },
     {
       "name": "denied",
-      "sha256": "908b42c837e27f777e926da0bf88501c8ce32b3076f67863a2f720d37db5fb56",
+      "sha256": "39dd67f3d354f1778e5666f1d722ab9db98f6c6249de98ba7f2cd87c13225efe",
       "matches_published": true
     },
     {
       "name": "secret",
-      "sha256": "fc0a49fa2699c45a3f26d3394ce3386ef9d58e3fe55716fc229b4d76ac21bfb9",
+      "sha256": "8a76596093bbce6bc934861b72a79d9767741115f6f49461596d17c8e01fb7c1",
       "matches_published": true
     },
     {
       "name": "storm",
-      "sha256": "0e2da099ac51997fd73b646c6dda26330cc9dd7116103e598dbd15d0f6c111e7",
+      "sha256": "43f32f976ef26c30a8fdae54731013d1d64209078a5c100ebaf937f1a602c847",
       "matches_published": true
     },
     {
       "name": "unapproved",
-      "sha256": "7e94de97ae76bba2418c3e2710adc924c4df02efbc74ffa4cf28f25d7e2cfba5",
+      "sha256": "f873074355b052362a0bc85a1b0bbe07126ae57622a9d3658e6030a07907688f",
       "matches_published": true
     }
   ],

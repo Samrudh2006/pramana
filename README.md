@@ -36,8 +36,13 @@ The **Use it now** button lands in the workspace and runs the loaded example in 
 - copy the report JSON straight into a ticket.
 
 The verifier itself is the repository's `pramana.py`, loaded into the tab with Pyodide. Nothing you paste is uploaded,
-and the browser and the CLI return the same `report_sha256` for the same input: the four example traces and their
+and the browser and the CLI return the same `report_sha256` for the same input: the six example traces and their
 hashes are listed in [FACTS.md](FACTS.md#6-the-browser-panel-runs-the-same-code).
+
+`report_sha256` covers the evidence as well as the verdict. `evidence.sha256` is a digest of the normalised events,
+so a report cannot be moved onto a different trace that happens to break the same clauses, and the hash a reader
+checks is a statement about the run rather than about its size. The tool's own `source` label is left out of it: the
+same trace pasted into the panel and read from a file is the same evidence.
 
 ## Quick start
 
@@ -388,11 +393,11 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **11 / 11** planted violations caught | one labelled trace per check, each breaking exactly one clause | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
-| **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **31.3 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 31.2-33.7 ms, about 638,978 events/s. That is the check pass over events already in memory; reading the trace as well is 185.6 ms | `results/measurement.json -> load` | `python3 measure.py` |
-| **185.6 ms** to read and check 20,000 events | median of 6 runs in 3 separate processes, whose medians were 183.6 to 186.2 ms. The previous measurement of this tree was 189.1 ms, 1.9% faster, at load average 0.14 on 1 core(s): the figure drifts with the box, so the range is a floor rather than the whole spread. Over the last 8 measurements it has been 185.6 to 209.6 ms | `results/measurement.json -> load.end_to_end` | `python3 measure.py` |
-| **169.7 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 168.5-176.6 ms, the same shape five times larger; reading it as well is 937.8 ms | `results/measurement.json -> load.larger` | `python3 measure.py` |
-| **937.8 ms** to read and check 100,000 events | median of 6 runs in 3 separate processes, whose medians were 933.2 to 951.8 ms. The previous measurement of this tree was 940.2 ms, 0.3% faster, at load average 0.27 on 1 core(s): the figure drifts with the box, so the range is a floor rather than the whole spread. Over the last 8 measurements it has been 937.8 to 1106.3 ms | `results/measurement.json -> load.larger.end_to_end` | `python3 measure.py` |
+| **differing** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
+| **31.4 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 30.8-35.0 ms, about 636,943 events/s. That is the check pass over events already in memory; reading the trace as well is 185.4 ms | `results/measurement.json -> load` | `python3 measure.py` |
+| **185.4 ms** to read and check 20,000 events | median of 6 runs in 3 separate processes, whose medians were 183.6 to 189.3 ms. The previous measurement of this tree was 186.6 ms, 0.6% faster, at load average 0.4 on 1 core(s): the figure drifts with the box, so the range is a floor rather than the whole spread. Over the last 10 measurements it has been 185.4 to 209.6 ms | `results/measurement.json -> load.end_to_end` | `python3 measure.py` |
+| **167.6 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 166.2-175.2 ms, the same shape five times larger; reading it as well is 954.2 ms | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **954.2 ms** to read and check 100,000 events | median of 6 runs in 3 separate processes, whose medians were 939.6 to 965.1 ms. The previous measurement of this tree was 944.2 ms, 1.1% slower, at load average 0.45 on 1 core(s): the figure drifts with the box, so the range is a floor rather than the whole spread. Over the last 10 measurements it has been 937.8 to 1106.3 ms | `results/measurement.json -> load.larger.end_to_end` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
 | **226** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
