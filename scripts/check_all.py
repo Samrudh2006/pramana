@@ -36,6 +36,10 @@ def gates(with_measure: bool) -> list[tuple[str, list[str]]]:
         ("load spread within its recorded range", [py, "scripts/check_load_spread.py"]),
         ("page examples the CLI reproduces", [py, "scripts/check_example_hashes.py"]),
         ("the page script runs", [py, "scripts/check_hero_script.py"]),
+        # the hero is the first number a reader sees and the only one they see if the script
+        # fails: it paints from results/sample-report.json once loaded, so a stale static value
+        # is invisible to anyone with JavaScript and wrong for everyone without it
+        ("the hero sheet matches the sample report", [py, "scripts/check_hero_sheet.py"]),
         ("published figures are current", [py, "scripts/render_figures.py", "--check"]),
     ]
     if with_measure:

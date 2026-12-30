@@ -397,3 +397,15 @@ Measured in one process, same data, caches cleared before each run: **997.2 ms -
 faster)** on a 100,000-event trace with 49,956 violations, and **250.9 ms -> 227.4 ms (9.4% faster)**
 on the standard generated 100,000-event corpus. Both runs produce the identical violation count, so
 this is speed with the verdict unchanged.
+
+## The hero sheet describes the sample report
+
+The hero's static markup carried `93a09a7e…` while `results/sample-report.json` had moved to
+`b91ebc9e…`. The page paints the hero from that file as soon as the script loads, so the stale value
+was invisible to anyone with JavaScript - and it was the first number a reader saw, and all of one a
+reader without the script would ever see.
+
+`scripts/check_hero_sheet.py` compares every static field in the hero - policy name, verdict word,
+violation count, evidence row, agent row, event row and the hash - against the sample report, and
+fails naming the field. Found by grepping the page for hashes after a release, the same pass that
+found the stylesheet key.
