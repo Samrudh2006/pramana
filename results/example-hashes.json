@@ -1,5 +1,6 @@
 {
   "source": "app.js",
+  "policy_sha256": "a04392b9d7e6724d5de86d44d4f0146a84734143ee5595e1bf5248f72ff44d70",
   "examples": [
     {
       "name": "broken",

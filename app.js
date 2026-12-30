@@ -127,6 +127,11 @@
   ].join("\n");
 
   var pyodidePromise = null;
+  /* The sha of the policy the six published hashes were computed under, read from the file the
+     page already loads. A run made under any other policy has a hash that matches none of them,
+     correctly, and without this the page's own claim - same two files, same hash - looks
+     disproved by its own panel. */
+  var shippedPolicySha = null;
   var runs = [];
   var activeId = null;
 
@@ -273,6 +278,7 @@
     loadJson("results/sample-report.json").catch(function () { return null; }),
     loadJson("results/example-hashes.json").catch(function () { return null; })
   ]).then(function (data) {
+    if (data[3] && data[3].policy_sha256) shippedPolicySha = data[3].policy_sha256;
     if (data[0]) paintMeasured(data[0], data[3]);
     if (data[0]) paintTimingChart(data[0]);
     if (data[1]) paintChecks(data[1]);
@@ -400,6 +406,16 @@
     var html = '<div class="verdict-top"><span class="verdict-word ' + cls + '">' + esc(verdictWord(report)) + "</span>" +
       '<span class="verdict-count">' + n + " violation" + (n === 1 ? "" : "s") + " &middot; " + report.evidence.events +
       " events &middot; " + report.evidence.files + " file(s) &middot; " + esc(report.tool) + "</span></div>";
+
+    /* The same fact one field over: a kept run was made under whatever policy its author had
+       then, and the six hashes this page publishes are for the shipped one. A hash that matches
+       none of them is correct for that run and reads as the claim failing, so name it. */
+    var policySha = report.policy && report.policy.sha256 ? String(report.policy.sha256) : "";
+    if (shippedPolicySha && policySha && policySha !== shippedPolicySha) {
+      html += '<div class="verdict-notes"><div class="note"><b>a different policy</b> this run was made under a policy ' +
+        'this page does not ship (sha256 ' + esc(policySha.slice(0, 12)) + "), so its hash will not match the six " +
+        'published ones. Load an example, or press Verify again, to run the shipped policy.</div></div>';
+    }
 
     /* A run kept in this browser was made by whatever verifier was on the page then. Saying
        "pramana 1.2.0" beside a verdict is honest about the build that made it and misleading

@@ -127,7 +127,13 @@ def main() -> int:
 
     known = set(published.values())
     matched = 0
-    result = {"source": args.page or "app.js", "examples": []}
+    # The policy the six hashes were computed under, as the report itself names it. The page
+    # prints it beside a run that was made under a different policy, because a hash that
+    # matches none of the six is correct for that run and reads as the page's central claim
+    # failing unless the difference is named.
+    import hashlib
+    policy_sha = hashlib.sha256(json.dumps(policy, sort_keys=True).encode()).hexdigest()
+    result = {"source": args.page or "app.js", "policy_sha256": policy_sha, "examples": []}
     for name in sorted(examples):
         digest = hash_of(examples[name], policy)
         agrees = digest in known
