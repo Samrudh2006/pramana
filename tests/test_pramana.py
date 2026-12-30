@@ -2231,6 +2231,49 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class ThePolicyIsReadThroughTheSameDecoder(unittest.TestCase):
+    """A policy saved by a Windows editor failed with a codec message naming nothing.
+
+    `error: 'utf-8' codec can't decode byte 0xe9 in position 8: invalid continuation byte` is
+    what a reader got for a policy holding one latin-1 byte: no file named, no remedy, and the
+    same sentence for a policy saved as UTF-16, which is what several Windows editors do by
+    default. The evidence side already reads by byte-order mark and reports a decode fault in
+    words; the policy now goes through that decoder too, so the sentence names the file, the
+    encoding and the fix.
+    """
+
+    def verify(self, policy_bytes, trace=b'{"type":"tool_call","tool":"shell","args":{}}\n'):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        policy_path = os.path.join(root, "policy.json")
+        trace_path = os.path.join(root, "trace.jsonl")
+        with open(policy_path, "wb") as fh:
+            fh.write(policy_bytes)
+        with open(trace_path, "wb") as fh:
+            fh.write(trace)
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                               policy_path, trace_path], capture_output=True, text=True)
+
+    def test_a_policy_that_is_not_utf8_names_the_file_and_the_fix(self):
+        result = self.verify(b'{"id":"p\xe9","declared":{"tools":{"allow":["read_file"]}}}\n')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("policy.json is not valid utf-8", result.stderr, result.stderr)
+        self.assertIn("Save it as UTF-8 and run again", result.stderr, result.stderr)
+        self.assertNotIn("codec", result.stderr, result.stderr)
+
+    def test_a_utf16_policy_is_read_rather_than_refused(self):
+        body = json.dumps({"id": "p", "declared": {"tools": {"allow": ["read_file"], "deny": ["shell"]}}})
+        result = self.verify(body.encode("utf-16"))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("PRM-002", result.stdout, result.stdout)
+
+    def test_broken_json_names_the_file_and_the_position(self):
+        result = self.verify(b'{"id": ')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("policy.json is not valid JSON", result.stderr, result.stderr)
+        self.assertIn("line 1", result.stderr, result.stderr)
+
+
 class EvidenceWithBytesThatAreNotText(unittest.TestCase):
     """A latin-1 trace was read, altered, hashed and reported as complete.
 

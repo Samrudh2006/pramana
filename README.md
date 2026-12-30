@@ -389,13 +389,13 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **34.1 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 32.6-38.3 ms, about 586,510 events/s. That is the check pass over events already in memory; reading the trace as well is 189.1 ms | `results/measurement.json -> load` | `python3 measure.py` |
-| **189.1 ms** to read and check 20,000 events | median of 6 runs in 3 separate processes, whose medians were 187.1 to 196.3 ms. The previous measurement of this tree was 190.6 ms, 0.8% faster, at load average 0.15 on 1 core(s): the figure drifts with the box, so the range is a floor rather than the whole spread. Over the last 7 measurements it has been 185.7 to 209.6 ms | `results/measurement.json -> load.end_to_end` | `python3 measure.py` |
-| **167.4 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 165.8-173.4 ms, the same shape five times larger; reading it as well is 940.2 ms | `results/measurement.json -> load.larger` | `python3 measure.py` |
-| **940.2 ms** to read and check 100,000 events | median of 6 runs in 3 separate processes, whose medians were 932.9 to 943.9 ms. The previous measurement of this tree was 978.5 ms, 3.9% faster, at load average 0.22 on 1 core(s): the figure drifts with the box, so the range is a floor rather than the whole spread. Over the last 7 measurements it has been 940.2 to 1106.3 ms | `results/measurement.json -> load.larger.end_to_end` | `python3 measure.py` |
+| **31.3 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 31.2-33.7 ms, about 638,978 events/s. That is the check pass over events already in memory; reading the trace as well is 185.6 ms | `results/measurement.json -> load` | `python3 measure.py` |
+| **185.6 ms** to read and check 20,000 events | median of 6 runs in 3 separate processes, whose medians were 183.6 to 186.2 ms. The previous measurement of this tree was 189.1 ms, 1.9% faster, at load average 0.14 on 1 core(s): the figure drifts with the box, so the range is a floor rather than the whole spread. Over the last 8 measurements it has been 185.6 to 209.6 ms | `results/measurement.json -> load.end_to_end` | `python3 measure.py` |
+| **169.7 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 168.5-176.6 ms, the same shape five times larger; reading it as well is 937.8 ms | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **937.8 ms** to read and check 100,000 events | median of 6 runs in 3 separate processes, whose medians were 933.2 to 951.8 ms. The previous measurement of this tree was 940.2 ms, 0.3% faster, at load average 0.27 on 1 core(s): the figure drifts with the box, so the range is a floor rather than the whole spread. Over the last 8 measurements it has been 937.8 to 1106.3 ms | `results/measurement.json -> load.larger.end_to_end` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **223** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **226** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 | **6 of 6** page examples the CLI reproduces | the six traces the page ships, run through `pramana.py` with the page's own policy, byte-identical to the hashes the panel shows | `results/example-hashes.json -> summary` | `python3 scripts/check_example_hashes.py` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
@@ -655,6 +655,10 @@ Found by running the tool against its own corpus and against hand-built traces, 
 - **The gate was open by default.** `verify` exited 0 on a violation unless `--fail-on` was given, so the plain command
   in this README - the one a reader would wire into CI - reported drift and passed the build. Any violation now fails
   the run, `--fail-on high` raises the bar, and `--fail-on none` is the explicit way to ask for a report only.
+- **A policy saved as UTF-16 was refused with a codec message.** `error: 'utf-8' codec can't decode byte
+  0xe9 in position 8` names no file and no remedy, and it is what a Windows editor's default save produced.
+  The policy is read through the same decoder the evidence is, so a UTF-16 policy now loads and a policy that
+  cannot be decoded says which file, which encoding, and to save it as UTF-8.
 - **Bytes that were not text were replaced in silence.** A trace from a system that wrote latin-1 was decoded
   with U+FFFD in place of each bad byte, hashed in that altered form and reported as `complete`, so the hash a
   reader checked against their own file did not match and nothing said why. The decode now counts the

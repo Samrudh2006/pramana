@@ -594,14 +594,27 @@ def write_text(path: str, text: str) -> str:
 
 def load_policy(path: str) -> dict:
     try:
-        with open(path, "r", encoding="utf-8-sig") as fh:
-            policy = json.load(fh)
+        with open(path, "rb") as fh:
+            raw = fh.read()
     except FileNotFoundError:
         raise
     except IsADirectoryError:
         raise ValueError(f"{path} is a directory; a policy is a JSON file")
     except OSError as exc:
         raise ValueError(f"{path}: {exc.strerror or exc}")
+    # A policy is read through the same decoder the evidence is: a Windows editor that saved
+    # it as UTF-16 used to fail with a codec message naming no file and no remedy, and a policy
+    # holding a latin-1 byte failed the same way. The decode is shared, so the fault sentence
+    # is the one the evidence side already uses.
+    text, faults, encoding = decode_evidence_and_faults(raw)
+    if faults:
+        raise ValueError(f"{path} is not valid {encoding}: {faults} byte(s) were replaced with "
+                         f"U+FFFD, and a policy that had to be repaired to parse is not the policy "
+                         f"its author wrote. Save it as UTF-8 and run again")
+    try:
+        policy = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{path} is not valid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})")
     if not isinstance(policy, dict):
         raise ValueError("policy must be a JSON object")
     policy.setdefault("id", os.path.basename(path))
