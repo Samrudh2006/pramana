@@ -22,7 +22,7 @@ budget checks, one is an approval check, one is an allow-list check and one is a
 python3 pramana.py scenarios
 ```
 
-Current result: 9/9 caught, 8/8 clean, 0.0% false positives, and the command exits non-zero if either moves.
+Current result: 11/11 caught, 8/8 normal traces left clean, and the command exits non-zero if either moves.
 
 The PRM-003 trace carries two escapes: a write to a path outside the declared directory, and a write that starts inside
 it and climbs out with `..`. The second one used to pass, because the path was matched against the policy before it was
@@ -36,8 +36,9 @@ python3 pramana.py verify scenarios/policy.json scenarios/planted/
 ```
 
 The corpus is hand-built and labelled by its author. It measures whether each check fires on the case it describes
-and stays quiet on ordinary work. It is not a random sample of real agent behaviour, and the false-positive figure
-applies to these eight files, not to the world.
+and stays quiet on ordinary work. It is not a random sample of real agent behaviour, and these eight files are the
+labelled set, not the false-positive denominator: that figure comes from the generated corpus in section 4b, which is
+a hundred traces of ordinary work with ninety-nine planted violations beside them.
 
 ## 3. Determinism: identical hash across 4 runs
 

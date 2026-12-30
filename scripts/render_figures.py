@@ -204,16 +204,16 @@ def readme_table(document):
         TABLE_HEAD,
         "| --- | --- | --- | --- |",
         f"| **{corpus.get('caught', 0)} / {corpus.get('planted', 0)}** planted violations caught "
-        "| one labelled trace per check, each breaking exactly one clause "
+        "| hand-written labelled corpus, one trace per check, each breaking exactly one clause. Its "
+        f"{corpus.get('normal', 0)} normal traces are part of that labelled set, not the false-positive "
+        "denominator below "
         "| `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |",
-        f"| **{corpus.get('false_positive_pct', 0)}%** false positives "
-        f"| {corpus.get('normal', 0)} normal traces, including a run at the budget edge and a message "
-        "that mentions a secret without sending one "
-        "| `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |",
-        f"| **{generated.get('clean_flagged', 0)} of {generated.get('clean', 0)}** generated ordinary traces flagged "
-        f"| {generated.get('planted', 0)} generated traces with one planted violation each, all "
-        f"{generated.get('planted_caught', 0)} caught over {generated.get('kinds', 0)} checks: a verifier that is "
-        "quiet on generated work proves nothing on its own, so the same generator breaks one clause per trace "
+        f"| **{generated.get('clean_flagged', 0)} of {generated.get('clean', 0)}** generated ordinary traces "
+        "flagged: the false-positive figure "
+        f"| {generated.get('clean', 0)} generated traces of ordinary work that respect the policy, and "
+        f"{generated.get('planted', 0)} more with one planted violation each, {generated.get('planted_caught', 0)} "
+        f"caught over {generated.get('kinds', 0)} checks - a verifier that is quiet on generated work proves "
+        "nothing on its own, so the same generator breaks one clause per trace "
         "| `results/measurement.json -> generated_corpus` | `python3 measure.py` |",
         f"| **{identical}** hash across {runs} runs | three runs in memory, one after reloading the evidence "
         "from disk | `results/measurement.json -> determinism` | `python3 measure.py` |",
@@ -341,9 +341,16 @@ def rewrite_facts():
         return None
     load = document.get("load", {})
     larger = load.get("larger", {})
+    corpus = document.get("labelled_corpus", {}).get("summary", {})
     tests = document.get("tests", {}).get("count", 0)
     version = document.get("tool", {}).get("version")
     pairs = [
+        (r"Current result: \d+/\d+ caught, \d+/\d+ (?:clean|normal traces left clean)(?:, [\d.]+% false positives)?",
+         # "0.0% false positives" over eight files is a percentage a reader will quote and a
+         # denominator that cannot carry it: the corpus reports how many of its normal traces were
+         # flagged, and the false-positive figure belongs to the generated corpus below
+         f"Current result: {corpus.get('caught', 0)}/{corpus.get('planted', 0)} caught, "
+         f"{corpus.get('clean', 0)}/{corpus.get('normal', 0)} normal traces left clean"),
         (r"## 4\. Load: 20,000 events in [\d.]+ ms median \(\d+ runs, \d+ bursts\) at load average [\d.]+ on \d+ core\(s\), 100,000 in [\d.]+ ms median",
          f"## 4. Load: 20,000 events in {load.get('milliseconds')} ms median ({load.get('runs')} runs, "
          f"{load.get('bursts')} bursts) at load average {load.get('load_average')} on {load.get('cpus')} core(s), "
