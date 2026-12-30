@@ -36,6 +36,22 @@ sys.path.insert(0, os.path.join(HERE, "scripts"))
 from check_commit_identity import EMAIL, NAME  # noqa: E402  the one place the identity lives
 
 EXPECTED = "%s <%s>" % (NAME, EMAIL)
+IDENTITY_VARS = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL")
+
+
+def identity_env(base=None) -> dict:
+    """The environment a commit runs in: the owner's identity and nothing inherited.
+
+    Setting the four variables is not enough on its own - one exported earlier in the
+    process survives because the script only sets what it sets. So they are removed first
+    and then set, which leaves nowhere for another name to arrive from.
+    """
+    env = dict(os.environ if base is None else base)
+    for key in IDENTITY_VARS:
+        env.pop(key, None)
+    env.update(GIT_AUTHOR_NAME=NAME, GIT_AUTHOR_EMAIL=EMAIL,
+               GIT_COMMITTER_NAME=NAME, GIT_COMMITTER_EMAIL=EMAIL)
+    return env
 
 
 def git(*args: str, env=None) -> subprocess.CompletedProcess:
@@ -66,16 +82,16 @@ def main() -> int:
         print("error: nothing staged, so there is nothing to commit", file=sys.stderr)
         return 1
 
-    env = dict(os.environ,
-               GIT_AUTHOR_NAME=NAME, GIT_AUTHOR_EMAIL=EMAIL,
-               GIT_COMMITTER_NAME=NAME, GIT_COMMITTER_EMAIL=EMAIL)
+    env = identity_env()
     checks = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "precommit.py")],
                             cwd=HERE, env=env)
     if checks.returncode != 0:
         print("error: precommit failed, so nothing was committed", file=sys.stderr)
         return 1
 
-    command = ["commit"]
+    # the identity on the command line as well as in the environment: the two agree, and a
+    # clone with a wrong user.name cannot put its own name on this commit
+    command = ["-c", "user.name=%s" % NAME, "-c", "user.email=%s" % EMAIL, "commit"]
     if args.message_file:
         command += ["-F", args.message_file]
     else:

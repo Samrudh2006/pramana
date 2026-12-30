@@ -2124,6 +2124,19 @@ class CommitsCarryTheOwnerIdentity(unittest.TestCase):
         self.assertEqual(self.commit.EXPECTED,
                          "%s <%s>" % (self.identity.NAME, self.identity.EMAIL))
 
+    def test_an_identity_exported_earlier_does_not_survive(self):
+        # setting the four variables is not enough: one exported earlier in the process
+        # survives unless it is cleared first, and that is the last place left to type a name
+        polluted = {"GIT_AUTHOR_NAME": "Wrong Name", "GIT_AUTHOR_EMAIL": "wrong@example.com",
+                    "GIT_COMMITTER_NAME": "Wrong Name", "GIT_COMMITTER_EMAIL": "wrong@example.com",
+                    "PATH": "/usr/bin"}
+        env = self.commit.identity_env(polluted)
+        self.assertEqual(env["GIT_AUTHOR_NAME"], self.identity.NAME)
+        self.assertEqual(env["GIT_AUTHOR_EMAIL"], self.identity.EMAIL)
+        self.assertEqual(env["GIT_COMMITTER_NAME"], self.identity.NAME)
+        self.assertEqual(env["GIT_COMMITTER_EMAIL"], self.identity.EMAIL)
+        self.assertEqual(env["PATH"], "/usr/bin")
+
     def test_a_wrong_identity_is_refused_before_anything_is_written(self):
         before = subprocess.run(["git", "-C", HERE, "rev-parse", "HEAD"],
                                 capture_output=True, text=True).stdout.strip()

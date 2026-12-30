@@ -79,7 +79,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 24.8 ms median (21 runs, 3 bursts), 100,000 in 131.1 ms median
+## 4. Load: 20,000 events in 27.2 ms median (21 runs, 3 bursts), 100,000 in 125.5 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over that trace in three
@@ -87,8 +87,8 @@ bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 24.8 ms of 21 runs in 3 bursts (24.5-26.5 ms)
-# load: 100000 generated events, 0 violations, median 131.1 ms of 21 runs in 3 bursts (127.0-137.4 ms)
+# load: 20000 generated events, 0 violations, median 27.2 ms of 21 runs in 3 bursts (24.1-31.6 ms)
+# load: 100000 generated events, 0 violations, median 125.5 ms of 21 runs in 3 bursts (123.5-170.9 ms)
 ```
 
 The figure is a median, not one sample. On this machine a single run of the 100,000-event trace came back at 162, 163
@@ -116,7 +116,7 @@ this machine are not a comparison - it times the old `pramana.py` and the workin
 generated trace and compares medians. Interleaved, 9 runs each: 20,000 events 32.6 -> 29.0 ms, 100,000 events
 171.6 -> 149.7 ms.
 
-A second run uses a trace five times larger (seed 99). Both land at about 806,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 735,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -211,7 +211,7 @@ python3 -m unittest discover -s tests -k otel
 
 `index.html` loads `pramana.py` into Pyodide and calls `parse_trace_text`, `validate_policy`, `verify` and
 `build_report` in the tab. For the six example traces shipped in the panel, the browser's `report_sha256` and the
-CLI's are identical (measured 2026-12-29, pramana 1.7.7, headless Chrome against the local copy of the site):
+CLI's are identical (measured 2026-12-30, pramana 1.7.7, headless Chrome against the local copy of the site):
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
@@ -252,7 +252,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 175 tests ... OK
+# Ran 176 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

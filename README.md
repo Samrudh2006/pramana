@@ -349,11 +349,11 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **24.8 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 24.5-26.5 ms, about 806,452 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **131.1 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 127.0-137.4 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **27.2 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 24.1-31.6 ms, about 735,294 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **125.5 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 123.5-170.9 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **175** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **176** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 | **6 of 6** page examples the CLI reproduces | the six traces the page ships, run through `pramana.py` with the page's own policy, byte-identical to the hashes the panel shows | `results/example-hashes.json -> summary` | `python3 scripts/check_example_hashes.py` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
@@ -505,10 +505,12 @@ identity check would be checking the runner, whose checkout has no identity conf
 Those two are the ones a hook would have covered, and a hook does not run here: this sandbox passes
 `core.hooksPath=/dev/null` on the git command line, which beats the repository setting, so `.githooks/pre-commit`
 reads as installed and never fires. Measured, not assumed: a hook written to echo its own name printed nothing and the
-commit landed. So the commit goes through `scripts/commit.py`, which sets the author and committer in the commit's own
-environment - there is nowhere left to type the identity - runs `precommit.py` and refuses to commit when it fails,
-commits, and then reads both identities back off the commit and fails loudly if either is not the owner's. The hook
-stays wired, running the same set, for clones where hooks do run.
+commit landed. So the commit goes through `scripts/commit.py`, which clears any inherited `GIT_AUTHOR_*` and `GIT_COMMITTER_*`
+before setting the owner's - a variable exported earlier in the process would otherwise survive - and passes the same
+identity to git on the command line, so a clone with a wrong `user.name` cannot put its own name on the commit. It runs
+`precommit.py` and refuses to commit when that fails, commits, and then reads both identities back off the commit and
+fails loudly if either is not the owner's: setting the variables proves what the commit was meant to say, reading them
+off the commit proves what it says. The hook stays wired, running the same set, for clones where hooks do run.
 
 `check_staged.py` exists because a same-size edit can keep the old mtime, so `git add` skips the file silently and
 `git status` calls the tree clean. It compares `git hash-object` against `HEAD`'s blob rather than trusting the status
