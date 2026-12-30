@@ -12,10 +12,11 @@
 <meta property="og:url" content="https://samrudh2006.github.io/pramana/">
 <meta property="og:image" content="https://samrudh2006.github.io/pramana/docs/hero.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=1.7.7-151d3d2e">
+<link rel="stylesheet" href="style.css?v=1.7.7-b5df9a5c">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23e9e5e0'/%3E%3Cpath d='M7 23 h5 l3 -13 l4 18 l3 -9 h3' stroke='%231c1a1b' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
+<div class="scroll-rail" aria-hidden="true"><div class="scroll-fill"></div></div>
 
 <header class="bar">
   <a class="mark" href="/pramana/">pramana</a>
@@ -66,7 +67,7 @@
     <p class="hero-meta"><span>ten checks</span><span>no model in the loop</span><span>standard library only</span><span>MIT</span></p>
   </section>
 
-  <section id="workspace" class="band">
+  <section id="workspace" class="band reveal">
     <div class="band-head">
       <h2>The workspace</h2>
       <p>Run the verifier on your own policy and trace. Every run stays in the rail on the left with its hash, so you
@@ -127,13 +128,14 @@
     </div>
   </section>
 
-  <section class="band" id="how">
+  <section class="band reveal" id="how">
     <div class="band-head">
       <h2>How a verdict is made</h2>
       <p>Four steps, no judgement calls. Each check is a function of the policy and the evidence, so two runs over the
         same pair can be compared character for character.</p>
     </div>
     <figure class="flow" aria-label="policy and evidence go into ten checks, which produce a report and its hash">
+      <canvas class="flow-canvas" id="flow-canvas" width="900" height="150" aria-hidden="true"></canvas>
       <svg viewBox="0 0 900 150" role="img" aria-label="Two inputs, policy and evidence, feed ten checks, which produce a report carrying its own sha256">
         <g class="flow-box"><rect x="0" y="18" width="200" height="46" rx="2"></rect><text x="100" y="38">policy.json</text><text x="100" y="55" class="flow-sub">declared</text></g>
         <g class="flow-box"><rect x="0" y="86" width="200" height="46" rx="2"></rect><text x="100" y="106">trace.jsonl</text><text x="100" y="123" class="flow-sub">evidence</text></g>
@@ -170,7 +172,7 @@
     </ol>
   </section>
 
-  <section class="band" id="why">
+  <section class="band reveal" id="why">
     <div class="band-head">
       <h2>What this does that a trace viewer with evals does not</h2>
       <p>The free tools around agents mostly do one of two things: they show you the calls an agent made, or they ask a
@@ -196,7 +198,7 @@
       own policy said".</p>
   </section>
 
-  <section class="band" id="checks">
+  <section class="band reveal" id="checks">
     <div class="band-head">
       <h2>The ten checks</h2>
       <p>Fixed set, one severity each. Adding a check means writing a function, not a rule, which is what keeps the
@@ -213,7 +215,7 @@
     <div class="tw"><table class="ledger" id="checks-table"></table></div>
   </section>
 
-  <section class="band" id="measured">
+  <section class="band reveal" id="measured">
     <div class="band-head">
       <h2>Measured</h2>
       <p>Every figure on this page is written by <code>measure.py</code> and printed from its output, with the command
@@ -232,7 +234,7 @@
     <div class="tw"><table class="ledger ledger-numbers" id="measured-table"></table></div>
   </section>
 
-  <section class="band" id="use-cli">
+  <section class="band reveal" id="use-cli">
     <div class="band-head">
       <h2>On the command line</h2>
       <p>Standard library only, Python 3.8+. Windows, Linux, Termux.</p>
@@ -282,7 +284,7 @@ python3 pramana.py export policy.json report.json --format misp --out misp.json<
     </div>
   </section>
 
-  <section class="band" id="limits">
+  <section class="band reveal" id="limits">
     <div class="band-head">
       <h2>Limits</h2>
       <p>What this cannot do, in the same voice as the rest of the page. A verifier that hides its edges is a verifier
@@ -334,5 +336,6 @@ python3 pramana.py export policy.json report.json --format misp --out misp.json<
 </footer>
 
 <script src="app.js?v=1.7.7-48005d7"></script>
+  <script src="hero.js" defer></script>
 </body>
 </html>

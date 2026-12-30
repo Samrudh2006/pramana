@@ -848,3 +848,82 @@ section[id] { scroll-margin-top: 88px; }
 .cli-grid .cli { flex: 1 1 auto; }
 .cli-card { display: flex; flex-direction: column; }
 .cli-card pre { flex: 1 1 auto; }
+
+/* ------------------------------------------------------------------------------------------------
+   Design-standard pass, 30 Dec. Four things this page did not have: a grid that is actually twelve
+   columns, a hero that shows the run it describes, a reveal that carries the eye down the bands, and
+   a scroll cue. Every one of them is decoration over content that is already there, so every one of
+   them degrades to the static page.
+------------------------------------------------------------------------------------------------ */
+
+/* 1. the grid. The hero's two halves now sit on twelve tracks at 1000px and up; below that they
+   stack exactly as they did. */
+@media (min-width: 1000px) {
+  .hero { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .hero-copy { grid-column: span 7; }
+  .sheet { grid-column: span 5; }
+}
+
+/* 2. the flow diagram the page already draws, made to move. A canvas sits over the existing SVG
+   chain and paints a pulse walking policy and trace through the ten checks into the report; the SVG
+   underneath is the drawing, and it is what a reader keeps on a phone, without WebGL, or under
+   reduced motion. */
+.flow { position: relative; }
+.flow-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity .5s ease;
+  pointer-events: none;
+}
+.flow-canvas.drawn { opacity: 1; }
+@media (max-width: 640px) { .flow-canvas { display: none; } }
+
+/* 3. the reveal. Hidden only once the script has set html.js, so a reader whose browser never runs
+   it gets the whole page rather than an empty one. */
+html.js .reveal { opacity: 0; transform: translateY(10px); }
+html.js .reveal.in {
+  opacity: 1;
+  transform: none;
+  transition: opacity .5s ease, transform .5s ease;
+  transition-delay: calc(var(--i, 0) * 70ms);
+}
+
+/* 4. the scroll cue: one hairline across the top that fills as the page is read. */
+.scroll-rail {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 60;
+  pointer-events: none;
+  background: transparent;
+}
+.scroll-fill {
+  height: 100%;
+  width: 0;
+  background: var(--magenta);
+}
+
+/* 5. the states the page was missing: nothing here had an :active, and only the links had a
+   :focus-visible. */
+.stamp-btn, button, .btn {
+  transition: background-color .16s ease, color .16s ease, border-color .16s ease,
+              transform .16s ease, filter .16s ease;
+}
+.stamp-btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+.stamp-btn:active, button:active { transform: translateY(0); filter: brightness(.94); }
+a:focus-visible, button:focus-visible, .stamp-btn:focus-visible, input:focus-visible {
+  outline: 2px solid var(--magenta);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.js .reveal { opacity: 1; transform: none; transition: none; }
+  .stamp-btn, button, .btn { transition: none; }
+  .stamp-btn:hover, .stamp-btn:active, button:active { transform: none; }
+  .flow-canvas { transition: none; }
+}
