@@ -62,6 +62,19 @@ def main(argv: list[str] | None = None) -> int:
         problems.append("the meta tag names build %s, build.json names %s"
                         % (meta.group(1)[:7], build.get("short")))
 
+    # the page renders the footer from the measured file, so that file's version is the third
+    # place the number lives: it must be the same number or the page prints one build and its
+    # own figures were measured by another
+    measured = os.path.join(args.repo, "results", "measurement.json")
+    if os.path.exists(measured):
+        try:
+            tool = (json.load(io.open(measured, encoding="utf-8")) or {}).get("tool") or {}
+        except ValueError:
+            tool = {}
+        if version and tool.get("version") and tool["version"] != version.group(1):
+            problems.append("results/measurement.json was measured by version %s, pramana.py says %s"
+                            % (tool["version"], version.group(1)))
+
     footer = FOOTER.search(page)
     if not footer:
         problems.append("index.html has no <span id=\"version\"> in the footer")

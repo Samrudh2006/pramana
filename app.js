@@ -401,6 +401,16 @@
       '<span class="verdict-count">' + n + " violation" + (n === 1 ? "" : "s") + " &middot; " + report.evidence.events +
       " events &middot; " + report.evidence.files + " file(s) &middot; " + esc(report.tool) + "</span></div>";
 
+    /* A run kept in this browser was made by whatever verifier was on the page then. Saying
+       "pramana 1.2.0" beside a verdict is honest about the build that made it and misleading
+       about what this page runs, so a run from another version says which is which. */
+    var pageVersion = "pramana " + ($("version").textContent || "").trim();
+    if (report.tool && pageVersion.trim() !== "pramana" && report.tool !== pageVersion) {
+      html += '<div class="verdict-notes"><div class="note"><b>an earlier build</b> this run was made by ' +
+        esc(report.tool) + ", and this page runs " + esc(pageVersion) +
+        ". The findings stand for the build that produced them; run again to check this one.</div></div>";
+    }
+
     if (report.policy.warnings.length || report.evidence.parse_errors.length) {
       html += '<div class="verdict-notes">';
       if (report.policy.warnings.length) {

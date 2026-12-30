@@ -2211,6 +2211,18 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         result = self.run_guard(root)
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_a_measured_file_from_another_version_fails_the_guard(self):
+        # the page renders the footer from results/measurement.json, so that file carries the
+        # same number: measured by 1.7.6 while pramana.py says 1.7.7 is the page printing one
+        # build and quoting figures measured by another
+        root = self.tree("1.7.7")
+        os.makedirs(os.path.join(root, "results"))
+        with open(os.path.join(root, "results", "measurement.json"), "w", encoding="utf-8") as fh:
+            json.dump({"tool": {"name": "pramana", "version": "1.7.6"}}, fh)
+        result = self.run_guard(root)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("measured by version 1.7.6", result.stdout)
+
     def test_this_repositorys_footer_matches_its_version(self):
         page = open(os.path.join(HERE, "index.html"), encoding="utf-8").read()
         source = open(os.path.join(HERE, "pramana.py"), encoding="utf-8").read()
