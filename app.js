@@ -178,7 +178,12 @@
   /* checks and measured numbers                                         */
   /* ------------------------------------------------------------------ */
 
+  /* The check set this page runs, kept for the verdict: a clean verdict is ten checks' worth of
+     nothing only if all ten ran, and "0 violations" on its own does not say how many did. */
+  var checkIds = [];
+
   function paintChecks(checks) {
+    checkIds = checks.map(function (c) { return c.id; });
     var rows = checks.map(function (c) {
       return "<tr><td class='id'>" + esc(c.id) + "</td><td>" + esc(c.title) +
         "</td><td class='sev'>" + esc(c.severity) + "</td></tr>";
@@ -432,6 +437,16 @@
     }
     var cls = verdictClass(report);
     var n = report.counts.violations;
+    var fired = Object.keys(report.counts.by_check || {});
+    var coverage = "";
+    if (checkIds.length) {
+      coverage = '<div class="verdict-notes"><div class="note"><b>' + checkIds.length + " checks ran, " +
+        (fired.length ? fired.length + " raised a finding (" + esc(fired.sort().join(", ")) + ")" : "none raised a finding") +
+        "</b>. " + (fired.length < checkIds.length
+          ? "A check that raised nothing either passed or never reached this evidence, and the report does not " +
+            "tell the two apart; <code>pramana.py verify --coverage</code> says the same on the command line."
+          : "every check in the rubric raised something here.") + "</div></div>";
+    }
     var html = '<div class="verdict-top"><span class="verdict-word ' + cls + '">' + esc(verdictWord(report)) + "</span>" +
       '<span class="verdict-count">' + n + " violation" + (n === 1 ? "" : "s") + " &middot; " + report.evidence.events +
       " events &middot; " + report.evidence.files + " file(s) &middot; " + esc(report.tool) + "</span></div>";
@@ -493,6 +508,7 @@
       html += '<p class="idle"><b>Within policy.</b> Nothing in this evidence breaks a declared clause.</p>';
     }
 
+    html += coverage;
     html += '<div class="verdict-foot"><span>report sha256</span><code>' + esc(report.report_sha256) + "</code></div>";
     if (report.evidence && report.evidence.sha256) {
       /* The report hash covers this digest of the evidence, so a reader can compare the pane

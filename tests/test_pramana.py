@@ -3017,6 +3017,23 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class ThePaneSaysHowManyChecksRan(unittest.TestCase):
+    """"0 violations" does not say how many checks produced it.
+
+    The command line has --coverage for exactly this. The pane had nothing, so a clean verdict on
+    the page read as ten checks' worth of nothing whether ten ran or two. A source check only: the
+    live page is where this is proven, and app.js is not executed by any gate.
+    """
+
+    def test_the_pane_reports_the_check_count_beside_the_verdict(self):
+        with open(os.path.join(HERE, "app.js"), encoding="utf-8") as fh:
+            script = fh.read()
+        self.assertIn("var checkIds = []", script)
+        self.assertIn("checkIds = checks.map(", script)
+        self.assertIn("checks ran, ", script)
+        self.assertIn("verify --coverage", script)
+
+
 class TheStampCommitCarriesOnlyTheStamp(unittest.TestCase):
     """The stamp commit changes the sha it names and nothing else.
 
