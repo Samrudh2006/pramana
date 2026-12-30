@@ -281,6 +281,11 @@ not reported as a change. A finding that no changed clause explains is labelled 
 clause happened to move. Without `--evidence` it is a plain clause diff and exits 0; with `--evidence` it exits 1 when
 the new policy reports something the old one did not.
 
+Evidence that did not fully parse is named on stderr and repeated in the answer as `evidence incomplete: N line(s) did
+not parse, so a clause that opens a gap could be hiding in what was not read`. The exit code stays the one above, which
+answers "did this edit open a gap" - the caveat answers a different question, and both are printed so neither is read as
+the other. `derive` names the same errors, as warnings, before it writes a policy.
+
 The same comparison runs in the browser workspace: run once, edit the policy, run again on the same trace, and the panel
 above the verdict names the clause that opened the new finding.
 
@@ -367,11 +372,11 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **26.4 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 25.5-28.0 ms, about 757,576 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **131.9 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 129.5-135.2 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **27.6 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 27.3-29.2 ms, about 724,638 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **140.5 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 137.9-170.1 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **191** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **194** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 | **6 of 6** page examples the CLI reproduces | the six traces the page ships, run through `pramana.py` with the page's own policy, byte-identical to the hashes the panel shows | `results/example-hashes.json -> summary` | `python3 scripts/check_example_hashes.py` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet

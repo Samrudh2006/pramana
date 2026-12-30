@@ -1754,7 +1754,13 @@ def cmd_derive(args):
         print(f"error: {exc}", file=sys.stderr)
         return 2
     for error in errors:
-        print(f"warning: {error['file']} line {error['line']}: {error['reason']}", file=sys.stderr)
+        # load_evidence names the file by position and puts the sentence in `error`; this used
+        # to read a `reason` key that only ingest_path writes, so any evidence error at all -
+        # a broken line, a report in the directory - ended derive in a KeyError traceback
+        # instead of a sentence.
+        position = error.get("file") or 0
+        where = os.path.basename(files[position - 1]) if 0 < position <= len(files) else error.get("source", "evidence")
+        print(f"warning: {where} line {error.get('line', 0)}: {error.get('error', '')}", file=sys.stderr)
     if not events:
         print("error: no events in that evidence, so there is nothing to describe", file=sys.stderr)
         return 2
@@ -1954,6 +1960,14 @@ def cmd_policy_diff(args):
         if not events:
             print(f"error: no events in the evidence at {args.evidence}", file=sys.stderr)
             return 2
+        # The count of parse errors was written into the JSON and printed nowhere, so the text
+        # answer - "the new policy reports nothing the old one did not" - could be computed over
+        # evidence that never fully parsed. A clause that opens a gap can be hiding in the lines
+        # that did not read, and the run said nothing about them.
+        for error in errors:
+            position = error.get("file") or 0
+            where = os.path.basename(files[position - 1]) if 0 < position <= len(files) else error.get("source", "evidence")
+            print(f"evidence error: {where} line {error.get('line', 0)}: {error.get('error', '')}", file=sys.stderr)
         old_violations = verify(old, events)
         new_violations = verify(new, events)
         opened = gap_attribution(old, new, old_violations, new_violations)
@@ -1961,6 +1975,7 @@ def cmd_policy_diff(args):
             "path": args.evidence,
             "files": len(files),
             "events": len(events),
+            "complete": not errors,
             "parse_errors": len(errors),
             "old_violations": len(old_violations),
             "new_violations": len(new_violations),
@@ -1985,6 +2000,9 @@ def cmd_policy_diff(args):
         print(f"new policy  {evidence['new_violations']} violations")
         if not evidence["opened"]:
             print("\nthe new policy reports nothing the old one did not")
+        if not evidence.get("complete", True):
+            print("\nevidence incomplete: %d line(s) did not parse, so a clause that opens a gap could be "
+                  "hiding in what was not read" % evidence["parse_errors"])
         groups = {}
         for item in evidence["opened"]:
             if item["clauses"]:

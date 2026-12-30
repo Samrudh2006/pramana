@@ -1327,6 +1327,60 @@ class SessionDirectories(unittest.TestCase):
             self.assertEqual(pramana.main(["ingest", self.root]), 2)
 
 
+class EvidenceErrorsAreNotSwallowed(unittest.TestCase):
+    """A command that is handed evidence errors has to say so, or read as a clean answer.
+
+    derive read a `reason` key that only ingest_path writes, so any evidence error at all
+    ended it in a KeyError traceback. policy-diff counted the errors into its JSON and
+    printed nothing, so "the new policy reports nothing the old one did not" could be
+    computed over evidence that never fully parsed.
+    """
+
+    def test_derive_prints_an_evidence_error_instead_of_crashing(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            with open(os.path.join(temp, "good.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell"}) + "\n")
+            with open(os.path.join(temp, "broken.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write("not json\n")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "derive", temp],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("warning: broken.jsonl line 1:", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertIn('"tools"', result.stdout)
+
+    def test_policy_diff_says_when_the_evidence_was_incomplete(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            with open(os.path.join(temp, "good.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/x"}}) + "\n")
+            with open(os.path.join(temp, "broken.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write("not json\n")
+            result = subprocess.run(
+                [sys.executable, os.path.join(HERE, "pramana.py"), "policy-diff",
+                 os.path.join(HERE, "scenarios", "policy.json"),
+                 os.path.join(HERE, "examples", "policy-v4-stricter.json"), "--evidence", temp],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("evidence error: broken.jsonl line 1:", result.stderr)
+            self.assertIn("evidence incomplete: 1 line(s) did not parse", result.stdout)
+
+    def test_a_complete_evidence_run_does_not_carry_the_caveat(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            with open(os.path.join(temp, "good.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/x"}}) + "\n")
+            result = subprocess.run(
+                [sys.executable, os.path.join(HERE, "pramana.py"), "policy-diff",
+                 os.path.join(HERE, "scenarios", "policy.json"),
+                 os.path.join(HERE, "examples", "policy-v4-stricter.json"), "--evidence", temp],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("evidence incomplete", result.stdout)
+            self.assertNotIn("evidence error", result.stderr)
+
+
 class PolicyDiff(unittest.TestCase):
     """Which clause of a new policy opened a gap in the same evidence."""
 
