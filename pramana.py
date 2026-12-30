@@ -602,6 +602,9 @@ def load_evidence(path: str, notes=None):
                     files.append(os.path.join(root, name))
     else:
         files = [path]
+    ambiguous = ambiguous_session_names(files)
+    if ambiguous:
+        raise ValueError(ambiguous)
     events = []
     errors = []
     for file_index, full in enumerate(files):
@@ -1515,6 +1518,32 @@ def detect_format(text: str) -> str:
     return ""
 
 
+def ambiguous_session_names(files) -> str:
+    """A sentence when two files in one directory differ only in the case of their names, or "".
+
+    `.jsonl` and `.JSONL` are the same extension, and on a case-insensitive filesystem they cannot
+    both exist - so a directory holding both was assembled somewhere that could tell them apart,
+    or by two tools that spell the same trace differently. Reading both would count one trace twice
+    and order the events by a listing nobody chose; reading one and not the other would be a
+    selection made by the filesystem. Neither is a verdict about the evidence, so the directory is
+    refused with both names in the sentence.
+    """
+    seen = {}
+    for full in files:
+        # the directory is part of the identity: a/t.jsonl and b/t.jsonl are two files in two
+        # places, and only names that share a directory can be the same trace spelled twice
+        key = (os.path.dirname(full), os.path.basename(full).lower())
+        seen.setdefault(key, []).append(full)
+    for key, group in sorted(seen.items()):
+        if len(group) > 1:
+            names = " and ".join(sorted(os.path.basename(f) for f in group))
+            return ("%s differ only in the case of their names, and this tool cannot tell which one "
+                    "you meant: reading both would count one trace twice and reading one would be a "
+                    "choice the filesystem made. Keep one, or move them into separate directories"
+                    % names)
+    return ""
+
+
 def is_session_file(name: str) -> bool:
     """Whether a file name is one this tool reads: .json or .jsonl, in any case.
 
@@ -1554,7 +1583,11 @@ def ingest_path(path: str, fmt: str = "auto"):
     """
     events, per_file, skipped = [], [], []
     directory = os.path.isdir(path)
-    for full in session_files(path):
+    candidates = session_files(path)
+    ambiguous = ambiguous_session_names(candidates)
+    if ambiguous:
+        raise ValueError(ambiguous)
+    for full in candidates:
         label = os.path.relpath(full, path) if directory else os.path.basename(full)
         try:
             text = read_evidence(full)
@@ -1810,6 +1843,10 @@ def cmd_verify(args):
     except FileNotFoundError:
         print(f"error: evidence not found: {args.evidence}", file=sys.stderr)
         return 2
+    except ValueError as exc:
+        # two files that differ only in the case of their names: a sentence, not a traceback
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if not files:
         note = unmatched_evidence_note(args.evidence)
         if note:
@@ -2059,7 +2096,13 @@ def cmd_ingest(args):
     if not os.path.exists(args.input):
         print(f"error: input not found: {args.input}", file=sys.stderr)
         return 2
-    events, per_file, skipped = ingest_path(args.input, args.format)
+    try:
+        events, per_file, skipped = ingest_path(args.input, args.format)
+    except ValueError as exc:
+        # two files that differ only in the case of their names: refused rather than half-read,
+        # in the same words verify uses for the same directory
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     for item in skipped:
         print(f"warning: skipped {item['file']}: {item['reason']}", file=sys.stderr)
     for item in per_file:

@@ -3037,6 +3037,26 @@ class AnUppercaseExtensionIsStillEvidence(unittest.TestCase):
             self.assertEqual([e["tool"] for e in found], ["shell"])
             self.assertEqual(skipped, [])
 
+    def test_two_names_that_differ_only_in_case_are_refused(self):
+        # On a case-insensitive filesystem they cannot both exist, so a directory holding both was
+        # assembled where the names are distinct. Reading both counts one trace twice; reading one
+        # is a selection made by the listing. Both names go in the sentence.
+        with tempfile.TemporaryDirectory() as temp:
+            for name in ("trace.jsonl", "TRACE.JSONL"):
+                with open(os.path.join(temp, name), "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            with self.assertRaises(ValueError) as caught:
+                pramana.load_evidence(temp)
+            self.assertIn("trace.jsonl", str(caught.exception))
+            self.assertIn("TRACE.JSONL", str(caught.exception))
+            result = subprocess.run(
+                [sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                 os.path.join(HERE, "scenarios", "policy.json"), temp],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("differ only in the case of their names", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+
     def test_the_extension_test_ignores_case_only(self):
         self.assertTrue(pramana.is_session_file("a.JSON"))
         self.assertTrue(pramana.is_session_file("a.JsonL"))

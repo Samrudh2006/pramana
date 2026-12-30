@@ -213,3 +213,9 @@ helper used by the directory walk, the session reader and the note that explains
 
 Same family as CRLF against LF, a backslash path separator, and a thousands separator: the code
 was reading how a platform spells a thing instead of what the thing is.
+
+Two names that differ only in case, in one directory, are refused rather than resolved. On a
+case-insensitive filesystem they cannot both exist, so a directory holding both was assembled
+where the names are distinct; reading both counts one trace twice, and reading one is a choice the
+filesystem's listing made. The sentence names both. The directory is part of the comparison, so
+`a/t.jsonl` and `b/t.jsonl` are two files in two places and nothing is refused.
