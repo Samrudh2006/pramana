@@ -37,7 +37,11 @@ import re
 import subprocess
 import sys
 
-NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+# A number in a row is a claim about the row's named source, but an identifier is not: the
+# first run of this read `evidence.sha256` in a sentence as the figure 256 and reported the row
+# STALE, which would have taught everyone to keep digits out of prose on a page about hashes.
+# A digit run that starts inside a word - sha256, utf-8, v1.7.7 - is part of the word.
+NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
 SOURCE = re.compile(r"`?(?:([A-Za-z0-9_.-]+):)?`?`?([\w./-]+\.(?:json|csv|md|txt|html))`?"
                     r"(?:\s*(?:->|→)\s*`?([\w.\[\]]+)`?)?")
 CELL = re.compile(r"^\|(.*)\|\s*$")

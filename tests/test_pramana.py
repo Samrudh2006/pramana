@@ -2149,6 +2149,24 @@ class TheRowGuardReadsTheCommitItIsGiven(unittest.TestCase):
                                "--repo", self.repo, "--ref", ref],
                               capture_output=True, text=True)
 
+    def test_an_identifier_holding_digits_is_not_read_as_a_claim(self):
+        # the row states one figure, 30.0, and names a field in prose: `evidence.sha256`. Read as
+        # a claim, the 256 made the row STALE against a source that never carried it, and the
+        # lesson would have been "do not put digits in prose" on a page about hashes.
+        with open(os.path.join(self.repo, "README.md"), "w", encoding="utf-8") as fh:
+            fh.write("# t\n\n## Measured\n\n" + self.HEAD +
+                     "| **30.0 ms** for 20,000 events | the report carries a digest over every event, "
+                     "named `evidence.sha256`, at 30.0 ms per run; utf-8 and v1.7.7 are identifiers too "
+                     "| `results/measurement.json -> load` | `python3 measure.py` |\n")
+        with open(os.path.join(self.repo, "results", "measurement.json"), "w", encoding="utf-8") as fh:
+            json.dump({"load": {"milliseconds": 30.0}}, fh)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "first")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        result = self.guard(self.snapshot())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("256", result.stdout, result.stdout)
+
     def test_a_regenerated_number_is_checked_against_the_staged_source(self):
         self.write("30.0", 30.0)
         self.git("add", "-A")
