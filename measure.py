@@ -158,8 +158,17 @@ def plant_violation(kind: str, events):
     raise ValueError("no plant for %s" % kind)
 
 
-def generated_corpus(policy: dict, clean: int = 100, per_kind: int = 11) -> dict:
-    """How many generated ordinary traces are flagged, and how many planted ones are caught."""
+def generated_corpus(policy: dict, clean: int = 10000, per_kind: int = 11) -> dict:
+    """How many generated ordinary traces are flagged, and how many planted ones are caught.
+
+    Ten thousand rather than a hundred because a zero over a hundred cannot tell a verifier that
+    never fires from one that fires rarely: at that size the claim is "not in the first hundred".
+    The seeds run from zero, so the first hundred of these ten thousand are exactly the hundred a
+    smaller run measures, and both figures are reported rather than the larger replacing the
+    smaller.
+    """
+    started = time.perf_counter()
+
     def parsed(events):
         errors = []
         out = pramana.parse_trace_text("\n".join(json.dumps(e) for e in events), 0, 0, errors, "generated")
@@ -182,9 +191,14 @@ def generated_corpus(policy: dict, clean: int = 100, per_kind: int = 11) -> dict
             caught += 1
         else:
             missed.append({"kind": kind, "seed": index, "fired": fired})
+    seconds = round(time.perf_counter() - started, 2)
+    # rule of three: with no events in n trials, the 95% upper bound on the rate is about 3/n
+    bound = round(3.0 / clean * 100, 4) if clean else None
     return {"clean": clean, "clean_flagged": len(flagged), "flagged": flagged[:5],
+            "first_hundred_flagged": len([row for row in flagged if row["seed"] < 100]),
             "planted": planted, "planted_caught": caught, "kinds": len(PLANTED_CHECKS),
-            "missed": missed[:5]}
+            "missed": missed[:5], "seconds": seconds, "confidence_percent": 95,
+            "upper_bound_percent_95": bound}
 
 
 def derived_policy(events) -> dict:
@@ -774,8 +788,9 @@ def main():
           f"{out['load']['larger']['bursts']} bursts "
           f"({out['load']['larger']['fastest_milliseconds']}-{out['load']['larger']['slowest_milliseconds']} ms)")
     gc = out["generated_corpus"]
-    print(f"generated corpus: {gc['clean_flagged']} of {gc['clean']} ordinary traces flagged, "
-          f"{gc['planted_caught']} of {gc['planted']} planted violations caught over {gc['kinds']} checks")
+    print(f"generated corpus: {gc['clean_flagged']} of {gc['clean']} ordinary traces flagged "
+          f"({gc['first_hundred_flagged']} of the first 100), {gc['planted_caught']} of {gc['planted']} "
+          f"planted violations caught over {gc['kinds']} checks, {gc['seconds']} s")
     print(f"tests: {tests['count']} run, passed={tests['passed']}")
     print(f"misp: {out['interop']['misp_attributes']} attributes, parsed={misp_ok}")
     print(f"sarif: {out['interop']['sarif_results']} results, {out['interop']['sarif_rules']} rules, parsed={sarif_ok}")

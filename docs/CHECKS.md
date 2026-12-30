@@ -269,3 +269,14 @@ Measured on a 100,005-event trace with five findings, three runs each, interleav
 The change also found a case the old path never had to think about: a one-line JSONL file is read as
 one JSON document, not line by line, so the document branch had to record line 1 or its findings
 exported with no location at all.
+
+## A zero over a hundred is not a rate
+
+"0 of 100 generated ordinary traces flagged" cannot tell a verifier that never fires from one that
+fires once in two hundred. The generated corpus is ten thousand traces now, with the hundred
+reported beside it: the seeds run from zero, so the hundred is the first hundred of the ten
+thousand and the two figures are a prefix of one another rather than two samples.
+
+Zero in ten thousand bounds the rate at about 0.03% at 95% confidence (the rule of three: with no
+events in n trials the upper bound is about 3/n). That bound is over this generator's traces and not
+over the world, and the row says so. The sweep takes 1.38 s, recorded beside the figure.

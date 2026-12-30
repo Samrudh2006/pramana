@@ -3017,6 +3017,20 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class TheGeneratedTracesAreTheSameOnesAtAnySize(unittest.TestCase):
+    """Ten thousand traces, and the first hundred of them are the hundred a smaller run measures.
+
+    The two figures on the page are comparable only because the seeds run from zero: the same
+    generator, the same shape, a prefix rather than a different sample.
+    """
+
+    def test_a_seed_produces_the_same_trace_every_time(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import measure
+        self.assertEqual(measure.generate_ordinary(41), measure.generate_ordinary(41))
+        self.assertNotEqual(measure.generate_ordinary(41), measure.generate_ordinary(42))
+
+
 class EveryCheckIsExercisedByTheLabelledCorpus(unittest.TestCase):
     """A check with no trace that raises it is a rule nobody has seen work.
 
@@ -3199,8 +3213,11 @@ class AGeneratedCorpusFailsBothWays(unittest.TestCase):
         sys.path.insert(0, os.path.join(HERE, "scripts"))
         import measure
         policy = pramana.load_policy(os.path.join(HERE, "scenarios", "policy.json"))
-        result = measure.generated_corpus(policy)
+        # a hundred here for the suite's speed; the recording measures ten thousand, and the seeds
+        # run from zero so the hundred is the first hundred of the ten thousand
+        result = measure.generated_corpus(policy, clean=100)
         self.assertEqual(result["clean_flagged"], 0, result["flagged"])
+        self.assertEqual(result["first_hundred_flagged"], result["clean_flagged"])
         self.assertEqual(result["planted_caught"], result["planted"], result["missed"])
         self.assertEqual(result["kinds"], len(measure.PLANTED_CHECKS))
 

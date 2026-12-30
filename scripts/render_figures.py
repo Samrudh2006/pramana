@@ -124,10 +124,14 @@ def build():
     figures = [
         {
             "name": "Generated ordinary traces flagged",
-            "value": "%d of %d" % (generated.get("clean_flagged", 0), generated.get("clean", 0)),
+            "value": "%d of %s" % (generated.get("clean_flagged", 0), num(generated.get("clean", 0))),
             "file": "results/measurement.json",
             "keys": ["generated_corpus.clean_flagged", "generated_corpus.clean"],
-            "note": "short traces of ordinary work that respect the shipped policy; any finding here is a false alarm",
+            "note": ("short traces of ordinary work that respect the shipped policy, %s of them with the same seeds as "
+                     "the first hundred; any finding here is a false alarm, and zero in %s bounds the rate at about %s%% "
+                     "over this generator's traces"
+                     % (num(generated.get("clean", 0)), num(generated.get("clean", 0)),
+                        generated.get("upper_bound_percent_95", 0))),
             "derivable": True,
         },
         {
@@ -175,6 +179,14 @@ def build():
     }
 
 
+def num(value) -> str:
+    """A count with thousands separators, spelled the way the page spells it."""
+    try:
+        return format(int(value), ",")
+    except (TypeError, ValueError):
+        return str(value)
+
+
 def readme_table(document):
     """The README's Measured table, written from the same file the site reads.
 
@@ -208,12 +220,16 @@ def readme_table(document):
         f"{corpus.get('normal', 0)} normal traces are part of that labelled set, not the false-positive "
         "denominator below "
         "| `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |",
-        f"| **{generated.get('clean_flagged', 0)} of {generated.get('clean', 0)}** generated ordinary traces "
+        f"| **{generated.get('clean_flagged', 0)} of {num(generated.get('clean', 0))}** generated ordinary traces "
         "flagged: the false-positive figure "
-        f"| {generated.get('clean', 0)} generated traces of ordinary work that respect the policy, and "
+        f"| {num(generated.get('clean', 0))} generated traces of ordinary work that respect the policy "
+        f"({generated.get('first_hundred_flagged', 0)} of the first hundred flagged, the same seeds), and "
         f"{generated.get('planted', 0)} more with one planted violation each, {generated.get('planted_caught', 0)} "
-        f"caught over {generated.get('kinds', 0)} checks - a verifier that is quiet on generated work proves "
-        "nothing on its own, so the same generator breaks one clause per trace "
+        f"caught over {generated.get('kinds', 0)} checks; the sweep takes {generated.get('seconds', 0)} s. Zero in "
+        f"{num(generated.get('clean', 0))} bounds the rate at about {generated.get('upper_bound_percent_95', 0)}% "
+        + ("(%s%%, rule of three) " % generated["confidence_percent"] if generated.get("confidence_percent")
+           else "(the rule of three: 3/n with no events in n trials) ")
+        + "over this generator's traces and not over the world "
         "| `results/measurement.json -> generated_corpus` | `python3 measure.py` |",
         f"| **{identical}** hash across {runs} runs | three runs in memory, one after reloading the evidence "
         "from disk | `results/measurement.json -> determinism` | `python3 measure.py` |",
