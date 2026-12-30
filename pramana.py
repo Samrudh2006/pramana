@@ -241,7 +241,11 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
     for field in FIELDS:
         if field in ("type", "role"):
             continue
-        event[field] = flatten(raw.get(field))
+        value = raw.get(field)
+        # flatten() ran for every field of every event and most events carry three of the
+        # ten, so eight calls in ten were flatten(None) answering "". The check in front of
+        # it is the difference between 160,000 calls and 40,000 on a 20,000-event trace.
+        event[field] = "" if value is None else flatten(value)
     if not event["args"]:
         for key in ("arguments", "input", "params", "parameters"):
             if key in raw:

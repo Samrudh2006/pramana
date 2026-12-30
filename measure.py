@@ -110,6 +110,43 @@ def timed_runs(policy, events, runs: int):
     }, violations
 
 
+def timed_end_to_end(policy, events, runs: int, bursts: int):
+    """Time what a command line run costs: reading the trace, then checking it.
+
+    The load figure above times the check pass alone, over events already in memory. A
+    reader comparing it to their own wall clock is reading a number five times smaller
+    than what they will see, because reading 100,000 JSONL lines costs more than checking
+    them. This times the pair on the same trace, so the page can print both and say which
+    is which.
+    """
+    text = "\n".join(json.dumps(event, sort_keys=True) for event in events) + "\n"
+    samples = []
+    burst_medians = []
+    for _ in range(max(1, bursts)):
+        burst = []
+        for _ in range(max(1, runs)):
+            started = time.perf_counter()
+            parsed = pramana.parse_trace_text(text, 0, 0, [], "generated.jsonl")
+            pramana.verify(policy, parsed)
+            burst.append((time.perf_counter() - started) * 1000)
+        samples.extend(burst)
+        burst_medians.append(round(statistics.median(burst), 1))
+    ordered = sorted(samples)
+    median = statistics.median(ordered)
+    return {
+        "runs": len(ordered),
+        "bursts": len(burst_medians),
+        "milliseconds": round(median, 1),
+        "median_milliseconds": round(median, 1),
+        "fastest_milliseconds": round(ordered[0], 1),
+        "slowest_milliseconds": round(ordered[-1], 1),
+        "burst_medians_milliseconds": burst_medians,
+        "samples_milliseconds": [round(value, 1) for value in ordered],
+        "seconds": round(median / 1000, 4),
+        "includes": "reading the JSONL and checking it; a command line run also pays for interpreter start",
+    }
+
+
 def timed_bursts(policy, events, runs: int, bursts: int):
     """Time the same trace in several bursts of runs, and keep every sample.
 
@@ -255,6 +292,8 @@ def main():
     bigger_events = generate_trace(args.scale * 5, seed=99)
     bigger_policy = derived_policy(bigger_events)
     bigger_timing, bigger_violations = timed_bursts(bigger_policy, bigger_events, args.runs, args.bursts)
+    scale_end_to_end = timed_end_to_end(scale_policy, scale_events, args.runs, args.bursts)
+    bigger_end_to_end = timed_end_to_end(bigger_policy, bigger_events, args.runs, args.bursts)
 
     # the regression suite, counted here so the number the README prints has a source
     tests = {"count": 0, "passed": False}
@@ -321,11 +360,13 @@ def main():
                             if scale_timing["milliseconds"] else None,
             "note": "generated so the timing can be reproduced; it measures speed, not detection quality",
             "events_per_second": round(len(scale_events) / (scale_timing["seconds"] or 1)),
+            "end_to_end": scale_end_to_end,
             "larger": {
                 "events": len(bigger_events),
                 **bigger_timing,
                 "violations": len(bigger_violations),
                 "events_per_second": round(len(bigger_events) / (bigger_timing["seconds"] or 1)),
+                "end_to_end": bigger_end_to_end,
             },
         },
         "tests": tests,
@@ -363,6 +404,10 @@ def main():
     print(f"load: {len(scale_events)} generated events, {len(scale_violations)} violations, "
           f"median {out['load']['milliseconds']} ms of {out['load']['runs']} runs in {out['load']['bursts']} bursts "
           f"({out['load']['fastest_milliseconds']}-{out['load']['slowest_milliseconds']} ms)")
+    print(f"end to end: {len(scale_events)} events, median {scale_end_to_end['milliseconds']} ms "
+          f"({scale_end_to_end['fastest_milliseconds']}-{scale_end_to_end['slowest_milliseconds']} ms), reading included")
+    print(f"end to end: {len(bigger_events)} events, median {bigger_end_to_end['milliseconds']} ms "
+          f"({bigger_end_to_end['fastest_milliseconds']}-{bigger_end_to_end['slowest_milliseconds']} ms), reading included")
     print(f"load: {len(bigger_events)} generated events, {len(bigger_violations)} violations, "
           f"median {out['load']['larger']['milliseconds']} ms of {out['load']['larger']['runs']} runs in "
           f"{out['load']['larger']['bursts']} bursts "

@@ -97,6 +97,12 @@ FIGURES = [
      "python3 measure.py, same machine and same run as the smaller figure"),
     ("Throughput on the timing trace, events per second", MEASUREMENT, ["load.events_per_second"], count,
      "events divided by the seconds measured, rounded to the second"),
+    ("Timing for 20,000 events with the trace read first, milliseconds", MEASUREMENT,
+     ["load.end_to_end.milliseconds"], number,
+     "the same trace, timed from JSONL text to verdict: what a command line run pays"),
+    ("Timing for 100,000 events with the trace read first, milliseconds", MEASUREMENT,
+     ["load.larger.end_to_end.milliseconds"], number,
+     "the larger trace, same measurement"),
     ("MISP attributes exported", MEASUREMENT, ["interop.misp_attributes"], number,
      "one attribute per violation, capped at 200, parsed back before counting"),
     ("SARIF results exported", MEASUREMENT, ["interop.sarif_results"], number,
@@ -189,12 +195,13 @@ def readme_table(document):
         f"| **{load.get('milliseconds', 0)} ms** median for {load.get('events', 0):,} events "
         f"| median of {load.get('runs', 0)} timed runs in {load.get('bursts', 0)} bursts on {load.get('machine', '')}, "
         f"{load.get('fastest_milliseconds', 0)}-{load.get('slowest_milliseconds', 0)} ms, about "
-        f"{load.get('events_per_second', 0):,} events/s "
+        f"{load.get('events_per_second', 0):,} events/s. That is the check pass over events already in memory; "
+        f"reading the trace as well is {load.get('end_to_end', {}).get('milliseconds', 0)} ms "
         "| `results/measurement.json -> load` | `python3 measure.py` |",
         f"| **{larger.get('milliseconds', 0)} ms** median for {larger.get('events', 0):,} events "
         f"| median of {larger.get('runs', 0)} timed runs in {larger.get('bursts', 0)} bursts, "
         f"{larger.get('fastest_milliseconds', 0)}-{larger.get('slowest_milliseconds', 0)} ms, the same shape "
-        "five times larger "
+        f"five times larger; reading it as well is {larger.get('end_to_end', {}).get('milliseconds', 0)} ms "
         "| `results/measurement.json -> load.larger` | `python3 measure.py` |",
         f"| **{interop.get('misp_attributes', 0)}** MISP attributes | one per violation, capped per event, "
         "parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |",
