@@ -2313,6 +2313,28 @@ class TheGateMarkerIsRequiredToCommit(unittest.TestCase):
         self.assertIn("different tree", self.marker.problem(self.repo))
 
 
+class AProbeDoesNotEditTheWorkingTree(unittest.TestCase):
+    """`git checkout -- measure.py` cost an uncommitted change while probing the gate marker.
+
+    The probe needed a tree that differed from the mark, and the cheapest way to make one was to
+    edit a file that was already carrying live work. That is the same fault as a tool operating
+    on a path it does not own: the probe had no business in the working tree at all.
+    """
+
+    def test_commit_has_a_dry_run_that_commits_nothing(self):
+        source = open(os.path.join(HERE, "scripts", "commit.py"), encoding="utf-8").read()
+        self.assertIn("--dry-run", source)
+        # the dry run returns before the git commit command is built
+        dry = source.index("if args.dry_run:")
+        build = source.index('command = ["-c", "user.name=%s"')
+        self.assertLess(dry, build)
+
+    def test_the_marker_refusal_is_covered_here_rather_than_by_editing_a_file(self):
+        # the refusal has a test that builds its own temporary repository; that is the probe
+        source = open(os.path.join(HERE, "tests", "test_pramana.py"), encoding="utf-8").read()
+        self.assertIn("test_no_mark_means_no_commit", source)
+
+
 class IngestSaysWhatItDidNotRead(unittest.TestCase):
     """A directory of .log traces was told "no tool calls found in the input".
 

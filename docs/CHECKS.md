@@ -63,3 +63,14 @@ result; it merely shares a command line with it. Two commits in one session land
 HEAD, the porcelain status, and the diff against HEAD - and `commit.py` refuses a tree without a
 matching mark. A tree edited after the gate is a different fingerprint, and a commit in the same
 call as its gate finds no mark yet.
+
+## A probe does not edit the working tree
+
+Probing the gate marker needed a tree that differed from the mark, and the cheapest way to make
+one was to append a line to `measure.py` - which was carrying an uncommitted change at the time.
+`git checkout -- measure.py` then discarded the change the probe was never about.
+
+The rule: a probe builds its own state. Either it runs in a temporary repository (the marker's
+five tests do), or it uses a flag that exercises the check and stops - `commit.py --dry-run` runs
+the identity, staging, marker and precommit checks and commits nothing, so the refusal can be
+seen without touching a tracked file. Never point a probe at a path that holds live work.

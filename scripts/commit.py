@@ -74,11 +74,14 @@ def main() -> int:
     ap.add_argument("-m", "--message", action="append", default=[],
                     help="repeat for paragraphs, the way git does; joined with a blank line")
     ap.add_argument("-F", "--message-file", default="")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="run every check this script makes and commit nothing: the way to see "
+                         "what it would refuse, without editing a file in the working tree to find out")
     ap.add_argument("--identity", default=EXPECTED,
                     help="the identity this commit will carry; anything but the owner's is refused")
     args = ap.parse_args()
     message = compose(args.message)
-    if not message and not args.message_file:
+    if not message and not args.message_file and not args.dry_run:
         print("error: give -m or -F; this script does not open an editor", file=sys.stderr)
         return 2
     if args.identity.strip() != EXPECTED:
@@ -105,6 +108,11 @@ def main() -> int:
     if checks.returncode != 0:
         print("error: precommit failed, so nothing was committed", file=sys.stderr)
         return 1
+
+    if args.dry_run:
+        print("dry run: the identity, the staged changes, the gate mark and precommit all passed; "
+              "nothing was committed")
+        return 0
 
     # the identity on the command line as well as in the environment: the two agree, and a
     # clone with a wrong user.name cannot put its own name on this commit
