@@ -62,14 +62,21 @@ def staged_changes() -> int:
     return len([line for line in git("diff", "--cached", "--name-only").stdout.splitlines() if line.strip()])
 
 
+def compose(parts) -> str:
+    """Repeated -m flags become paragraphs, the way git joins them."""
+    return "\n\n".join(part for part in parts if part.strip())
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("-m", "--message", default="")
+    ap.add_argument("-m", "--message", action="append", default=[],
+                    help="repeat for paragraphs, the way git does; joined with a blank line")
     ap.add_argument("-F", "--message-file", default="")
     ap.add_argument("--identity", default=EXPECTED,
                     help="the identity this commit will carry; anything but the owner's is refused")
     args = ap.parse_args()
-    if not args.message and not args.message_file:
+    message = compose(args.message)
+    if not message and not args.message_file:
         print("error: give -m or -F; this script does not open an editor", file=sys.stderr)
         return 2
     if args.identity.strip() != EXPECTED:
@@ -95,7 +102,7 @@ def main() -> int:
     if args.message_file:
         command += ["-F", args.message_file]
     else:
-        command += ["-m", args.message]
+        command += ["-m", message]
     made = git(*command, env=env)
     sys.stdout.write(made.stdout)
     sys.stderr.write(made.stderr)

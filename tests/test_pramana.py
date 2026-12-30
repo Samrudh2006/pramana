@@ -2137,6 +2137,21 @@ class CommitsCarryTheOwnerIdentity(unittest.TestCase):
         self.assertEqual(env["GIT_COMMITTER_EMAIL"], self.identity.EMAIL)
         self.assertEqual(env["PATH"], "/usr/bin")
 
+    def test_repeated_messages_become_paragraphs_like_git(self):
+        # two -m flags used to keep only the last, so a commit lost its subject line and
+        # said nothing about it: argparse stores the final value unless told to append
+        result = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "commit.py"),
+                                 "-m", "a subject", "-m", "a body paragraph",
+                                 "--identity", "Wrong <w@example.com>"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        # the refusal path runs before the message is used, so check the parser itself
+        parser_output = subprocess.run([sys.executable, "-c",
+                                        "import sys; sys.path.insert(0, 'scripts'); import commit;"
+                                        "print(commit.compose(['a subject', 'a body paragraph']))"],
+                                       cwd=HERE, capture_output=True, text=True)
+        self.assertEqual(parser_output.stdout.strip(), "a subject\n\na body paragraph", parser_output.stderr)
+
     def test_a_wrong_identity_is_refused_before_anything_is_written(self):
         before = subprocess.run(["git", "-C", HERE, "rev-parse", "HEAD"],
                                 capture_output=True, text=True).stdout.strip()
