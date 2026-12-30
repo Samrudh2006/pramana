@@ -378,6 +378,11 @@ def main():
     # load: a generated trace, timed
     scale_events = generate_trace(args.scale)
     scale_policy = derived_policy(scale_events)
+    # The load average beside the spread: a recording taken on a busy box is a measurement whose
+    # precondition lived only on that box, and it then fails every later check for being faster
+    # than the range it left. Recording what the machine was doing is what lets the next reader
+    # see that, instead of having to infer it from a gate that keeps failing.
+    timing_load_average = round(os.getloadavg()[0], 2) if hasattr(os, "getloadavg") else None
     scale_timing, scale_violations = timed_bursts(scale_policy, scale_events, args.runs, args.bursts)
     scale_report = pramana.build_report(scale_policy, ["generated.jsonl"], scale_events, scale_violations)
 
@@ -482,6 +487,8 @@ def main():
             "generated": True,
             "seed": 1234,
             "machine": platform.platform(),
+            "load_average": timing_load_average,
+            "cpus": os.cpu_count(),
             "growth_ratio": round(bigger_timing["milliseconds"] / scale_timing["milliseconds"], 2)
                             if scale_timing["milliseconds"] else None,
             "note": "generated so the timing can be reproduced; it measures speed, not detection quality",
@@ -490,6 +497,8 @@ def main():
             "report_build": scale_report_build,
             "larger": {
                 "events": len(bigger_events),
+                "load_average": timing_load_average,
+                "cpus": os.cpu_count(),
                 **bigger_timing,
                 "violations": len(bigger_violations),
                 "events_per_second": round(len(bigger_events) / (bigger_timing["seconds"] or 1)),
