@@ -2372,6 +2372,44 @@ class OneFileListedTwiceIsOnePieceOfEvidence(unittest.TestCase):
         self.assertEqual(len(events), 2)
 
 
+class ANamedPipeIsNotEvidence(unittest.TestCase):
+    """A named pipe called `trace.jsonl` made the whole run wait for a writer that never came.
+
+    No output, no error, no exit: a pipeline waits on it forever. A tool that hangs is worse than
+    one that refuses, because nothing tells the reader anything is wrong. Only regular files are
+    read now, and the one that was skipped is named.
+    """
+
+    def test_a_fifo_in_the_evidence_folder_is_named_and_not_read(self):
+        import tempfile
+        root = tempfile.mkdtemp()
+        with open(os.path.join(root, "trace.jsonl"), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "ls"}}) + "\n")
+        fifo = os.path.join(root, "pipe.jsonl")
+        os.mkfifo(fifo)
+        notes = []
+        files, events, _errors = pramana.load_evidence(root, notes)
+        self.assertEqual(len(files), 1, files)
+        self.assertEqual(len(events), 1)
+        self.assertTrue(any("is not a regular file" in note for note in notes), notes)
+
+    def test_verify_returns_instead_of_waiting_on_the_pipe(self):
+        import tempfile
+        root = tempfile.mkdtemp()
+        with open(os.path.join(root, "trace.jsonl"), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "ls"}}) + "\n")
+        os.mkfifo(os.path.join(root, "pipe.jsonl"))
+        # the policy lives outside the evidence folder: a .json file inside it would be read as
+        # evidence, which is the rule this test is not about
+        policy = os.path.join(tempfile.mkdtemp(), "policy.json")
+        with open(policy, "w", encoding="utf-8") as fh:
+            json.dump({"id": "p", "declared": {"tools": {"allow": ["shell"]}}}, fh)
+        result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, root],
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("is not a regular file", result.stderr)
+
+
 class TheStylesheetKeyNamesThisBuild(unittest.TestCase):
     """The stylesheet is fetched with the same kind of key as the scripts, and it was never stamped.
 

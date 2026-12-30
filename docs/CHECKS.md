@@ -372,3 +372,16 @@ matters. The duplicate is named on stderr and read once; two separate files that
 same text are still two pieces of evidence, because a copy is not a link.
 
 Found by putting a symlink loop in an evidence folder and noticing the verdict said two events.
+
+## A named pipe is not evidence
+
+A `mkfifo trace.jsonl` in an evidence folder made `verify` wait for a writer that was never going to
+come: no output, no error, no exit. Killed at eight seconds it had printed nothing. A tool that hangs
+is worse than one that refuses, because a pipeline waits on it forever and nothing tells the reader
+anything is wrong.
+
+Only regular files are read now, and the one that was skipped is named on stderr - a socket or a
+device node is the same hazard, so the test is "is this a regular file", not "is this a pipe". The
+report for the rest of the folder is unchanged: the same events, the same hash.
+
+Found by putting a FIFO in a folder to see whether the walk would try to read it.

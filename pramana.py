@@ -27,6 +27,7 @@ import hashlib
 import json
 import os
 import posixpath
+import stat as stat_module
 import re
 from urllib.parse import quote, urlsplit
 import sys
@@ -603,12 +604,16 @@ def load_evidence(path: str, notes=None):
     export held nothing" and "your export could not be read", and a reader who is handed
     "0 events in 3 file(s)" cannot tell them apart.
     """
-    duplicates = []
-    files = session_files(path, duplicates)
+    duplicates, not_regular = [], []
+    files = session_files(path, duplicates, not_regular)
     if notes is not None:
         for kept, again in duplicates:
             notes.append(f"{again} is the same file as {kept}, listed twice in {path}: read once, "
                          f"because one file is one piece of evidence")
+        for odd in not_regular:
+            notes.append(f"{odd} is not a regular file, so it was not read: reading a named pipe or a "
+                         f"device waits for a writer that may never come, and the run would hang "
+                         f"instead of reporting")
     ambiguous = ambiguous_session_names(files)
     if ambiguous:
         raise ValueError(ambiguous)
@@ -1647,7 +1652,8 @@ def is_session_file(name: str) -> bool:
     return name.lower().endswith((".json", ".jsonl"))
 
 
-def session_files(path: str, duplicates: list | None = None) -> list:
+def session_files(path: str, duplicates: list | None = None,
+                  not_regular: list | None = None) -> list:
     """Every session file under a path, in a fixed order, each one once.
 
     The order decides the event indexes in the report, so it is sorted here and
@@ -1660,6 +1666,11 @@ def session_files(path: str, duplicates: list | None = None) -> list:
     name resolves to, which covers a symlink and a hard link alike; `realpath` would catch only
     the first. A path that is one file is never deduplicated against anything - there is
     nothing to compare it with, and refusing to read the file someone named would be worse.
+
+    Only regular files are read. A named pipe called `trace.jsonl` made the whole run wait for a
+    writer that was never going to come: no output, no error, no exit - a tool that hangs is worse
+    than one that refuses, because a pipeline waits on it forever. A socket or a device node is
+    the same hazard, so the test is "is this a regular file", not "is this a pipe".
     """
     if not os.path.isdir(path):
         return [path]
@@ -1673,6 +1684,10 @@ def session_files(path: str, duplicates: list | None = None) -> list:
             try:
                 stat = os.stat(full)
                 identity = (stat.st_dev, stat.st_ino)
+                if not stat_module.S_ISREG(stat.st_mode):
+                    if not_regular is not None:
+                        not_regular.append(full)
+                    continue
             except OSError:
                 identity = None  # unreadable now, and read_evidence_bytes will say so
             if identity is not None and identity in seen:
@@ -1695,8 +1710,11 @@ def ingest_path(path: str, fmt: str = "auto"):
     """
     events, per_file, skipped = [], [], []
     directory = os.path.isdir(path)
-    duplicates = []
-    candidates = session_files(path, duplicates)
+    duplicates, not_regular = [], []
+    candidates = session_files(path, duplicates, not_regular)
+    for odd in not_regular:
+        skipped.append({"file": odd, "reason": "not a regular file: reading a named pipe or a device "
+                                               "waits for a writer that may never come"})
     for kept, again in duplicates:
         # the same bytes under two names: counted once, and said out loud, because a folder
         # that reads as two events from one is a report a team cannot reason about
