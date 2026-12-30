@@ -422,3 +422,15 @@ more in `index.html` has to appear in `results/*.json` or `build.json`, or be li
 `docs/page-hashes.json` with the reason it is there. Twelve is short enough to catch a truncated hash
 and long enough to leave CSS colours and the seven-character build in an asset key alone. Proved to
 bite: with the hero's old hash restored in a copy of the tree it exits 1 and names the token.
+
+## `-` is stdout for `--report` too
+
+`--report -` wrote a file literally named `-` into the working directory and printed the verdict
+text to stdout. `-` means stdout for `ingest --out -` and for evidence read from stdin; it was a file
+name for `--report`, which is the same fault fixed in the sibling flag and left standing here.
+
+The report now goes to stdout and the verdict text to stderr, so the stream carries one document:
+`verify ... --report - | diff /dev/stdin report.json` reads the report and nothing else. A test
+asserts the bytes are identical to what a named file would hold, so the two routes cannot drift.
+
+Found by trying the convention on the one flag that had not been taught it.

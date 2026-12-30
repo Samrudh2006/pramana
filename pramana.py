@@ -2039,11 +2039,20 @@ def cmd_verify(args):
     violations = verify(policy, events)
     report = build_report(policy, files, events, violations, errors, warnings)
     since = diff_reports(baseline, report) if baseline is not None else None
-    if args.report:
+    # `-` is stdout, the same as it is for `ingest --out -` and for evidence read from stdin. It
+    # was taken as a file name here, so `--report -` wrote a file called "-" into the working
+    # directory and printed the verdict text to stdout - the exact fault that was fixed for
+    # `--out -` and left standing in the sibling flag. The report goes to stdout and the verdict
+    # text to stderr, so the stream carries one document and a pipeline reads it.
+    report_to_stdout = args.report == "-"
+    if args.report and not report_to_stdout:
         problem = write_text(args.report, json.dumps(report, indent=2, sort_keys=True) + "\n")
         if problem:
             print(f"error: cannot write the report: {problem}", file=sys.stderr)
             return 2
+    if report_to_stdout and not args.json:
+        # the report alone, and the same bytes a file would have held
+        sys.stdout.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
     if args.json:
         payload = report
         if args.coverage:
@@ -2076,6 +2085,9 @@ def cmd_verify(args):
         json.dump(payload, sys.stdout, indent=2, sort_keys=True)
         sys.stdout.write("\n")
     else:
+        # the verdict text is for a reader, and with `--report -` the stream already carries the
+        # report: two documents on one stream is not a report a pipeline can read
+        text = sys.stderr if report_to_stdout else sys.stdout
         for warning in warnings:
             print(f"policy warning: {warning}", file=sys.stderr)
         for error in errors:
@@ -2083,21 +2095,21 @@ def cmd_verify(args):
             where = os.path.basename(files[position - 1]) if 0 < position <= len(files) else error.get("source", "evidence")
             print(f"evidence error: {where} line {error['line']}: {error['error']}", file=sys.stderr)
         for v in violations:
-            print(f"[{v['severity'].upper():<12}] {v['check']}  {v['title']}")
-            print(f"  agent {v['agent']}  event {v['event']}  tool {v['tool'] or '-'}")
-            print(f"  {v['detail']}")
+            print(f"[{v['severity'].upper():<12}] {v['check']}  {v['title']}", file=text)
+            print(f"  agent {v['agent']}  event {v['event']}  tool {v['tool'] or '-'}", file=text)
+            print(f"  {v['detail']}", file=text)
         if since is not None:
             # a baseline turns the gate into "nothing new", which is how a team adopts
             # a check without cleaning up every finding it already has
             print(f"\nagainst {args.baseline}: {len(since['added'])} new, {len(since['cleared'])} cleared, "
-                  f"{since['unchanged']} unchanged")
+                  f"{since['unchanged']} unchanged", file=text)
             for v in since["added"]:
-                print(f"  new      {v['check']}  agent {v['agent']}  tool {v['tool'] or '-'}  x{v['count']}")
+                print(f"  new      {v['check']}  agent {v['agent']}  tool {v['tool'] or '-'}  x{v['count']}", file=text)
         # the same word the panel shows: a run whose evidence did not fully
         # parse must not read as a clean verdict, even when nothing was caught
         word = "partial evidence" if errors else report["verdict"]
-        print(f"\nverdict: {word}  violations {len(violations)}  evidence {len(events)} events in {len(files)} file(s)")
-        print(f"report sha256: {report['report_sha256']}")
+        print(f"\nverdict: {word}  violations {len(violations)}  evidence {len(events)} events in {len(files)} file(s)", file=text)
+        print(f"report sha256: {report['report_sha256']}", file=text)
         if args.coverage:
             # a clean verdict is ten checks' worth of nothing only if the evidence
             # reached all ten. Naming the checks that found nothing stops a reader
@@ -2105,16 +2117,16 @@ def cmd_verify(args):
             fired = sorted({v["check"] for v in violations})
             quiet = [c for c in sorted(CHECKS) if c not in fired]
             print(f"checks with a finding: {len(fired)} of {len(CHECKS)}"
-                  + (f" ({', '.join(fired)})" if fired else ""))
+                  + (f" ({', '.join(fired)})" if fired else ""), file=text)
             if quiet:
-                print(f"checks with no finding: {', '.join(quiet)}")
+                print(f"checks with no finding: {', '.join(quiet)}", file=text)
                 print("  no finding means the check raised nothing: the evidence either satisfied it or never "
-                      "reached it, and this report does not tell the two apart")
+                      "reached it, and this report does not tell the two apart", file=text)
             missing = unreachable_checks(policy)
             if missing:
-                print(f"checks this policy cannot reach: {len(missing)} of {len(CHECKS)}")
+                print(f"checks this policy cannot reach: {len(missing)} of {len(CHECKS)}", file=text)
                 for check, clause in missing:
-                    print(f"  {check} has nothing to check: {clause} is not declared")
+                    print(f"  {check} has nothing to check: {clause} is not declared", file=text)
 
     if errors and not args.allow_parse_errors:
         return 1

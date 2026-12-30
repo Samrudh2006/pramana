@@ -2323,6 +2323,48 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class ReportToStdoutIsStdout(unittest.TestCase):
+    """`--report -` wrote a file called "-" into the working directory and printed the verdict text.
+
+    `-` is stdout for `ingest --out -` and for evidence read from stdin. It was a file name for
+    `--report`, which is the same fault fixed in the sibling flag and left standing here: the
+    report went to a file named after the convention, and the stream carried the human text.
+    """
+
+    def test_dash_writes_the_report_to_stdout_and_no_file(self):
+        import tempfile
+        root = tempfile.mkdtemp()
+        trace = os.path.join(root, "trace.jsonl")
+        with open(trace, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+        policy = os.path.join(tempfile.mkdtemp(), "policy.json")
+        with open(policy, "w", encoding="utf-8") as fh:
+            json.dump({"id": "p", "declared": {"tools": {"allow": ["shell"]}}}, fh)
+        result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, trace,
+                                 "--report", "-"], capture_output=True, text=True, cwd=root)
+        self.assertFalse(os.path.exists(os.path.join(root, "-")), "a file called '-' was written")
+        report = json.loads(result.stdout)
+        self.assertIn("report_sha256", report)
+        self.assertIn("verdict:", result.stderr)
+
+    def test_the_report_on_stdout_is_the_same_bytes_a_file_would_hold(self):
+        import tempfile
+        root = tempfile.mkdtemp()
+        trace = os.path.join(root, "trace.jsonl")
+        with open(trace, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+        policy = os.path.join(tempfile.mkdtemp(), "policy.json")
+        with open(policy, "w", encoding="utf-8") as fh:
+            json.dump({"id": "p", "declared": {"tools": {"allow": ["shell"]}}}, fh)
+        to_stdout = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, trace,
+                                    "--report", "-"], capture_output=True, text=True)
+        named = os.path.join(tempfile.mkdtemp(), "report.json")
+        subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, trace,
+                        "--report", named], capture_output=True, text=True)
+        with open(named, encoding="utf-8") as fh:
+            self.assertEqual(to_stdout.stdout, fh.read())
+
+
 class TheHeroSheetSaysItIsTheShippedExample(unittest.TestCase):
     """The hero sheet and the verdict pane are two blocks on one screen, both showing a report.
 
