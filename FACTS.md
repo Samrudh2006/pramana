@@ -2,7 +2,7 @@
 
 Every number on the page and in the README, with the method and the command that reproduces it.
 
-Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.7.7.
+Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard library only. pramana 1.8.0.
 
 ## 1. Checks
 
@@ -80,7 +80,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 31.4 ms median (21 runs, 3 bursts) at load average 0.13 on 1 core(s), 100,000 in 166.9 ms median
+## 4. Load: 20,000 events in 30.1 ms median (21 runs, 3 bursts) at load average 0.09 on 1 core(s), 100,000 in 167.7 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over that trace in three
@@ -88,8 +88,8 @@ bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 31.4 ms of 21 runs in 3 bursts (31.4-41.3 ms)
-# load: 100000 generated events, 0 violations, median 166.9 ms of 21 runs in 3 bursts (166.9-197.0 ms)
+# load: 20000 generated events, 0 violations, median 30.1 ms of 21 runs in 3 bursts (30.1-39.5 ms)
+# load: 100000 generated events, 0 violations, median 167.7 ms of 21 runs in 3 bursts (167.7-178.0 ms)
 ```
 
 The check pass is not the whole cost of a run, and the page says so rather than leaving a reader to find out. Reading
@@ -139,7 +139,7 @@ this machine are not a comparison - it times the old `pramana.py` and the workin
 generated trace and compares medians. Interleaved, 9 runs each: 20,000 events 32.6 -> 29.0 ms, 100,000 events
 171.6 -> 149.7 ms.
 
-A second run uses a trace five times larger (seed 99). Both land at about 637,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 664,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -252,16 +252,16 @@ python3 -m unittest discover -s tests -k otel
 
 `index.html` loads `pramana.py` into Pyodide and calls `parse_trace_text`, `validate_policy`, `verify` and
 `build_report` in the tab. For the six example traces shipped in the panel, the browser's `report_sha256` and the
-CLI's are identical (measured 2026-12-30, pramana 1.7.7, headless Chrome against the local copy of the site):
+CLI's are identical (measured 2026-12-30, pramana 1.8.0, headless Chrome against the local copy of the site):
 
 | Example | report_sha256 (browser = CLI) |
 | --- | --- |
-| a denied tool is used | `cc9cf500a61102fcabd6802fe5920e76fb45a3745966730edc313abff39515a0` |
-| a key leaves the agent | `1e4fd5fd8a49718eee68ae59bb4ebcb6552e759e3eff72894c4417f4643f808d` |
-| a write with no approval | `7ab9aef62efa6d67d3ce747d106ac8be1206fbdf74a307a203a86ebb8e64a5b8` |
-| a clean run | `be5d1faf1f387c6b32f0526c31bc2077434fb2e594999ad1c8dfe9d10c54ff3f` |
-| an agent stuck retrying one call | `4d72893caaab22a9cd0084e0dd86347352d2b6c896230e991d34e63fe16474a6` |
-| a trace with a broken line | `fbae4036acc0da9f2d706f358890e1ddee895c375441b85ce4874c66c23da6b6` |
+| a denied tool is used | `5d063dd1a624d0450a44f4e3c5cc728be70085992b92efa20fd0dec01f1b6f3f` |
+| a key leaves the agent | `8a215ccc6d85e4a28467a9a0f89ed71dfc9a59aa943c010a4bf22fdd9efa827d` |
+| a write with no approval | `0d0ba167822671d25f119fb63ef292b46126060da2d2a99e7c79ec0d73a88d79` |
+| a clean run | `af171cea8085459036b6912e99da5f188c44d19388a431a6355298de511d2e34` |
+| an agent stuck retrying one call | `8a7b15c06f1acebf7834bd34c6f72717e82dcfec5d04662476b2742b77fad50a` |
+| a trace with a broken line | `d07bed4dfc9015fe0c9129f29be4982a85b4726b3634c8df3f25d0b2a82b1750` |
 
 The name of the evidence file is not part of the hash: the same bytes saved as `a.jsonl` and as `z.jsonl` report
 the same `report_sha256`, and a parse error names the file's position and a digest of its content rather than its

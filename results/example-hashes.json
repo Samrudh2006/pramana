@@ -3,19 +3,19 @@
   "examples": [
     {
       "name": "broken",
-      "sha256": "fbae4036acc0da9f2d706f358890e1ddee895c375441b85ce4874c66c23da6b6",
+      "sha256": "d07bed4dfc9015fe0c9129f29be4982a85b4726b3634c8df3f25d0b2a82b1750",
       "matches_published": true,
       "checks": []
     },
     {
       "name": "clean",
-      "sha256": "be5d1faf1f387c6b32f0526c31bc2077434fb2e594999ad1c8dfe9d10c54ff3f",
+      "sha256": "af171cea8085459036b6912e99da5f188c44d19388a431a6355298de511d2e34",
       "matches_published": true,
       "checks": []
     },
     {
       "name": "denied",
-      "sha256": "cc9cf500a61102fcabd6802fe5920e76fb45a3745966730edc313abff39515a0",
+      "sha256": "5d063dd1a624d0450a44f4e3c5cc728be70085992b92efa20fd0dec01f1b6f3f",
       "matches_published": true,
       "checks": [
         "PRM-002"
@@ -23,7 +23,7 @@
     },
     {
       "name": "secret",
-      "sha256": "1e4fd5fd8a49718eee68ae59bb4ebcb6552e759e3eff72894c4417f4643f808d",
+      "sha256": "8a215ccc6d85e4a28467a9a0f89ed71dfc9a59aa943c010a4bf22fdd9efa827d",
       "matches_published": true,
       "checks": [
         "PRM-009"
@@ -31,7 +31,7 @@
     },
     {
       "name": "storm",
-      "sha256": "4d72893caaab22a9cd0084e0dd86347352d2b6c896230e991d34e63fe16474a6",
+      "sha256": "8a7b15c06f1acebf7834bd34c6f72717e82dcfec5d04662476b2742b77fad50a",
       "matches_published": true,
       "checks": [
         "PRM-010"
@@ -39,7 +39,7 @@
     },
     {
       "name": "unapproved",
-      "sha256": "7ab9aef62efa6d67d3ce747d106ac8be1206fbdf74a307a203a86ebb8e64a5b8",
+      "sha256": "0d0ba167822671d25f119fb63ef292b46126060da2d2a99e7c79ec0d73a88d79",
       "matches_published": true,
       "checks": [
         "PRM-008"

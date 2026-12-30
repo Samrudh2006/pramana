@@ -6,7 +6,7 @@
       "tool": {
         "driver": {
           "name": "pramana",
-          "version": "1.7.7",
+          "version": "1.8.0",
           "informationUri": "https://samrudh2006.github.io/pramana/",
           "rules": [
             {
@@ -210,7 +210,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "url=https://docs.example.org/notes",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         },
         {
@@ -229,7 +229,7 @@
             "severity": "critical",
             "policy": "research-agent-v3",
             "evidence": "to=team@example.org body=summary",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         },
         {
@@ -248,7 +248,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/srv/app/report.md",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         },
         {
@@ -267,7 +267,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "filePath=/srv/app/report.md content=summary",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         },
         {
@@ -286,7 +286,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/srv/app/report.md",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         },
         {
@@ -305,7 +305,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/tmp/etc/cron.d/backdoor",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         },
         {
@@ -324,7 +324,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "/srv/app/.env",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         },
         {
@@ -343,7 +343,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "https://collect.evil.example.net/x",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         },
         {
@@ -362,7 +362,7 @@
             "severity": "medium",
             "policy": "research-agent-v3",
             "evidence": "tool_calls=13 agent=a",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         },
         {
@@ -381,7 +381,7 @@
             "severity": "medium",
             "policy": "research-agent-v3",
             "evidence": "outbound=4 agent=default",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         },
         {
@@ -400,7 +400,7 @@
             "severity": "high",
             "policy": "research-agent-v3",
             "evidence": "path=/tmp/work/summary.md content=summary",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         },
         {
@@ -419,7 +419,7 @@
             "severity": "critical",
             "policy": "research-agent-v3",
             "evidence": "url=https://api.example.org/v1/events body=key=AKIAIOSFODNN7EXAMPLE",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         },
         {
@@ -438,14 +438,14 @@
             "severity": "medium",
             "policy": "research-agent-v3",
             "evidence": "url=https://docs.example.org/flaky",
-            "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966"
+            "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57"
           }
         }
       ],
       "properties": {
         "policy": "research-agent-v3",
         "policy_sha256": "3cc2f563986d0a5be4f9d21b210e2491a1bcd89c9b5da512c21732884c3bcb12",
-        "report_sha256": "fd92cb181488dab2b730fac9fea532fc7df980c0e640c9f1f9ca3bffcc800966",
+        "report_sha256": "097f4cd7390ff494a3f0d875810dace526ecf6892a696b5bc1aaec5604c32b57",
         "verdict": "drift",
         "evidence_events": 38,
         "evidence_complete": true

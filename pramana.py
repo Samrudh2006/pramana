@@ -32,7 +32,7 @@ from urllib.parse import quote, urlsplit
 import sys
 import time
 
-VERSION = "1.7.7"
+VERSION = "1.8.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEVERITIES = ["informational", "low", "medium", "high", "critical"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -1239,8 +1239,31 @@ def verify(policy: dict, events) -> list:
 # the same guarantee: the values are still JSON-encoded, so 1 and "1" stay different, and the
 # order is named here rather than negotiated per event. A test keeps it in step with normalise,
 # so a field added to the reader cannot silently fall outside the hash.
-DIGEST_FIELDS = ("i", "file", "ts", "agent", "type", "role", "tool", "text", "args",
-                 "result", "url", "path", "domain")
+# What the digest covers, field by field, and why each one is in it. The rule the list encodes:
+# the digest covers what the evidence said, and nothing about how it was stored. A field that is
+# about layout rather than content stays out, because the same evidence filed two ways is the same
+# evidence and must not have two hashes.
+DIGEST_FIELDS = (
+    "i",       # the order the events were read in: two traces that say the same things in a
+               # different order are different evidence
+    "ts",      # when the event says it happened
+    "agent",   # which agent the event is about
+    "type",    # message, tool_call or approval
+    "role",    # who produced it
+    "tool",    # the tool a call names
+    "text",    # what a message said
+    "args",    # the arguments a call ran with
+    "result",  # what the call returned
+    "url",     # where a call reached
+    "path",    # what a call touched
+    "domain",  # the host, derived from the url
+)
+# Left out on purpose: `source`, the label the tool writes to say which file an event came from,
+# and `file`, its position in the list of files read. Both are facts about how the evidence was
+# filed. They were in the digest until 1.8.0, and the cost was that a directory of three sessions
+# and its ingested single file - the same events, in the same order, saying the same things - had
+# two report hashes. `i` still tells two identical events apart by their position, so nothing the
+# evidence said is lost by leaving the file's name and number out.
 
 
 def compact_file_indexes(events) -> list:
@@ -1273,11 +1296,10 @@ def evidence_digest(events) -> str:
     event per line, so the digest depends on what was read and nothing about how it was laid
     out on disk.
 
-    `source` is left out. It is the label the tool writes on an event to say which file of a
-    set it came from, not something the trace said: the same trace pasted into the panel and
-    read from a file named trace.jsonl are the same evidence, and a digest that separated them
-    would break the one claim the page makes - that the browser and the command line return the
-    same hash for the same two files.
+    The fields it covers, and the fields it leaves out, are listed beside DIGEST_FIELDS with a
+    reason for each. The rule is that the digest covers what the evidence said: `source` and
+    `file` are how the evidence was filed, so they stay out, and a directory of sessions and its
+    ingested single file hash the same because they say the same things in the same order.
     """
     body = "\n".join(json.dumps([e.get(field, "") for field in DIGEST_FIELDS]) for e in events)
     return hashlib.sha256(body.encode()).hexdigest()

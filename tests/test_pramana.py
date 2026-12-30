@@ -2646,8 +2646,12 @@ class TheEvidenceDigestCoversEveryField(unittest.TestCase):
     def test_every_field_the_reader_emits_is_in_the_digest(self):
         event = pramana.normalise({"type": "tool_call", "tool": "shell", "args": {"cmd": "ls"}}, 0)
         covered = set(pramana.DIGEST_FIELDS)
-        missing = set(event) - covered - {"source"}
+        # `source` and `file` are read and reported but deliberately outside the hash: they say
+        # where the evidence was filed, not what it said. Everything else has to be in it.
+        missing = set(event) - covered - {"source", "file"}
         self.assertEqual(missing, set(), "fields read but not hashed: %s" % sorted(missing))
+        self.assertEqual(covered & {"source", "file"}, set(),
+                         "the digest must not cover how the evidence was filed")
 
     def test_the_digest_separates_a_number_from_its_text(self):
         # the values are JSON-encoded rather than stringified, so a field that is 1 and the same
@@ -3231,9 +3235,12 @@ class IngestWritesTheEvidenceTheNextCommandReads(unittest.TestCase):
                 for field in pramana.DIGEST_FIELDS:
                     if a.get(field) != b.get(field):
                         differing.add(field)
-            # `file` is the position in the list of files read, so one file and two files differ
-            # there by construction; everything the evidence said has to agree
-            self.assertEqual(differing - {"file"}, set(), differing)
+            self.assertEqual(differing, set(), differing)
+            # and the digest of the evidence is one hash for one set of events, however it was
+            # filed: three sessions and their ingested single file say the same things in the same
+            # order. The report hash still differs, because the report records how many files were
+            # read - a fact about the run, not about the evidence.
+            self.assertEqual(pramana.evidence_digest(from_dir), pramana.evidence_digest(from_file))
 
 
 class TheIngestedEvidenceCarriesNoBookkeeping(unittest.TestCase):

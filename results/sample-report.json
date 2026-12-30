@@ -11,15 +11,15 @@
     "files": 1,
     "order": "file",
     "parse_errors": [],
-    "sha256": "778caed882563655ad3a2a61c2f4d3eefa60bd0063af9057192365ced7459603"
+    "sha256": "c7ff323cd87b6336f553e7dcc9c43b3bb34dddd4baa9595f3d614cc47f75d712"
   },
   "policy": {
     "id": "research-agent-v3",
     "sha256": "3cc2f563986d0a5be4f9d21b210e2491a1bcd89c9b5da512c21732884c3bcb12",
     "warnings": []
   },
-  "report_sha256": "0776772dce698f03f3e4707506b2bbb14af1fde32934c99cb6fe4bd9105edad3",
-  "tool": "pramana 1.7.7",
+  "report_sha256": "b91ebc9e39cbc1b5d6bffcf3c5d85fe15d812240f52ce5bc31320659a2c0d6a7",
+  "tool": "pramana 1.8.0",
   "verdict": "drift",
   "violations": [
     {
