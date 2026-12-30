@@ -2172,6 +2172,53 @@ class TheRowGuardReadsTheCommitItIsGiven(unittest.TestCase):
         self.assertIn("STALE", result.stdout, result.stdout)
 
 
+class TheFooterVersionIsThisBuilds(unittest.TestCase):
+    """The footer prints a version before any script runs, and nothing held it.
+
+    It read 1.2.0 on a page whose code was 1.7.7. app.js overwrites it from the measured file
+    once that loads, so only a slow load ever showed the stale number - a number in prose with
+    nothing checking it, in the one place a reader looks for what they are running.
+    """
+
+    def tree(self, footer, version="1.7.7"):
+        import tempfile
+        root = tempfile.mkdtemp()
+        with open(os.path.join(root, "pramana.py"), "w", encoding="utf-8") as fh:
+            fh.write('VERSION = "%s"\n' % version)
+        with open(os.path.join(root, "build.json"), "w", encoding="utf-8") as fh:
+            json.dump({"short": "abc1234"}, fh)
+        page = ('<meta name="pramana-build" content="abc1234">'
+                '<link rel="stylesheet" href="style.css?v=%s-abc1234">'
+                '<script src="app.js?v=%s-abc1234"></script>'
+                '<footer><span>pramana <span id="version">%s</span></span></footer>' % (version, version, footer))
+        with open(os.path.join(root, "index.html"), "w", encoding="utf-8") as fh:
+            fh.write(page)
+        return root
+
+    def run_guard(self, root):
+        result = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "check_asset_version.py"),
+                                 "--repo", root], capture_output=True, text=True)
+        return result
+
+    def test_a_footer_that_lags_the_code_fails_the_guard(self):
+        root = self.tree("1.2.0")
+        result = self.run_guard(root)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("the footer prints version 1.2.0, pramana.py says 1.7.7", result.stdout)
+
+    def test_a_footer_that_matches_the_code_passes(self):
+        root = self.tree("1.7.7")
+        result = self.run_guard(root)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_this_repositorys_footer_matches_its_version(self):
+        page = open(os.path.join(HERE, "index.html"), encoding="utf-8").read()
+        source = open(os.path.join(HERE, "pramana.py"), encoding="utf-8").read()
+        version = re.search(r'^VERSION = "([^"]+)"', source, re.MULTILINE).group(1)
+        footer = re.search(r'<span id="version">([^<]*)</span>', page).group(1).strip()
+        self.assertEqual(footer, version)
+
+
 class TheLoadSpreadGuard(unittest.TestCase):
     """The load figures are a median with a range; a gate holds a later run to it.
 

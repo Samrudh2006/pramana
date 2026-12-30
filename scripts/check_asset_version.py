@@ -23,6 +23,11 @@ import re
 
 ASSET = re.compile(r'app\.js\?v=([^"]*)')
 META = re.compile(r'<meta name="pramana-build" content="([^"]*)">')
+# The footer prints the version before any script runs, so it is a number in prose with
+# nothing holding it: it read 1.2.0 on a page whose code was 1.7.7, and only a slow load
+# ever showed it. app.js overwrites it from the measured file once that loads, which is why
+# nobody noticed.
+FOOTER = re.compile(r'<span id="version">([^<]*)</span>')
 VERSION = re.compile(r'^VERSION = "([^"]+)"', re.M)
 
 
@@ -57,10 +62,21 @@ def main(argv: list[str] | None = None) -> int:
         problems.append("the meta tag names build %s, build.json names %s"
                         % (meta.group(1)[:7], build.get("short")))
 
+    footer = FOOTER.search(page)
+    if not footer:
+        problems.append("index.html has no <span id=\"version\"> in the footer")
+    elif version and footer.group(1).strip() != version.group(1):
+        problems.append("the footer prints version %s, pramana.py says %s"
+                        % (footer.group(1).strip(), version.group(1)))
+
     if problems:
         for problem in problems:
             print("  - %s" % problem)
-        print("asset key %s is not this build's: run python3 scripts/stamp_build.py" % key)
+        if any("footer" in problem for problem in problems):
+            print("the page does not name this build: the key and the meta tag are the stamp's "
+                  "(python3 scripts/stamp_build.py), and the footer prints VERSION from pramana.py")
+        else:
+            print("asset key %s is not this build's: run python3 scripts/stamp_build.py" % key)
         return 1
     print("asset key %s matches pramana.py %s and build.json" % (key, prefix))
     return 0
