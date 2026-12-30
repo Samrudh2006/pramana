@@ -140,7 +140,11 @@ def check(measurement: dict, runs: int, machine: str = "") -> tuple[list[str], l
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--measurement", default=os.path.join(HERE, "results", "measurement.json"))
-    ap.add_argument("--runs", type=int, default=5, help="timed runs per trace in this check")
+    # Nine, not five: the recorded figure is the best of 21 runs and the check's figure is the
+    # best of its own, so a smaller sample is biased upward - fewer chances at a fast run - and
+    # a best-of-5 sat 12% above a best-of-21 on a quiet box. Comparing two minima is only fair
+    # when the samples are comparable in size.
+    ap.add_argument("--runs", type=int, default=9, help="timed runs per trace in this check")
     ap.add_argument("--machine", default="", help="treat this run as coming from that machine")
     args = ap.parse_args()
     try:
