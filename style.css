@@ -461,6 +461,8 @@ textarea:focus { background: var(--paper); box-shadow: inset 0 0 0 1px var(--mag
 .note ul { margin: 0; padding-left: 16px; }
 .note li { font-family: var(--mono); font-size: var(--t-13); }
 
+.verdict-foot.tight { border-top: none; padding-top: 0; }
+
 .verdict-foot {
   display: flex;
   gap: 12px;

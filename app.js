@@ -470,6 +470,12 @@
     }
 
     html += '<div class="verdict-foot"><span>report sha256</span><code>' + esc(report.report_sha256) + "</code></div>";
+    if (report.evidence && report.evidence.sha256) {
+      /* The report hash covers this digest of the evidence, so a reader can compare the pane
+         against a CLI run over their own trace - the page's claim, made visible in the pane
+         rather than only in the report JSON behind the copy button. */
+      html += '<div class="verdict-foot tight"><span>evidence sha256</span><code>' + esc(report.evidence.sha256) + "</code></div>";
+    }
     resultEl.innerHTML = html;
     copyBtn.hidden = false;
   }
