@@ -2323,6 +2323,20 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class TheHeroSheetSaysItIsTheShippedExample(unittest.TestCase):
+    """The hero sheet and the verdict pane are two blocks on one screen, both showing a report.
+
+    A reader - and, once, this page's own author with a browser and a script - took the hero for
+    the verdict and concluded the page was stale after a run, because the hero is the shipped
+    example and does not move. One word in the heading removes that reading for everyone.
+    """
+
+    def test_the_hero_heading_names_it_as_the_shipped_example(self):
+        page = open(os.path.join(HERE, "index.html"), encoding="utf-8").read()
+        head = re.search(r'<figcaption class="sheet-head">\s*<span>([^<]*)</span>', page).group(1)
+        self.assertIn("shipped example", head, head)
+
+
 class OneFileListedTwiceIsOnePieceOfEvidence(unittest.TestCase):
     """A directory holding a symlink or a hard link to a trace read that trace twice.
 

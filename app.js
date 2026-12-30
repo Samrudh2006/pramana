@@ -647,7 +647,10 @@
       paintRail();
       paintGap(py);
       syncStale();
-      status(stored || "ran locally, kept in the rail");
+      /* A run that could not happen is not a run that was kept: the rail keeps the attempt so
+         the reason stays readable, but the line under the button said "ran locally, kept in the
+         rail" beside a pane that said "could not run", which is two answers to one question. */
+      status(report.error ? "could not run" : (stored || "ran locally, kept in the rail"));
     }).catch(function (err) {
       paintReport({ error: err.message || String(err) });
     }).then(function () {
