@@ -317,3 +317,20 @@ the author is the person most likely to read that file as finished. It names the
 now, in the same breath as the sentence that already said the policy describes rather than approves.
 The test asserts the printed list and the file agree, because a sentence that names different gaps
 from the file it just wrote is its own kind of wrong.
+
+## The artifact a command writes is the evidence the next command reads
+
+The converters hand back raw records, so `ingest` wrote them raw: an OpenTelemetry or
+chat-completions export ingested to a file and read back produced different arguments from the
+directory it came from, because `args` was an object in the file and a flattened string when the
+directory was read. The same evidence therefore had two report hashes depending on the route a team
+took to it - verify the directory, or ingest it and verify the output.
+
+`ingest` normalises each event before it writes it now, and a test asserts the two routes agree on
+every field the digest covers.
+
+What it does not fix, and why: the digest includes `file`, the position of the file an event came
+from, so a directory and its ingested single file still differ in that one field. Removing it is a
+change to every published hash - the six on the page, FACTS section 6, and the panel's own examples
+- and it is a decision about what the hash is a hash *of*, not a bug to fix at the end of a shift.
+The evidence for it is recorded here: after the normalisation, `file` is the only field that differs.

@@ -2224,8 +2224,15 @@ def cmd_ingest(args):
     # Underscored keys are the reader's own bookkeeping - the physical line an event came from -
     # and the evidence this command writes is an artifact a reader keeps and hands to the next
     # command. A field that only this build understands does not belong in it.
-    body = "\n".join(json.dumps({k: v for k, v in e.items() if not k.startswith("_")}, sort_keys=True)
-                      for e in events) + "\n"
+    # Normalised before it is written, not after. The converters hand back raw records, so an
+    # ingest of an OpenTelemetry or chat-completions export used to write `args` as an object while
+    # a read of the same evidence had already flattened it: the file ingest wrote, read back,
+    # produced different arguments from the directory it came from, and therefore a different
+    # report hash for the same evidence. Normalising here means the artifact this command writes
+    # is the evidence the next command reads.
+    body = "\n".join(json.dumps({k: v for k, v in normalise(e, e.get("i", index)).items()
+                                  if not k.startswith("_")}, sort_keys=True)
+                      for index, e in enumerate(events)) + "\n"
     # "-" is stdout, the same as it is for verify: `ingest --out - | verify policy.json -` is
     # the pipeline this exists for. It used to be taken as a file name, so it wrote a file
     # called "-" and printed the summary on stdout instead - two JSON documents on one stream,

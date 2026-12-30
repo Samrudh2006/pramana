@@ -3200,6 +3200,42 @@ class EveryCheckIsExercisedByTheLabelledCorpus(unittest.TestCase):
                          summary["checks_total"])
 
 
+class IngestWritesTheEvidenceTheNextCommandReads(unittest.TestCase):
+    """The converters hand back raw records, so ingest used to write them raw.
+
+    An OpenTelemetry or chat-completions export ingested to a file then read back produced
+    different arguments from the directory it came from - `args` was an object in the file and a
+    flattened string when the directory was read - so the same evidence had two report hashes
+    depending on the route. Ingest normalises what it writes now.
+    """
+
+    def test_the_ingested_file_agrees_with_the_directory_on_every_digest_field(self):
+        with tempfile.TemporaryDirectory() as temp:
+            sessions = os.path.join(temp, "sessions")
+            os.makedirs(sessions)
+            with open(os.path.join(sessions, "run.json"), "w", encoding="utf-8") as fh:
+                json.dump({"resourceSpans": [{"scopeSpans": [{"spans": [
+                    {"name": "email", "attributes": [{"key": "to", "value": {"stringValue": "team@example.org"}}]}]}]}]}, fh)
+            with open(os.path.join(sessions, "chat.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"role": "assistant", "tool_calls": [
+                    {"function": {"name": "read_file", "arguments": "{\"path\": \"/tmp/work/a.md\"}"}}]}) + "\n")
+            out = os.path.join(temp, "ingested.jsonl")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "ingest", sessions,
+                                     "--out", out], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            _f1, from_dir, _e1 = pramana.load_evidence(sessions)
+            _f2, from_file, _e2 = pramana.load_evidence(out)
+            self.assertEqual(len(from_dir), len(from_file))
+            differing = set()
+            for a, b in zip(from_dir, from_file):
+                for field in pramana.DIGEST_FIELDS:
+                    if a.get(field) != b.get(field):
+                        differing.add(field)
+            # `file` is the position in the list of files read, so one file and two files differ
+            # there by construction; everything the evidence said has to agree
+            self.assertEqual(differing - {"file"}, set(), differing)
+
+
 class TheIngestedEvidenceCarriesNoBookkeeping(unittest.TestCase):
     """What ingest writes is an artifact a reader keeps and hands to the next command.
 
