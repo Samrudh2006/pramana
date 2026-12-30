@@ -180,6 +180,7 @@ def source_numbers(repo: str, name: str, path: str, pointer: str, cache: dict,
             return None
         local_ref = pin_of(repo, name) or "origin/main"
     raw = None
+    unreadable = ""
     for candidate in candidates:
         result = subprocess.run(["git", "-C", target, "show", "%s:%s" % (local_ref, candidate)],
                                 capture_output=True, text=True)
@@ -187,7 +188,15 @@ def source_numbers(repo: str, name: str, path: str, pointer: str, cache: dict,
             raw = result.stdout
             path = candidate
             break
+        # "the file is not in that ref" and "git could not read the object" are different
+        # facts, and only the first one means the row names something that does not exist.
+        # Saying the second as the first sent a lane looking for a missing file while the
+        # real cause was a short object on disk.
+        if "inflate: data stream error" in result.stderr or "unable to unpack" in result.stderr:
+            unreadable = result.stderr.strip().splitlines()[0] if result.stderr.strip() else "unreadable object"
     if raw is None:
+        if unreadable:
+            print("-- could not read a git object for %s: %s" % (path, unreadable), file=sys.stderr)
         cache[key] = None
         return None
     if path.endswith(".json"):

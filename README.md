@@ -521,7 +521,7 @@ If a check fails because a git object will not inflate - the sandbox pauses betw
 partway through writing one - `precommit.py` names the object, waits, and retries that check once; the retry is what
 gates the commit. If it fails twice, the recovery is non-destructive: confirm HEAD's tree reads with
 `git cat-file -e HEAD^{tree}`, run `git fetch origin` to rewrite the object, rebase if that left the branch behind,
-push, and require `git fsck --connectivity-only` to exit 0 with no output. Nothing is wrong with the history and
+push, and require `git fsck --connectivity-only` to exit 0 with no missing or corrupt object in its output. Nothing is wrong with the history and
 nothing needs resetting.
 
 `check_staged.py` exists because a same-size edit can keep the old mtime, so `git add` skips the file silently and
