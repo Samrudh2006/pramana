@@ -376,7 +376,25 @@ def main():
             before = (before or {}).get(part, {}) if isinstance(before, dict) else {}
         was = ((before or {}).get("end_to_end") or {}).get("milliseconds") if isinstance(before, dict) else None
         timing["previous_milliseconds"] = was
-        timing["change_percent"] = (round((timing["milliseconds"] - was) / was * 100, 1) if was else None)
+        # the size of the change as a positive number with its direction beside it: a minus sign
+        # in a README cell is a number the row checker reads as positive and then cannot find
+        change = ((timing["milliseconds"] - was) / was * 100) if was else None
+        timing["change_percent"] = round(abs(change), 1) if change is not None else None
+        timing["change_direction"] = ("slower" if change > 0 else "faster" if change < 0 else "same") if change is not None else None
+        # The drift is temporal, so one previous value records one step of it. Keeping the last
+        # ten turns the delta into a series, and a series is what lets the page say how far the
+        # figure has moved over ten measurements instead of how far it moved once.
+        history = ((before or {}).get("end_to_end") or {}).get("history") or [] if isinstance(before, dict) else []
+        history = [entry for entry in history if isinstance(entry, dict)][-9:]
+        history.append({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "milliseconds": timing["milliseconds"],
+                        "load_average": timing["load_average"],
+                        "cpus": timing["cpus"]})
+        timing["history"] = history
+        values = [entry["milliseconds"] for entry in history]
+        timing["history_runs"] = len(values)
+        timing["history_min_milliseconds"] = round(min(values), 1)
+        timing["history_max_milliseconds"] = round(max(values), 1)
 
     # the regression suite, counted here so the number the README prints has a source
     tests = {"count": 0, "passed": False}

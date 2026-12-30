@@ -79,7 +79,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 37.3 ms median (21 runs, 3 bursts), 100,000 in 185.8 ms median
+## 4. Load: 20,000 events in 34.3 ms median (21 runs, 3 bursts), 100,000 in 169.5 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over that trace in three
@@ -87,8 +87,8 @@ bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 37.3 ms of 21 runs in 3 bursts (33.6-44.0 ms)
-# load: 100000 generated events, 0 violations, median 185.8 ms of 21 runs in 3 bursts (177.4-201.0 ms)
+# load: 20000 generated events, 0 violations, median 34.3 ms of 21 runs in 3 bursts (33.8-55.8 ms)
+# load: 100000 generated events, 0 violations, median 169.5 ms of 21 runs in 3 bursts (165.2-181.0 ms)
 ```
 
 The check pass is not the whole cost of a run, and the page says so rather than leaving a reader to find out. Reading
@@ -109,7 +109,9 @@ while two separate runs of `measure.py` twenty minutes apart moved 11% on the sa
 10:30, 35.8 ms and 177.0 ms at 10:40, load average 0.14 on one core, nothing changed on the verify path. So the
 range published beside the figure is the range between processes, and it is still a floor rather than the whole
 spread, which is why every measurement also records its distance from the previous one and the box's load average:
-a reader comparing two of these numbers needs to know whether the difference is the code or the machine.
+a reader comparing two of these numbers needs to know whether the difference is the code or the machine. The last
+ten measurements are kept as a series in `results/measurement.json` (`load.larger.end_to_end.history`), each with its
+time and load average, so the page can state how far the figure has moved over ten runs rather than over one step.
 
 The figure is a median, not one sample. On this machine a single run of the 100,000-event trace came back at 162, 163
 and 192 ms within one evening - about 18% apart - so one wall clock reading published as "the cost" is a number a
@@ -136,7 +138,7 @@ this machine are not a comparison - it times the old `pramana.py` and the workin
 generated trace and compares medians. Interleaved, 9 runs each: 20,000 events 32.6 -> 29.0 ms, 100,000 events
 171.6 -> 149.7 ms.
 
-A second run uses a trace five times larger (seed 99). Both land at about 536,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 583,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
