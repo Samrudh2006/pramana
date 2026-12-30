@@ -1437,10 +1437,13 @@ def run_scenarios(root: str) -> dict:
             if kind == "planted":
                 expected = name.split("__")[0].upper().replace("PRM_", "PRM-")
             found = sorted({v["check"] for v in violations})
-            ok = (not violations and not errors) if kind == "normal" else (expected in found)
+            # A normal scenario that holds no events is not a clean one: nothing was checked, and
+            # counting it as clean inflates the false-positive figure with a file that measured
+            # nothing. The same reason verify refuses an empty trace.
+            ok = (not violations and not errors and bool(events)) if kind == "normal" else (expected in found)
             results[kind].append(
                 {"scenario": name, "expected": expected, "found": found, "violations": len(violations),
-                 "parse_errors": len(errors), "pass": ok}
+                 "events": len(events), "parse_errors": len(errors), "pass": ok}
             )
     planted = results["planted"]
     normal = results["normal"]
@@ -2107,7 +2110,19 @@ def cmd_diff(args):
 
 
 def cmd_scenarios(args):
-    result = run_scenarios(args.root)
+    policy_path = os.path.join(args.root, "policy.json")
+    if not os.path.exists(policy_path):
+        # a corpus without its policy is a directory, not a corpus: pointing --root at one used
+        # to end in a FileNotFoundError traceback naming a path the reader never typed
+        print(f"error: {args.root} holds no policy.json, so there is nothing to check its scenarios "
+              f"against: a corpus is a directory with policy.json, planted/ and normal/ in it",
+              file=sys.stderr)
+        return 2
+    try:
+        result = run_scenarios(args.root)
+    except (json.JSONDecodeError, ValueError) as exc:
+        print(f"error: {policy_path}: {exc}", file=sys.stderr)
+        return 2
     print(json.dumps(result, indent=2))
     return 0 if result["summary"]["caught"] == result["summary"]["planted"] and result["summary"]["clean"] == result["summary"]["normal"] else 1
 

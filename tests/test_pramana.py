@@ -1327,6 +1327,40 @@ class SessionDirectories(unittest.TestCase):
             self.assertEqual(pramana.main(["ingest", self.root]), 2)
 
 
+class ACorpusThatChecksNothing(unittest.TestCase):
+    """The corpus measures recall and false positives, so a scenario that checks nothing lies.
+
+    A directory with no policy.json ended scenarios in a FileNotFoundError traceback, and a
+    normal scenario holding no events counted as clean - a file that measured nothing, added
+    to the denominator of the false-positive figure as a pass.
+    """
+
+    def test_a_corpus_without_a_policy_is_refused_with_a_sentence(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            os.makedirs(os.path.join(temp, "normal"))
+            with open(os.path.join(temp, "normal", "a.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell"}) + "\n")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "scenarios", "--root", temp],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("holds no policy.json", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_normal_scenario_with_no_events_is_not_a_clean_one(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            os.makedirs(os.path.join(temp, "normal"))
+            with open(os.path.join(temp, "policy.json"), "w", encoding="utf-8") as fh:
+                json.dump(POLICY, fh)
+            with open(os.path.join(temp, "normal", "empty.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write("[]\n")
+            result = pramana.run_scenarios(temp)
+            self.assertEqual(result["summary"]["normal"], 1)
+            self.assertEqual(result["summary"]["clean"], 0, "an empty scenario counted as clean")
+            self.assertEqual(result["normal"][0]["events"], 0)
+
+
 class AFileThatHeldNothingSaysSo(unittest.TestCase):
     """A file that was read and yielded nothing is not the same fact as a file that parsed.
 
