@@ -200,12 +200,30 @@ def readme_table(document):
         f"{load.get('fastest_milliseconds', 0)}-{load.get('slowest_milliseconds', 0)} ms, about "
         f"{load.get('events_per_second', 0):,} events/s. That is the check pass over events already in memory; "
         f"reading the trace as well is {load.get('end_to_end', {}).get('milliseconds', 0)} ms "
-        "| `results/measurement.json -> load` | `python3 measure.py` |",
+        f"| `results/measurement.json -> load` | `python3 measure.py` |",
+        f"| **{load.get('end_to_end', {}).get('milliseconds', 0)} ms** to read and check "
+        f"{load.get('events', 0):,} events "
+        f"| median of {load.get('end_to_end', {}).get('runs', 0)} runs in "
+        f"{load.get('end_to_end', {}).get('repeats', 0)} repeats: the repeats moved between "
+        f"{load.get('end_to_end', {}).get('repeat_min_milliseconds', 0)} and "
+        f"{load.get('end_to_end', {}).get('repeat_max_milliseconds', 0)} ms, which is the range a reader "
+        f"should carry rather than the median alone. Load average {load.get('end_to_end', {}).get('load_average', 0)} "
+        f"on {load.get('end_to_end', {}).get('cpus', 0)} core(s), because a number like this moves with the box "
+        "| `results/measurement.json -> load.end_to_end` | `python3 measure.py` |",
         f"| **{larger.get('milliseconds', 0)} ms** median for {larger.get('events', 0):,} events "
         f"| median of {larger.get('runs', 0)} timed runs in {larger.get('bursts', 0)} bursts, "
         f"{larger.get('fastest_milliseconds', 0)}-{larger.get('slowest_milliseconds', 0)} ms, the same shape "
         f"five times larger; reading it as well is {larger.get('end_to_end', {}).get('milliseconds', 0)} ms "
         "| `results/measurement.json -> load.larger` | `python3 measure.py` |",
+        f"| **{larger.get('end_to_end', {}).get('milliseconds', 0)} ms** to read and check "
+        f"{larger.get('events', 0):,} events "
+        f"| median of {larger.get('end_to_end', {}).get('runs', 0)} runs in "
+        f"{larger.get('end_to_end', {}).get('repeats', 0)} repeats: the repeats moved between "
+        f"{larger.get('end_to_end', {}).get('repeat_min_milliseconds', 0)} and "
+        f"{larger.get('end_to_end', {}).get('repeat_max_milliseconds', 0)} ms. Load average "
+        f"{larger.get('end_to_end', {}).get('load_average', 0)} on "
+        f"{larger.get('end_to_end', {}).get('cpus', 0)} core(s) "
+        "| `results/measurement.json -> load.larger.end_to_end` | `python3 measure.py` |",
         f"| **{interop.get('misp_attributes', 0)}** MISP attributes | one per violation, capped per event, "
         "parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |",
         f"| **{interop.get('sarif_results', 0)}** SARIF results, {interop.get('sarif_rules', 0)} rules "

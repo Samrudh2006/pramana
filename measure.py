@@ -110,7 +110,7 @@ def timed_runs(policy, events, runs: int):
     }, violations
 
 
-def timed_end_to_end(policy, events, runs: int, bursts: int):
+def timed_end_to_end(policy, events, runs: int, bursts: int, repeats: int = 3):
     """Time what a command line run costs: reading the trace, then checking it.
 
     The load figure above times the check pass alone, over events already in memory. A
@@ -122,15 +122,24 @@ def timed_end_to_end(policy, events, runs: int, bursts: int):
     text = "\n".join(json.dumps(event, sort_keys=True) for event in events) + "\n"
     samples = []
     burst_medians = []
-    for _ in range(max(1, bursts)):
-        burst = []
-        for _ in range(max(1, runs)):
-            started = time.perf_counter()
-            parsed = pramana.parse_trace_text(text, 0, 0, [], "generated.jsonl")
-            pramana.verify(policy, parsed)
-            burst.append((time.perf_counter() - started) * 1000)
-        samples.extend(burst)
-        burst_medians.append(round(statistics.median(burst), 1))
+    repeat_medians = []
+    # One run of this is not a sample of anything: the same tree measured 852 ms and then 948 ms
+    # twenty minutes apart with the box idle, so the figure is repeated and the range between
+    # repeats is published beside it. A single number would claim a precision the measurement
+    # does not have.
+    for _ in range(max(1, repeats)):
+        this_repeat = []
+        for _ in range(max(1, bursts)):
+            burst = []
+            for _ in range(max(1, runs)):
+                started = time.perf_counter()
+                parsed = pramana.parse_trace_text(text, 0, 0, [], "generated.jsonl")
+                pramana.verify(policy, parsed)
+                burst.append((time.perf_counter() - started) * 1000)
+            samples.extend(burst)
+            burst_medians.append(round(statistics.median(burst), 1))
+            this_repeat.extend(burst)
+        repeat_medians.append(round(statistics.median(this_repeat), 1))
     ordered = sorted(samples)
     median = statistics.median(ordered)
     # how much of the read is the parser itself: json.loads on each line is the part the
@@ -156,6 +165,16 @@ def timed_end_to_end(policy, events, runs: int, bursts: int):
         "samples_milliseconds": [round(value, 1) for value in ordered],
         "seconds": round(median / 1000, 4),
         "includes": "reading the JSONL and checking it; a command line run also pays for interpreter start",
+        "repeats": len(repeat_medians),
+        "repeat_medians_milliseconds": repeat_medians,
+        "repeat_min_milliseconds": round(min(repeat_medians), 1) if repeat_medians else None,
+        "repeat_max_milliseconds": round(max(repeat_medians), 1) if repeat_medians else None,
+        "repeat_spread_percent": (round((max(repeat_medians) - min(repeat_medians)) / median * 100, 1)
+                                  if repeat_medians and median else None),
+        # the box's own speed, so a reader comparing two of these numbers knows whether the
+        # difference is the code or the machine
+        "load_average": round(os.getloadavg()[0], 2) if hasattr(os, "getloadavg") else None,
+        "cpus": os.cpu_count(),
         "json_loads_milliseconds": round(loads_median, 1),
         "json_loads_percent_of_run": round(loads_median / median * 100, 1) if median else None,
     }
@@ -306,8 +325,8 @@ def main():
     bigger_events = generate_trace(args.scale * 5, seed=99)
     bigger_policy = derived_policy(bigger_events)
     bigger_timing, bigger_violations = timed_bursts(bigger_policy, bigger_events, args.runs, args.bursts)
-    scale_end_to_end = timed_end_to_end(scale_policy, scale_events, args.runs, args.bursts)
-    bigger_end_to_end = timed_end_to_end(bigger_policy, bigger_events, args.runs, args.bursts)
+    scale_end_to_end = timed_end_to_end(scale_policy, scale_events, 3, 1)
+    bigger_end_to_end = timed_end_to_end(bigger_policy, bigger_events, 3, 1)
 
     # the regression suite, counted here so the number the README prints has a source
     tests = {"count": 0, "passed": False}
@@ -421,7 +440,9 @@ def main():
     print(f"end to end: {len(scale_events)} events, median {scale_end_to_end['milliseconds']} ms "
           f"({scale_end_to_end['fastest_milliseconds']}-{scale_end_to_end['slowest_milliseconds']} ms), reading included")
     print(f"end to end: {len(bigger_events)} events, median {bigger_end_to_end['milliseconds']} ms "
-          f"({bigger_end_to_end['fastest_milliseconds']}-{bigger_end_to_end['slowest_milliseconds']} ms), reading included")
+          f"({bigger_end_to_end['fastest_milliseconds']}-{bigger_end_to_end['slowest_milliseconds']} ms), reading included, "
+          f"{bigger_end_to_end['repeats']} repeats moved between {bigger_end_to_end['repeat_min_milliseconds']} and "
+          f"{bigger_end_to_end['repeat_max_milliseconds']} ms, load average {bigger_end_to_end['load_average']}")
     print(f"load: {len(bigger_events)} generated events, {len(bigger_violations)} violations, "
           f"median {out['load']['larger']['milliseconds']} ms of {out['load']['larger']['runs']} runs in "
           f"{out['load']['larger']['bursts']} bursts "
