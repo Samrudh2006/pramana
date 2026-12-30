@@ -614,8 +614,17 @@ def validate_policy(policy: dict) -> list:
             if key not in allowed:
                 warnings.append(f"unknown clause declared.{section}.{key} is ignored")
     tools = declared.get("tools") or {}
-    if not tools.get("allow") and not tools.get("deny"):
+    # An empty allow list is not a missing one: it is a policy in which nothing is allowed,
+    # so every tool call is a violation. The warning said "no allow list and no deny list, so
+    # no tool check can fire" for both shapes, which is the opposite of what the verifier
+    # does with the first - and a reader who believed it would delete a clause that was
+    # working. The same confusion ran through the path clauses below.
+    allow_tools = tools.get("allow")
+    deny_tools = tools.get("deny")
+    if allow_tools is None and deny_tools is None:
         warnings.append("declared.tools has no allow list and no deny list, so no tool check can fire")
+    elif isinstance(allow_tools, list) and not allow_tools:
+        warnings.append("declared.tools.allow is an empty list, so every tool call is a violation")
     if not declared:
         warnings.append("declared is empty: this policy checks nothing")
     for key in ("max_tool_calls", "max_outbound", "max_repeats"):
@@ -649,7 +658,12 @@ def validate_policy(policy: dict) -> list:
             warnings.append(f"declared.paths.{key} must be a list of patterns")
             continue
         if not entries:
-            warnings.append(f"declared.paths.{key} is an empty list, so no path check fires here")
+            if key == "write_allow":
+                # an empty allow list allows nothing, so every write is outside it and the
+                # check fires on all of them: the old message said no path check fires here
+                warnings.append(f"declared.paths.{key} is an empty list, so every write is outside it")
+            else:
+                warnings.append(f"declared.paths.{key} is an empty list, so it denies nothing and no read check fires")
             continue
         for entry in entries:
             text = str(entry)
@@ -663,6 +677,10 @@ def validate_policy(policy: dict) -> list:
                     "it can only match a path the evidence states with a literal tilde")
     network = declared.get("network") or {}
     domains = network.get("allow_domains")
+    if isinstance(domains, list) and not domains:
+        # same shape as the tool and write clauses: an empty allow list allows nothing, so
+        # the network check fires on every call rather than being switched off
+        warnings.append("declared.network.allow_domains is an empty list, so every network call is outside it")
     if isinstance(domains, list):
         for entry in domains:
             text = str(entry)

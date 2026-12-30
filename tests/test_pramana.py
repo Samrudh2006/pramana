@@ -616,6 +616,37 @@ class BrokenPolicies(unittest.TestCase):
     def test_a_good_policy_has_no_problem(self):
         self.assertEqual(pramana.policy_problem(POLICY), "")
 
+    def test_an_empty_allow_list_is_not_a_missing_one(self):
+        # The verifier fires PRM-001 on every call when `allow` is an empty list, because an
+        # empty allow list allows nothing. The warning said "no allow list and no deny list, so
+        # no tool check can fire" - the opposite of what happens - and a reader who believed it
+        # would delete a clause that was working.
+        policy = {"id": "p", "declared": {"tools": {"allow": []}}}
+        events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})
+        self.assertIn("PRM-001", checks(pramana.verify(policy, events)))
+        warnings = pramana.validate_policy(policy)
+        self.assertIn("declared.tools.allow is an empty list, so every tool call is a violation", warnings)
+        self.assertNotIn("no tool check can fire", " ".join(warnings))
+
+    def test_an_empty_write_allow_list_is_reported_as_firing_not_silent(self):
+        # same fault one section down: the write check fires on every write, and the warning
+        # said "no path check fires here"
+        policy = {"id": "p", "declared": {"tools": {"allow": ["write_file"]}, "paths": {"write_allow": []}}}
+        events, _ = events_from({"type": "tool_call", "tool": "write_file", "args": {"path": "/tmp/work/x.md"}})
+        self.assertIn("PRM-003", checks(pramana.verify(policy, events)))
+        warnings = pramana.validate_policy(policy)
+        self.assertIn("declared.paths.write_allow is an empty list, so every write is outside it", warnings)
+        self.assertNotIn("no path check fires here", " ".join(warnings))
+
+    def test_an_empty_read_deny_list_denies_nothing_and_says_so(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["read_file"]}, "paths": {"read_deny": []}}}
+        warnings = pramana.validate_policy(policy)
+        self.assertIn("declared.paths.read_deny is an empty list, so it denies nothing and no read check fires", warnings)
+
+    def test_a_tools_block_with_neither_list_still_says_no_check_can_fire(self):
+        warnings = pramana.validate_policy({"id": "p", "declared": {"tools": {}}})
+        self.assertIn("declared.tools has no allow list and no deny list, so no tool check can fire", warnings)
+
     def test_verify_does_not_crash_on_a_malformed_policy(self):
         # the browser workspace calls verify() directly with whatever was pasted
         events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})
