@@ -93,3 +93,17 @@ same session - is the form that survives a drifting box, and it is what to reach
 recording and a fresh timing disagree. It was used on 2026-12-30 to prove that a re-recorded
 spread was the machine's drift rather than a regression: `e40e7c2`, whose own recording says
 31.1 ms, read 35.5 ms on the same box hours later, and failed its own gate.
+
+## The quick start is run on a fresh clone, by a test
+
+Every tool has a quick start, it is the first thing anyone runs, and it was written on the
+author's box where every path in it existed. `pramana`'s first command was
+`verify policy.json trace.jsonl`, and a fresh clone holds neither file: the first line a stranger
+ran printed `error: policy not found: policy.json`, which reads as a broken tool rather than as
+stale instructions, and a stranger cannot tell the difference.
+
+The rule: a test parses the quick-start block out of the README and runs every line on a temporary
+copy of the repository, skipping only the clone and the suite. A line that exits 2 - the "your
+input is wrong" code - fails the test, because for a documented command that means the
+documentation is wrong. The exit codes the block's own comments claim are asserted too, so a
+command that silently starts passing is caught as well as one that starts failing.
