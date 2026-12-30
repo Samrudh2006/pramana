@@ -35,6 +35,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "scripts"))
 
 from check_commit_identity import EMAIL, NAME  # noqa: E402  the one place the identity lives
+import gate_marker  # noqa: E402  the green mark check_all leaves for this exact tree
 
 EXPECTED = "%s <%s>" % (NAME, EMAIL)
 IDENTITY_VARS = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL")
@@ -88,6 +89,14 @@ def main() -> int:
         return 1
     if not staged_changes():
         print("error: nothing staged, so there is nothing to commit", file=sys.stderr)
+        return 1
+    # The gates, as a precondition rather than a habit: check_all.py writes a mark for the tree
+    # it passed, and this refuses a tree without one. Running the gate and the commit in one
+    # shell call used to land commits with the gate red, because the commit never depended on
+    # the result - it only shared a command line with it.
+    gate = gate_marker.problem(HERE)
+    if gate:
+        print("error: %s" % gate, file=sys.stderr)
         return 1
 
     env = identity_env()

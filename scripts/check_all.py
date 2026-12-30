@@ -84,7 +84,12 @@ def main(argv: list[str] | None = None) -> int:
     if failed:
         print("\n%d gate(s) failed: %s" % (len(failed), ", ".join(failed)))
         return 1
+    # The mark commit.py requires: written after the last gate returns 0, for this exact tree.
+    sys.path.insert(0, os.path.join(HERE, "scripts"))
+    import gate_marker  # noqa: E402
+    path = gate_marker.write(HERE, gates=len(ORDER) if "ORDER" in dir() else 0)
     print("\nevery gate returned 0")
+    print("gate marker written: %s" % path)
     return 0
 
 

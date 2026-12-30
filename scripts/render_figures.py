@@ -200,7 +200,8 @@ def readme_table(document):
         f"| **{load.get('milliseconds', 0)} ms** best of {load.get('runs', 0)} runs, {load.get('events', 0):,} events "
         f"| best of {load.get('runs', 0)} timed runs in {load.get('bursts', 0)} bursts on {load.get('machine', '')}, "
         f"{load.get('fastest_milliseconds', 0)}-{load.get('slowest_milliseconds', 0)} ms, recorded at "
-        f"load average {load.get('load_average', 0)} on {load.get('cpus', 0)} core(s), about "
+        f"load average {load.get('load_average', 0)}, peaking at {load.get('load_average_max', 0)} across the "
+        f"window, on {load.get('cpus', 0)} core(s), about "
         f"{load.get('events_per_second', 0):,} events/s. That is the check pass over events already in memory; "
         f"reading the trace as well is {load.get('end_to_end', {}).get('milliseconds', 0)} ms "
         f"| `results/measurement.json -> load` | `python3 measure.py` |",
@@ -222,7 +223,7 @@ def readme_table(document):
         f"| **{larger.get('milliseconds', 0)} ms** best of {larger.get('runs', 0)} runs, {larger.get('events', 0):,} events "
         f"| best of {larger.get('runs', 0)} timed runs in {larger.get('bursts', 0)} bursts, "
         f"{larger.get('fastest_milliseconds', 0)}-{larger.get('slowest_milliseconds', 0)} ms at load average "
-        f"{larger.get('load_average', 0)}, the same shape "
+        f"{larger.get('load_average', 0)}, peaking at {larger.get('load_average_max', 0)}, the same shape "
         f"five times larger; reading it as well is {larger.get('end_to_end', {}).get('milliseconds', 0)} ms "
         "| `results/measurement.json -> load.larger` | `python3 measure.py` |",
         f"| **{larger.get('end_to_end', {}).get('milliseconds', 0)} ms** to read and check "

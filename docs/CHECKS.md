@@ -39,3 +39,27 @@ Measured twice in this repository on 2026-12-30:
 The rule: if a sentence carries a number, either the generator writes the sentence or the
 sentence carries no number. A ratio typed by hand is a claim; a ratio computed where the numbers
 are is a figure.
+
+## An estimator and its sample size travel together
+
+Two minima are comparable only when the samples are the same size. A smaller sample is biased
+upward, because it has fewer chances at a fast run.
+
+Measured here on 2026-12-30: the published figure is the best of 21 timed runs, and the gate
+that holds it was taking the best of 5. On a quiet box - load average 0.07 - the gate measured
+34.7 ms against a recorded 31.0 ms, a 12% gap that was sampling, not a regression. At nine runs
+the two sides agreed: 178.6 ms against a recorded 178.2 at 100,000 events, band unchanged.
+
+The rule: a figure quoted without its N is not comparable to one quoted with it, and a check
+that compares a statistic must take the same statistic over a sample of the same size.
+
+## A commit cannot ride on a red gate
+
+Running the gate and the commit in one shell call means the commit does not depend on the gate's
+result; it merely shares a command line with it. Two commits in one session landed with
+`check_all` red for exactly that reason.
+
+`check_all.py` now writes `.git/pramana-gates.json` with a fingerprint of the tree it passed -
+HEAD, the porcelain status, and the diff against HEAD - and `commit.py` refuses a tree without a
+matching mark. A tree edited after the gate is a different fingerprint, and a commit in the same
+call as its gate finds no mark yet.

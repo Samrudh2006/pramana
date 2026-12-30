@@ -2249,6 +2249,70 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class TheGateMarkerIsRequiredToCommit(unittest.TestCase):
+    """`commit.py` used to check nothing about the gates, so a red gate and a commit could share a call.
+
+    Two commits in one session landed with `check_all` red because the commit did not depend on
+    the gate's result. The mark is written by `check_all.py` for the tree it passed, and read by
+    `commit.py` before it commits.
+    """
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.repo = os.path.join(self.root, "pramana")
+        os.makedirs(self.repo)
+        self.env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
+                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        self.git("init", "-q")
+        with open(os.path.join(self.repo, "a.txt"), "w", encoding="utf-8") as fh:
+            fh.write("one\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "first")
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import gate_marker
+        self.marker = gate_marker
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", self.repo] + list(args), capture_output=True,
+                              text=True, env=self.env, check=True).stdout.strip()
+
+    def test_no_mark_means_no_commit(self):
+        self.assertIn("no gate marker", self.marker.problem(self.repo))
+
+    def test_a_mark_for_this_tree_passes(self):
+        self.marker.write(self.repo, gates=9)
+        self.assertEqual(self.marker.problem(self.repo), "")
+
+    def test_staging_does_not_move_the_fingerprint(self):
+        # the gate runs before `git add` in some flows and after it in others; whether a change
+        # is staged says nothing about whether the gates passed on it
+        with open(os.path.join(self.repo, "a.txt"), "w", encoding="utf-8") as fh:
+            fh.write("edited\n")
+        self.marker.write(self.repo, gates=9)
+        self.git("add", "-A")
+        self.assertEqual(self.marker.problem(self.repo), "")
+
+    def test_adding_a_new_file_moves_the_fingerprint(self):
+        # a new file is not in the diff until it is added, and adding it is the moment it
+        # becomes committable - so the mark has to move then, or a commit could carry a file
+        # the gates never saw
+        self.marker.write(self.repo, gates=9)
+        with open(os.path.join(self.repo, "b.txt"), "w", encoding="utf-8") as fh:
+            fh.write("new\n")
+        self.git("add", "-A")
+        self.assertIn("different tree", self.marker.problem(self.repo))
+
+    def test_a_tree_edited_after_the_gate_is_refused(self):
+        self.marker.write(self.repo, gates=9)
+        with open(os.path.join(self.repo, "a.txt"), "w", encoding="utf-8") as fh:
+            fh.write("two\n")
+        self.assertIn("different tree", self.marker.problem(self.repo))
+
+
 class IngestSaysWhatItDidNotRead(unittest.TestCase):
     """A directory of .log traces was told "no tool calls found in the input".
 

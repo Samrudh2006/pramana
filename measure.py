@@ -207,10 +207,19 @@ def timed_bursts(policy, events, runs: int, bursts: int):
     samples = []
     burst_medians = []
     violations = []
+    load_samples = []
     for _ in range(max(1, bursts)):
+        # The load average sampled around each burst, not once before the whole run: a
+        # covariate read at t=0 describes t=0, and a 30-second measurement can start quiet
+        # and finish busy. Recording the window is what lets a later reader see which run
+        # the figure came from.
+        if hasattr(os, "getloadavg"):
+            load_samples.append(round(os.getloadavg()[0], 2))
         timing, violations = timed_runs(policy, events, runs)
         samples.extend(timing["samples_milliseconds"])
         burst_medians.append(timing["milliseconds"])
+        if hasattr(os, "getloadavg"):
+            load_samples.append(round(os.getloadavg()[0], 2))
     ordered = sorted(samples)
     median = statistics.median(ordered)
     best = ordered[0]
@@ -226,6 +235,8 @@ def timed_bursts(policy, events, runs: int, bursts: int):
         "slowest_milliseconds": round(ordered[-1], 1),
         "burst_medians_milliseconds": burst_medians,
         "samples_milliseconds": [round(value, 1) for value in ordered],
+        "load_samples": load_samples,
+        "load_average_max": max(load_samples) if load_samples else None,
         "seconds": round(best / 1000, 4),
     }, violations
 
