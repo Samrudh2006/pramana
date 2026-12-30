@@ -185,3 +185,15 @@ events and could not know the same code reads 169.7 ms on a quiet box, and the n
 re-record it, who had no baseline condition to compare against. The rule is the one the
 measurement section already states, applied to the surface people read: a number whose meaning
 depends on a condition travels with that condition or it is not a number.
+
+## A number is spelled the same way on the page as in the files it comes from
+
+`toLocaleString()` with no locale takes the visitor's. On an en-IN browser the measured table read
+`1,00,000 events` and `6,04,230 events/s` while README.md and FACTS.md, written by Python's
+`format(n, ",")` from the same recording, read `100,000` and `604,230`. The page's whole claim is
+that its figures come from the files beside it; a visitor reading a lakh-grouped number next to a
+Western-grouped one is being asked to notice a difference the page cannot explain.
+
+The rule: the page formats numbers with a fixed locale, in one helper, and a test refuses a second
+locale-aware call site. Found on the live page after the load condition landed, which is where the
+grouping was first visible because the sentence beside it now carries two more numbers.

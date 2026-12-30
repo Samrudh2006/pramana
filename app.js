@@ -186,6 +186,14 @@
     $("checks-table").innerHTML = "<tr><th>check</th><th>what it catches</th><th class='sev'>severity</th></tr>" + rows;
   }
 
+  /* Numbers are printed the same way here as in FACTS.md and README.md, which are written by
+     Python's format(n, ","). The locale-aware formatter without a locale takes the visitor's:
+     the same figure read 6,04,230 on an en-IN browser and 604,230 in the files beside it, so
+     the page and its own sources disagreed about a number both got from the same recording. */
+  function num(n) {
+    return Number(n).toLocaleString("en-US");
+  }
+
   /* A timing is a fact about a box as well as about the code: the same tree read 169.7 ms for
      100,000 events at load average 0.12 and 244.5 ms at 0.43. The condition travels with the
      figure, in the same sentence, because a reader who sees one without the other cannot tell a
@@ -206,8 +214,8 @@
       [m.determinism.identical ? "identical" : "differing", "report hash across " + m.determinism.runs + " runs", "three in memory, one after a reload from disk", "python3 measure.py"],
       [typeof m.determinism.renamed_identical === "boolean" ? (m.determinism.renamed_identical ? "identical" : "differing") : "not measured",
         "hash after renaming the evidence", "three timestamped events, files named forward and then in reverse", "python3 measure.py"],
-      [m.load.milliseconds + " ms", m.load.events.toLocaleString() + " events verified", "generated timing trace, " + m.load.agents + " agents, seed " + m.load.seed + ", " + m.load.events_per_second.toLocaleString() + " events/s" + loadCondition(m.load), "python3 measure.py"],
-      [m.load.larger.milliseconds + " ms", m.load.larger.events.toLocaleString() + " events verified", "the same shape five times larger, " + m.load.larger.events_per_second.toLocaleString() + " events/s, so the cost grows with the evidence" + loadCondition(m.load.larger), "python3 measure.py"],
+      [m.load.milliseconds + " ms", num(m.load.events) + " events verified", "generated timing trace, " + m.load.agents + " agents, seed " + m.load.seed + ", " + num(m.load.events_per_second) + " events/s" + loadCondition(m.load), "python3 measure.py"],
+      [m.load.larger.milliseconds + " ms", num(m.load.larger.events) + " events verified", "the same shape five times larger, " + num(m.load.larger.events_per_second) + " events/s, so the cost grows with the evidence" + loadCondition(m.load.larger), "python3 measure.py"],
       [m.interop.misp_attributes, "MISP attributes exported", "one per violation, capped at 200, parsed back", "python3 pramana.py export policy.json report.json --format misp --out misp.json"],
       [(m.interop.sarif_results || 0) + " / " + (m.interop.sarif_rules || 0), "SARIF results / rules", "every check is a rule; the log is validated against the OASIS 2.1.0 schema", "python3 pramana.py export policy.json report.json --format sarif --out pramana.sarif"],
       [(m.tests || {}).count || 0, "regression tests", "run by measure.py in the same pass, so the count has a source", "python3 -m unittest discover -s tests"]
@@ -273,8 +281,8 @@
     var small = m.load;
     var large = m.load.larger || {};
     var bars = [
-      { label: (small.events || 0).toLocaleString() + " events", ms: small.milliseconds || 0 },
-      { label: (large.events || 0).toLocaleString() + " events", ms: large.milliseconds || 0 }
+      { label: num(small.events || 0) + " events", ms: small.milliseconds || 0 },
+      { label: num(large.events || 0) + " events", ms: large.milliseconds || 0 }
     ];
     var max = Math.max.apply(null, bars.map(function (b) { return b.ms; })) || 1;
     host.innerHTML = bars.map(function (b) {

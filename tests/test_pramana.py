@@ -3058,6 +3058,17 @@ class ARecordingTakenUnderLoadIsNotPublished(unittest.TestCase):
         self.assertIn("loadCondition(m.load)", script)
         self.assertIn("loadCondition(m.load.larger)", script)
 
+    def test_the_page_prints_numbers_the_way_the_files_beside_it_do(self):
+        # toLocaleString() with no locale takes the visitor's: the live page read 6,04,230
+        # events/s where README.md, written by Python's format(n, ","), says 604,230 - the same
+        # recording spelled two ways, on a page whose claim is that it prints the measured files.
+        with open(os.path.join(HERE, "app.js"), encoding="utf-8") as fh:
+            script = fh.read()
+        calls = [line for line in script.splitlines()
+                 if "toLocaleString(" in line and not line.strip().startswith("*")]
+        self.assertEqual(len(calls), 1, calls)
+        self.assertIn('toLocaleString("en-US")', calls[0])
+
 
 class ASarifLinePointsAtTheEvidenceTheReportRead(unittest.TestCase):
     """A finding's line number is only true of the evidence that produced the report.
