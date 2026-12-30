@@ -329,8 +329,20 @@ took to it - verify the directory, or ingest it and verify the output.
 `ingest` normalises each event before it writes it now, and a test asserts the two routes agree on
 every field the digest covers.
 
-What it does not fix, and why: the digest includes `file`, the position of the file an event came
-from, so a directory and its ingested single file still differ in that one field. Removing it is a
-change to every published hash - the six on the page, FACTS section 6, and the panel's own examples
-- and it is a decision about what the hash is a hash *of*, not a bug to fix at the end of a shift.
-The evidence for it is recorded here: after the normalisation, `file` is the only field that differs.
+Dropping `file` from the digest was the rest of it, and it landed in 1.8.0 with every published hash
+regenerated from the script that measures them. After the normalisation, `file` was the only field
+that differed between the two routes, and it was a filing fact in a hash that is supposed to cover
+what the evidence said. Both routes now produce one `evidence.sha256`; the report hash still differs,
+because the report records how many files were read, which is true of the run.
+
+## An ingest written inside the folder it read
+
+`ingest evidence/ --out evidence/all.jsonl` is the obvious thing to type, and it leaves the folder
+holding every event twice: `verify` on that folder then counts each one twice and reports findings
+the agent never made twice over. Nothing in the report can tell a duplicate from a real repeated
+call - the two differ only in their position in the evidence - so no report-side check can catch it.
+The warning is printed by the command that creates the duplication, naming the folder and the two
+ways out: verify the ingested file itself, or write it outside the folder.
+
+Found by running the tool the way a stranger would: ingest a trace, put the output next to it, then
+verify the folder the way the README's own example invites.

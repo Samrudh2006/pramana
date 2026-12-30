@@ -2267,6 +2267,27 @@ def cmd_ingest(args):
         if problem:
             print(f"error: cannot write the evidence: {problem}", file=sys.stderr)
             return 2
+    # An ingest written inside the folder it read leaves that folder holding the same events
+    # twice, and `verify` on the folder then counts every event twice and reports findings the
+    # agent never made twice. Nothing in the report can tell a duplicate from a real repeated
+    # call - the two differ only in their position in the evidence - so the warning belongs
+    # here, at the moment the duplication is created, not in a report that cannot see it.
+    if not to_stdout:
+        # the folder that will hold both files: the input itself when it is a directory, and
+        # the folder the input sits in when it is one file, because verifying that folder
+        # reads the original and the copy together either way
+        folder = args.input if os.path.isdir(args.input) else os.path.dirname(os.path.abspath(args.input))
+        root = os.path.realpath(folder)
+        target = os.path.realpath(args.out)
+        try:
+            inside = os.path.commonpath([root, target]) == root
+        except ValueError:  # different drives on Windows: cannot be inside
+            inside = False
+        if inside:
+            print(f"note: {args.out} is inside {folder}, so that folder now holds these events "
+                  f"twice. `verify` on the folder counts each one twice; verify "
+                  f"{os.path.basename(args.out)} itself, or write the ingested file outside "
+                  f"{folder}.", file=sys.stderr)
     tool_calls = sum(1 for e in events if e["type"] == "tool_call")
     approvals = sum(1 for e in events if e["type"] == "approval")
     summary = {"format": args.format, "files": per_file, "skipped": skipped, "events": len(events),

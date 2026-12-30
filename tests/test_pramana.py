@@ -3242,6 +3242,30 @@ class IngestWritesTheEvidenceTheNextCommandReads(unittest.TestCase):
             # read - a fact about the run, not about the evidence.
             self.assertEqual(pramana.evidence_digest(from_dir), pramana.evidence_digest(from_file))
 
+    def test_an_ingest_written_into_the_folder_it_read_says_the_folder_now_holds_it_twice(self):
+        # `ingest evidence/ --out evidence/all.jsonl` is the obvious thing to type, and the
+        # folder then holds every event twice: `verify` on the folder counts each one twice and
+        # reports findings the agent never made twice over. No report can tell a duplicate from a
+        # real repeated call - the two differ only in their position - so the warning has to come
+        # from the command that creates the duplication.
+        with tempfile.TemporaryDirectory() as temp:
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            inside = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "ingest", temp,
+                                     "--out", os.path.join(temp, "all.jsonl")],
+                                    capture_output=True, text=True)
+            self.assertEqual(inside.returncode, 0, inside.stderr)
+            self.assertIn("holds these events twice", inside.stderr)
+            # and the folder really does read twice afterwards, which is what the warning is about
+            _f, twice, _e = pramana.load_evidence(temp)
+            self.assertEqual(len(twice), 2)
+            outside = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "ingest", trace,
+                                      "--out", os.path.join(temp, "nested", "all.jsonl")],
+                                     capture_output=True, text=True)
+            # a path in a folder that does not exist is a write error, not a note
+            self.assertEqual(outside.returncode, 2)
+
 
 class TheIngestedEvidenceCarriesNoBookkeeping(unittest.TestCase):
     """What ingest writes is an artifact a reader keeps and hands to the next command.
