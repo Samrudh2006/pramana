@@ -1327,6 +1327,44 @@ class SessionDirectories(unittest.TestCase):
             self.assertEqual(pramana.main(["ingest", self.root]), 2)
 
 
+class AFileThatHeldNothingSaysSo(unittest.TestCase):
+    """A file that was read and yielded nothing is not the same fact as a file that parsed.
+
+    "0 events in 3 file(s)" cannot tell a reader which of the three held the trace and which
+    were empty, so the empty ones are named. The verdict is left alone: nothing was dropped
+    from what was read, there was simply nothing in it.
+    """
+
+    def test_verify_names_the_file_that_held_no_events(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            with open(os.path.join(temp, "good.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            with open(os.path.join(temp, "empty.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write("[]\n")
+            result = subprocess.run(
+                [sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                 os.path.join(HERE, "scenarios", "policy.json"), temp],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("was read and held no events", result.stderr)
+            self.assertIn("empty.jsonl", result.stderr)
+            self.assertNotIn("good.jsonl was read and held no events", result.stderr)
+            self.assertIn("PRM-002", result.stdout)
+
+    def test_a_run_with_no_empty_file_carries_no_note(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            with open(os.path.join(temp, "good.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            result = subprocess.run(
+                [sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                 os.path.join(HERE, "scenarios", "policy.json"), temp],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertNotIn("held no events", result.stderr)
+
+
 class MalformedShapesAndStdout(unittest.TestCase):
     """A document shaped wrongly is an answer about the document, not a traceback.
 

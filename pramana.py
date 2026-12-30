@@ -476,7 +476,14 @@ def unmatched_evidence_note(path: str) -> str:
             f"{len(skipped)} other file(s) were left alone: {shown}{rest}")
 
 
-def load_evidence(path: str):
+def load_evidence(path: str, notes=None):
+    """Every event in a file or a directory, with the errors and the files that held nothing.
+
+    `notes` is optional and collects one sentence per file that was read and yielded no
+    events. That is not an error - the file parsed - but it is the difference between "your
+    export held nothing" and "your export could not be read", and a reader who is handed
+    "0 events in 3 file(s)" cannot tell them apart.
+    """
     files = []
     if os.path.isdir(path):
         for root, dirs, names in os.walk(path):
@@ -498,7 +505,10 @@ def load_evidence(path: str):
                 "error": "this is a pramana report, not evidence: keep reports out of the evidence path",
             })
             continue
+        before = len(events)
         events.extend(events_from_text(text, len(events), file_index, errors))
+        if notes is not None and len(events) == before:
+            notes.append(f"{full} was read and held no events")
     order_events(events)
     return files, events, errors
 
@@ -1549,6 +1559,7 @@ def cmd_verify(args):
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    notes = []
     try:
         if args.evidence == "-":
             # a pipeline is how a stranger hands evidence over: `cat trace.jsonl | pramana.py
@@ -1560,7 +1571,7 @@ def cmd_verify(args):
             events = events_from_text(text, 0, 0, errors)
             files = ["stdin"]
         else:
-            files, events, errors = load_evidence(args.evidence)
+            files, events, errors = load_evidence(args.evidence, notes)
     except FileNotFoundError:
         print(f"error: evidence not found: {args.evidence}", file=sys.stderr)
         return 2
@@ -1568,6 +1579,8 @@ def cmd_verify(args):
         note = unmatched_evidence_note(args.evidence)
         if note:
             print(f"evidence note: {note}", file=sys.stderr)
+    for note in notes:
+        print(f"evidence note: {note}", file=sys.stderr)
     problem = policy_problem(policy)
     if problem:
         print(f"error: {problem}", file=sys.stderr)
@@ -1979,7 +1992,10 @@ def cmd_policy_diff(args):
     }
     code = 0
     if args.evidence:
-        files, events, errors = load_evidence(args.evidence)
+        notes = []
+        files, events, errors = load_evidence(args.evidence, notes)
+        for note in notes:
+            print(f"evidence note: {note}", file=sys.stderr)
         if not events:
             print(f"error: no events in the evidence at {args.evidence}", file=sys.stderr)
             return 2

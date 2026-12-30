@@ -205,7 +205,9 @@ call in Tuesday's. A file that cannot be read, cannot be identified or does not 
 
 Only `.json` and `.jsonl` are read. A directory holding traces named anything else gets a line on stderr naming the
 files it left alone - a directory of `.log` traces and an empty directory used to produce the same report, the same sha
-and the same words, so the trace that was there read as evidence that did not exist.
+and the same words, so the trace that was there read as evidence that did not exist. A file that was read and held no
+events is named the same way: `0 events in 3 file(s)` cannot tell a reader which of the three held the trace, and the
+verdict is left alone because nothing was dropped - there was simply nothing in it.
 
 ## Comparing two runs
 
@@ -376,11 +378,11 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **26.9 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 26.7-29.2 ms, about 743,494 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **138.5 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 136.4-143.9 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **27.3 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 26.9-35.8 ms, about 732,601 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **140.6 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 138.9-161.7 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **197** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **199** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 | **6 of 6** page examples the CLI reproduces | the six traces the page ships, run through `pramana.py` with the page's own policy, byte-identical to the hashes the panel shows | `results/example-hashes.json -> summary` | `python3 scripts/check_example_hashes.py` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
