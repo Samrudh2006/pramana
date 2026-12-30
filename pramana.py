@@ -1167,6 +1167,28 @@ DIGEST_FIELDS = ("i", "file", "ts", "agent", "type", "role", "tool", "text", "ar
                  "result", "url", "path", "domain")
 
 
+def compact_file_indexes(events) -> list:
+    """The same events with file numbers renumbered in the order their files produced them.
+
+    The number is a position in the list of files that were read, not a fact about the trace:
+    a report written from a directory that also held the report itself numbers its events from
+    1, and the same evidence read again once that file is gone numbers them from 0. It says
+    where an event came from, not what it said, and the export's question - is this the evidence
+    the report is about - is about what it said.
+    """
+    order = {}
+    for event in events:
+        key = event.get("file", 0)
+        if key not in order:
+            order[key] = len(order)
+    renumbered = []
+    for event in events:
+        copy = dict(event)
+        copy["file"] = order.get(event.get("file", 0), 0)
+        renumbered.append(copy)
+    return renumbered
+
+
 def evidence_digest(events) -> str:
     """One hash for the evidence the report is about.
 
@@ -2365,6 +2387,10 @@ def _lines_in_file(full: str, file_index: int) -> list:
             continue
         if not isinstance(record, dict):
             continue
+        if READABLE_KEYS.isdisjoint(record):
+            # the reader does not count this record as an event, so neither does the line map:
+            # a skipped line would shift every index after it and point the log at the wrong one
+            continue
         found.append((_event_fingerprint(normalise(record, 0, file_index)), number))
     return found
 
@@ -2553,6 +2579,24 @@ def cmd_export(args):
         # points nowhere and calling it a success.
         print(f"error: evidence not found: {args.evidence}", file=sys.stderr)
         return 2
+    if args.evidence:
+        # A path that exists is not the same thing as the evidence the report was built from.
+        # Handed a different file, every result lost its location and the log was written with
+        # exit 0: an analyst uploads findings that point nowhere, or - worse - at the wrong
+        # line of a file that happens to be long enough. The report carries the digest of the
+        # evidence it read, so the export can say whether it was given that evidence.
+        _files, evidence_events, _evidence_errors = load_evidence(args.evidence)
+        wanted = (report.get("evidence") or {}).get("sha256")
+        got = evidence_digest(compact_file_indexes(evidence_events))
+        if not wanted:
+            print(f"warning: {args.report} carries no evidence digest, so the line numbers cannot "
+                  f"be checked against the evidence given", file=sys.stderr)
+        elif got != wanted:
+            print(f"error: {args.evidence} is not the evidence this report was built from: its digest "
+                  f"is {got[:12]} and the report's is {wanted[:12]}, so every line number in the log "
+                  f"would point into a different file; pass the evidence that produced the report, or "
+                  f"export without --evidence to write findings with no location", file=sys.stderr)
+            return 2
     if args.format == "misp":
         doc = to_misp(policy, report)
         problem = write_text(args.out, json.dumps(doc, indent=2) + "\n")

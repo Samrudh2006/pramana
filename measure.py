@@ -33,7 +33,11 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "scripts"))
 import pramana  # noqa: E402
+# the same sentence the gate that reads this file uses, so the condition of a recording and
+# the condition of reading one cannot drift apart
+import check_load_spread  # noqa: E402
 
 TOOLS = ["read_file", "write_file", "web_fetch", "http_post", "summarise", "list_dir"]
 DOMAINS = ["docs.example.org", "api.example.org"]
@@ -397,11 +401,30 @@ def main():
     ap.add_argument("--bursts", type=int, default=3,
                     help="bursts of runs, because a burst has its own speed; the range spans them")
     ap.add_argument("--out", default=os.path.join(HERE, "results", "measurement.json"))
+    ap.add_argument("--max-load", type=float, default=0.3,
+                    help="per-core load average above which this refuses to record")
+    ap.add_argument("--any-load", action="store_true",
+                    help="record anyway on a busy box, marked as taken under load")
     args = ap.parse_args()
 
     if args.end_to_end_once:
         print(json.dumps(end_to_end_once(args.end_to_end_once, max(1, args.runs))))
         return 0
+
+    # The ambient load, sampled before this run adds its own work to it. A recording taken on a
+    # busy box is a fact about the box: this lane published 244.5 ms for 100,000 events at a load
+    # average of 0.43, against 186.5 ms for the same code on a quiet one, and only the second is a
+    # number a reader can compare anything with. The gate that reads this file already declines
+    # above a ceiling; the script that writes it has to hold the same line, or the refusal arrives
+    # after the number is already on the page.
+    cpus = os.cpu_count() or 1
+    ambient = os.getloadavg()[0] if hasattr(os, "getloadavg") else 0.0
+    if not args.any_load:
+        refusal = check_load_spread.load_refusal(ambient, cpus, args.max_load)
+        if refusal:
+            print(refusal, file=sys.stderr)
+            print(f"the recording was not written: {args.out} still holds the last one", file=sys.stderr)
+            return 75
 
     # the file this run is about to replace: comparing against it is how the page can say how
     # far the figure drifts between measurements of the same tree, which no single run can show
@@ -610,6 +633,8 @@ def main():
             "seconds": round(real_seconds, 4),
         }
 
+    out["load"]["load_before"] = round(ambient, 2)
+    out["load"]["taken_under_load"] = ambient > args.max_load
     record_measurement(out, args.out)
     tests = out["tests"]
 

@@ -3017,6 +3017,77 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class ASarifLinePointsAtTheEvidenceTheReportRead(unittest.TestCase):
+    """A finding's line number is only true of the evidence that produced the report.
+
+    Two ways it was untrue. A record the reader skipped still counted in the line map, so
+    every index after it pointed one line early. And `--evidence` was used for any path that
+    existed: handed a different file, the export wrote a log with no locations and exit 0, or
+    pointed at whatever line happened to be at that index.
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + list(args),
+                              capture_output=True, text=True)
+
+    def test_a_skipped_record_does_not_shift_the_line_number(self):
+        with tempfile.TemporaryDirectory() as temp:
+            trace = os.path.join(temp, "drift.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                # line 1 names nothing this tool reads, so it is not an event; the tool call is
+                # event 0 in the report and line 3 in the file
+                fh.write('{"x": 1}\n')
+                fh.write(json.dumps({"type": "message", "role": "user", "text": "go"}) + "\n")
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            report = os.path.join(temp, "report.json")
+            out = os.path.join(temp, "out.sarif")
+            verified = self.run_cli("verify", os.path.join(HERE, "scenarios", "policy.json"), trace,
+                                    "--report", report, "--allow-parse-errors")
+            self.assertEqual(verified.returncode, 1, verified.stdout + verified.stderr)
+            exported = self.run_cli("export", os.path.join(HERE, "scenarios", "policy.json"), report,
+                                    "--format", "sarif", "--out", out, "--evidence", trace)
+            self.assertEqual(exported.returncode, 0, exported.stdout + exported.stderr)
+            with open(out, encoding="utf-8") as fh:
+                results = json.load(fh)["runs"][0]["results"]
+            self.assertEqual([r["ruleId"] for r in results], ["PRM-002"])
+            self.assertEqual(results[0]["locations"][0]["physicalLocation"]["region"]["startLine"], 3)
+
+    def test_evidence_that_did_not_produce_the_report_is_refused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            other = os.path.join(temp, "other.jsonl")
+            with open(other, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "message", "role": "user", "text": "unrelated"}) + "\n")
+            report = os.path.join(temp, "report.json")
+            out = os.path.join(temp, "out.sarif")
+            self.assertEqual(self.run_cli("verify", os.path.join(HERE, "scenarios", "policy.json"), trace,
+                                          "--report", report).returncode, 1)
+            result = self.run_cli("export", os.path.join(HERE, "scenarios", "policy.json"), report,
+                                  "--format", "sarif", "--out", out, "--evidence", other)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("is not the evidence this report was built from", result.stderr)
+            self.assertFalse(os.path.exists(out), "a refused export wrote a log anyway")
+
+    def test_the_evidence_that_produced_the_report_is_accepted(self):
+        with tempfile.TemporaryDirectory() as temp:
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "message", "role": "user", "text": "go"}) + "\n")
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            report = os.path.join(temp, "report.json")
+            out = os.path.join(temp, "out.sarif")
+            self.assertEqual(self.run_cli("verify", os.path.join(HERE, "scenarios", "policy.json"), trace,
+                                          "--report", report).returncode, 1)
+            result = self.run_cli("export", os.path.join(HERE, "scenarios", "policy.json"), report,
+                                  "--format", "sarif", "--out", out, "--evidence", trace)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            with open(out, encoding="utf-8") as fh:
+                results = json.load(fh)["runs"][0]["results"]
+            self.assertEqual(results[0]["locations"][0]["physicalLocation"]["region"]["startLine"], 2)
+
+
 class ABaselineFromAnotherPolicyExcusesNothing(unittest.TestCase):
     """A baseline is "the findings we have already accepted under this policy".
 

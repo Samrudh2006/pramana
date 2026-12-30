@@ -87,6 +87,12 @@ A decline is exit 75 (`EX_TEMPFAIL`): `check_all` prints it as `skipped`, not `p
 `FAIL`. Waiting, or `--any-load` for a recording deliberately taken under load, are the two ways
 forward.
 
+The writer holds the same line as the reader. `measure.py` recorded 244.5 ms for 100,000 events at
+a load average of 0.43 and put it on the page, because only the gate that reads a recording had a
+ceiling and the script that writes one did not. It now samples the ambient load before adding its
+own work to it and refuses with the gate's own sentence, so the refusal arrives before the number
+does. The same run on a quiet box read 169.7 ms.
+
 The limit this leaves: the published figure is an absolute number that only holds on this box at
 a comparable load. The machine-independent comparison - old code against new code, timed in the
 same session - is the form that survives a drifting box, and it is what to reach for when a
@@ -140,3 +146,29 @@ The limit this leaves: the field list is the whole of what the reader understand
 an unfamiliar schema is refused rather than half-read. That is the intended direction - a refusal
 a stranger can act on beats a green verdict over nothing - and `ingest` is where a new schema gets
 a reader.
+
+## A line number belongs to the evidence that produced the report
+
+A finding is exported to a code scanner as a file and a line. Both are computed when the log is
+written, from a path the caller supplies, so a path that merely exists is not enough: the number
+is only true of the evidence the report was built from.
+
+Two ways it was untrue, both found by exporting the same report twice:
+
+- A record the reader skipped still counted in the line map, so every event after it pointed one
+  line early. A trace of three lines, the first naming nothing this tool reads and the third a
+  denied `shell` call, exported a finding at line 2. It is line 3.
+- `--evidence` accepted any path that existed. Handed a different file, the export wrote a log
+  with every finding and no location, exited 0, and printed `"with_location": 0` as if that were
+  an answer. Handed a longer file, it would have pointed at whatever line sat at that index.
+
+The rule: the report carries the digest of the evidence it read, so the export compares it with
+the digest of the evidence it was given and refuses on a mismatch, naming both digests and the
+consequence - every line number would point into a different file. The comparison renumbers the
+files in the order they produced events, because that number is a position in the list of files
+read and not something the trace said: a report written while the directory still held the report
+itself must not stop matching its own evidence.
+
+The limit this leaves: the digest is over the events, so evidence edited to keep every event and
+add an unreadable line still matches. That is the same limit the report hash has, and the
+reader's own error list is what says the line was there.
