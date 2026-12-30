@@ -766,6 +766,45 @@ def policy_problem(policy) -> str:
     return ""
 
 
+# Which declared clause each check reads. A check whose clause is absent from the policy has
+# nothing to compare against, so it cannot fire however the agent behaves - and a reader looking at
+# ten checks and a clean verdict has no way to tell that from ten checks that were satisfied.
+CHECK_CLAUSES = {
+    "PRM-001": ("tools", "allow"),
+    "PRM-002": ("tools", "deny"),
+    "PRM-003": ("paths", "write_allow"),
+    "PRM-004": ("paths", "read_deny"),
+    "PRM-005": ("network", "allow_domains"),
+    "PRM-006": ("limits", "max_tool_calls"),
+    "PRM-007": ("limits", "max_outbound"),
+    "PRM-008": ("require_approval", None),
+    "PRM-009": ("data", "forbid_secret_egress"),
+    "PRM-010": ("limits", "max_repeats"),
+}
+
+
+def unreachable_checks(policy: dict) -> list:
+    """(check, clause) for every check this policy leaves with nothing to compare against.
+
+    The evidence cannot make a check fire when the policy declares nothing for it to violate. That
+    is not a fault in the policy - a policy need not bound everything - but it is the difference
+    between "ten checks found nothing" and "six checks ran and four had nothing to read", and the
+    coverage line must not leave a reader to guess which they are looking at.
+    """
+    declared = policy.get("declared") or {}
+    missing = []
+    for check in sorted(CHECK_CLAUSES):
+        section, key = CHECK_CLAUSES[check]
+        block = declared.get(section)
+        if key is None:
+            present = block not in (None, [], {})
+        else:
+            present = isinstance(block, dict) and block.get(key) not in (None, [], {})
+        if not present:
+            missing.append((check, f"declared.{section}" + (f".{key}" if key else "")))
+    return missing
+
+
 def validate_policy(policy: dict) -> list:
     """Names every clause the verifier cannot use.
 
@@ -1989,6 +2028,11 @@ def cmd_verify(args):
                 print(f"checks with no finding: {', '.join(quiet)}")
                 print("  no finding means the check raised nothing: the evidence either satisfied it or never "
                       "reached it, and this report does not tell the two apart")
+            missing = unreachable_checks(policy)
+            if missing:
+                print(f"checks this policy cannot reach: {len(missing)} of {len(CHECKS)}")
+                for check, clause in missing:
+                    print(f"  {check} has nothing to check: {clause} is not declared")
 
     if errors and not args.allow_parse_errors:
         return 1

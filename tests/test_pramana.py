@@ -3017,6 +3017,42 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class APolicyThatCannotReachACheckSaysSo(unittest.TestCase):
+    """Ten checks and a clean verdict is not the same as ten checks that were satisfied.
+
+    A policy that declares nothing about the network leaves PRM-005 and PRM-007 with nothing to
+    compare against: they cannot fire however the agent behaves, and the coverage line said only
+    that they raised no finding - which a reader takes as satisfied.
+    """
+
+    def test_the_shipped_policy_leaves_no_check_unreachable(self):
+        policy = pramana.load_policy(os.path.join(HERE, "scenarios", "policy.json"))
+        self.assertEqual(pramana.unreachable_checks(policy), [])
+
+    def test_each_missing_clause_is_named_with_its_check(self):
+        missing = pramana.unreachable_checks({"id": "thin", "declared": {"tools": {"allow": ["read_file"]}}})
+        self.assertEqual(len(missing), len(pramana.CHECKS) - 1)
+        pairs = dict((check, clause) for check, clause in missing)
+        self.assertEqual(pairs["PRM-002"], "declared.tools.deny")
+        self.assertEqual(pairs["PRM-010"], "declared.limits.max_repeats")
+        self.assertNotIn("PRM-001", pairs)
+
+    def test_the_coverage_output_prints_them(self):
+        with tempfile.TemporaryDirectory() as temp:
+            policy = os.path.join(temp, "thin.json")
+            with open(policy, "w", encoding="utf-8") as fh:
+                json.dump({"id": "thin", "declared": {"tools": {"allow": ["read_file"]}}}, fh)
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "read_file",
+                                     "args": {"path": "/tmp/work/a.md"}}) + "\n")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, trace,
+                                     "--coverage"], capture_output=True, text=True)
+            self.assertIn("checks this policy cannot reach", result.stdout)
+            self.assertIn("PRM-010 has nothing to check: declared.limits.max_repeats is not declared",
+                          result.stdout)
+
+
 class TheGeneratedOrdinaryTracesBreakNoClause(unittest.TestCase):
     """The generator has to respect every limit the policy declares, not only the ones it thought of.
 

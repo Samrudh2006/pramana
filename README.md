@@ -85,6 +85,21 @@ checks with no finding: PRM-001, PRM-003, ... PRM-010
   reached it, and this report does not tell the two apart
 ```
 
+A policy that does not declare everything adds a third block, which is the policy's own coverage:
+
+```
+checks this policy cannot reach: 3 of 10
+  PRM-007 has nothing to check: declared.limits.max_outbound is not declared
+  PRM-008 has nothing to check: declared.require_approval is not declared
+  PRM-009 has nothing to check: declared.data.forbid_secret_egress is not declared
+```
+
+A check whose clause the policy does not declare has nothing to compare against, so it cannot fire
+however the agent behaves. A clean verdict over such a policy is a clean verdict over what it
+declared and nothing more, and the block names which clauses that leaves out rather than letting a
+reader count ten checks and assume all ten were satisfied. The shipped policy declares all ten, so
+the block is absent there; a policy with only a tool allow list leaves nine.
+
 ## A policy, and the evidence it is checked against
 
 ```json
@@ -397,20 +412,20 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | Figure | What it is | Source | How to reproduce |
 | --- | --- | --- | --- |
 | **11 / 11** planted violations caught | hand-written labelled corpus, one trace per check, each breaking exactly one clause. Its 8 normal traces are part of that labelled set, not the false-positive denominator below | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
-| **0 of 100,000** generated ordinary traces flagged: the false-positive figure | 100,000 generated traces of ordinary work that respect the policy (0 of the first hundred flagged, the same seeds), and 99 more with one planted violation each, 99 caught over 9 checks; the sweep takes 13.68 s. Zero in 100,000 bounds the rate at about 0.003% (95%, rule of three) over this generator's traces and not over the world | `results/measurement.json -> generated_corpus` | `python3 measure.py` |
+| **0 of 100,000** generated ordinary traces flagged: the false-positive figure | 100,000 generated traces of ordinary work that respect the policy (0 of the first hundred flagged, the same seeds), and 99 more with one planted violation each, 99 caught over 9 checks; the sweep takes 14.05 s. Zero in 100,000 bounds the rate at about 0.003% (95%, rule of three) over this generator's traces and not over the world | `results/measurement.json -> generated_corpus` | `python3 measure.py` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **differing** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **33.1 ms** best of 21 runs, 20,000 events | best of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 33.1-52.1 ms, recorded at load average 0.18, peaking at 0.25 across the window, on 1 core(s), about 604,230 events/s. That is the check pass over events already in memory; reading the trace as well is 255.9 ms | `results/measurement.json -> load` | `python3 measure.py` |
-| **255.9 ms** to read and check 20,000 events | median of 6 runs in 3 separate processes, whose medians were 254.2 to 265.3 ms. The previous measurement of this tree was 254.9 ms, 0.4% slower, at load average 0.37 on 1 core(s): the figure drifts with the box, so the range is a floor rather than the whole spread. Over the last 10 measurements it has been 241.6 to 261.1 ms | `results/measurement.json -> load.end_to_end` | `python3 measure.py` |
-| **167.7 ms** best of 21 runs, 100,000 events | best of 21 timed runs in 3 bursts, 167.7-191.8 ms at load average 0.18, peaking at 0.31, the same shape five times larger; reading it as well is 1229.8 ms | `results/measurement.json -> load.larger` | `python3 measure.py` |
-| **1229.8 ms** to read and check 100,000 events | median of 6 runs in 3 separate processes, whose medians were 1220.8 to 1266.5 ms. The previous measurement of this tree was 1327.1 ms, 7.3% faster, at load average 0.46 on 1 core(s): the figure drifts with the box, so the range is a floor rather than the whole spread. Over the last 10 measurements it has been 1205.2 to 1327.1 ms | `results/measurement.json -> load.larger.end_to_end` | `python3 measure.py` |
-| **206.7 ms** to read 20,000 events | the shipped parse, which keeps every object's pairs so a key repeated at any depth is refused. The three readings measure different things and do not sum: plain `json.loads` over the same lines is 48.4 ms with no normalisation, the same lines through the pairs hook are 99.6 ms with no normalisation, and the remaining 107.1 ms of the shipped parse is normalising every event - paths, URLs, timestamps. The duplicate check is about half the JSON work, and a cheaper pre-check does not exist: a generic key scan cost more than the strict parse itself, and a check limited to the keys the verifier reads would name the field to hide a duplicate in | `results/measurement.json -> load.parse` | `python3 measure.py` |
-| **57.9 ms** to build the report for 20,000 events | median of 5 builds. The report carries a digest over every event and its hash covers the whole body: this is what the hash covering the evidence costs, 18.5% of a run at this size | `results/measurement.json -> load.report_build` | `python3 measure.py` |
-| **321.8 ms** to build the report for 100,000 events | median of 5 builds, the same shape five times larger: the digest is 20.7% of the run there, so its share does not grow with the trace | `results/measurement.json -> load.larger.report_build` | `python3 measure.py` |
-| **5.07x** the work for five times the events | the check pass over events already in memory costs the same per event at the larger size, so a bend at ten times this would be in the work around the checks rather than in the checks | `results/measurement.json -> load.growth_ratio` | `python3 measure.py` |
+| **32.7 ms** best of 21 runs, 20,000 events | best of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 32.7-43.8 ms, recorded at load average 0.1, peaking at 0.1 across the window, on 1 core(s), about 611,621 events/s. That is the check pass over events already in memory; reading the trace as well is 255.7 ms | `results/measurement.json -> load` | `python3 measure.py` |
+| **255.7 ms** to read and check 20,000 events | median of 6 runs in 3 separate processes, whose medians were 248.9 to 271.6 ms. The previous measurement of this tree was 255.9 ms, 0.1% faster, at load average 0.24 on 1 core(s): the figure drifts with the box, so the range is a floor rather than the whole spread. Over the last 10 measurements it has been 241.6 to 261.1 ms | `results/measurement.json -> load.end_to_end` | `python3 measure.py` |
+| **181.1 ms** best of 21 runs, 100,000 events | best of 21 timed runs in 3 bursts, 181.1-235.5 ms at load average 0.1, peaking at 0.17, the same shape five times larger; reading it as well is 1259.2 ms | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **1259.2 ms** to read and check 100,000 events | median of 6 runs in 3 separate processes, whose medians were 1259.2 to 1276.9 ms. The previous measurement of this tree was 1229.8 ms, 2.4% slower, at load average 0.35 on 1 core(s): the figure drifts with the box, so the range is a floor rather than the whole spread. Over the last 10 measurements it has been 1205.2 to 1327.1 ms | `results/measurement.json -> load.larger.end_to_end` | `python3 measure.py` |
+| **206.2 ms** to read 20,000 events | the shipped parse, which keeps every object's pairs so a key repeated at any depth is refused. The three readings measure different things and do not sum: plain `json.loads` over the same lines is 49.0 ms with no normalisation, the same lines through the pairs hook are 106.6 ms with no normalisation, and the remaining 99.6 ms of the shipped parse is normalising every event - paths, URLs, timestamps. The duplicate check is about half the JSON work, and a cheaper pre-check does not exist: a generic key scan cost more than the strict parse itself, and a check limited to the keys the verifier reads would name the field to hide a duplicate in | `results/measurement.json -> load.parse` | `python3 measure.py` |
+| **63.7 ms** to build the report for 20,000 events | median of 5 builds. The report carries a digest over every event and its hash covers the whole body: this is what the hash covering the evidence costs, 19.9% of a run at this size | `results/measurement.json -> load.report_build` | `python3 measure.py` |
+| **326.1 ms** to build the report for 100,000 events | median of 5 builds, the same shape five times larger: the digest is 20.6% of the run there, so its share does not grow with the trace | `results/measurement.json -> load.larger.report_build` | `python3 measure.py` |
+| **5.54x** the work for five times the events | the check pass over events already in memory costs the same per event at the larger size, so a bend at ten times this would be in the work around the checks rather than in the checks | `results/measurement.json -> load.growth_ratio` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **290** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **293** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 | **6 of 6** page examples the CLI reproduces | the six traces the page ships, run through `pramana.py` with the page's own policy, byte-identical to the hashes the panel shows | `results/example-hashes.json -> summary` | `python3 scripts/check_example_hashes.py` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet

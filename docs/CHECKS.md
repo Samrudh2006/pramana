@@ -287,3 +287,15 @@ right and the generator was wrong - it capped the tool mix and the outbound coun
 repeats - so the generator now respects that limit too, and a test holds it over three thousand
 seeds. That is what a larger corpus buys: a one-in-a-hundred-thousand case in the fixture, found
 before it was published as a zero.
+
+## A check the policy cannot reach is not a check that passed
+
+Ten checks and a clean verdict reads as ten satisfied checks. A policy that declares no network
+clause leaves PRM-005 with nothing to compare against, and one that declares no limits leaves three
+more: they cannot fire however the agent behaves, and `--coverage` said only that they raised no
+finding - which a reader takes as satisfied.
+
+`verify --coverage` now adds a block naming every check the policy leaves unreachable, with the
+clause that is missing, and a test holds the shipped policy to leaving none. It is the same fault
+as a clause that can never match, read from the other side: there the policy looked protective, here
+the verdict looked complete.
