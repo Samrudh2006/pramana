@@ -448,3 +448,16 @@ writes a file by that name and none of them prints a traceback - the rule behind
 rather than three fixes.
 
 Found by trying the convention on each flag in turn instead of assuming the siblings agreed.
+
+## The fourth `-`: `export --out -`
+
+`export --format sarif --out - policy.json report.json` wrote a SARIF document into a file called
+`-` and printed only the summary. That is the fourth instance of the convention being missing from a
+flag, and it survived the test written to catch exactly this because that test invoked the command
+with `--policy`/`--evidence` - options the parser does not have - got a usage error, and asserted
+happily on a command that never ran. A check that cannot see what it is checking is not a pass.
+
+`--out -` now writes the document to stdout and the summary to stderr, like `ingest --out -`. The
+test passes the positionals the parser actually takes and asserts the return code is 0, the stream
+carries a JSON document, and no file named `-` exists - so the next flag that forgets the
+convention fails on the document rather than on the absence of a file.

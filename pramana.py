@@ -2908,25 +2908,40 @@ def cmd_export(args):
                   f"would point into a different file; pass the evidence that produced the report, or "
                   f"export without --evidence to write findings with no location", file=sys.stderr)
             return 2
+    # `-` is stdout here too. It was a file name, so `export --out -` wrote a document called "-"
+    # into the working directory and printed only the summary - the fourth time this convention was
+    # missing from a flag, found by running the export with the positional arguments the parser
+    # actually takes, after the test that was supposed to cover it invoked the command wrongly and
+    # passed on the usage error.
+    to_stdout = args.out == "-"
     if args.format == "misp":
         doc = to_misp(policy, report)
-        problem = write_text(args.out, json.dumps(doc, indent=2) + "\n")
-        if problem:
-            print(f"error: cannot write the export: {problem}", file=sys.stderr)
-            return 2
-        print(json.dumps({"format": "misp", "attributes": len(doc["Event"]["Attribute"]), "out": args.out}))
+        if to_stdout:
+            sys.stdout.write(json.dumps(doc, indent=2) + "\n")
+        else:
+            problem = write_text(args.out, json.dumps(doc, indent=2) + "\n")
+            if problem:
+                print(f"error: cannot write the export: {problem}", file=sys.stderr)
+                return 2
+        print(json.dumps({"format": "misp", "attributes": len(doc["Event"]["Attribute"]),
+                          "out": "stdout" if to_stdout else args.out}),
+              file=sys.stderr if to_stdout else sys.stdout)
     else:
         doc = to_sarif(policy, report, args.evidence or "",
                        evidence_files=evidence_files if args.evidence else None,
                        evidence_events=evidence_events if args.evidence else None)
-        problem = write_text(args.out, json.dumps(doc, indent=2) + "\n")
-        if problem:
-            print(f"error: cannot write the export: {problem}", file=sys.stderr)
-            return 2
+        if to_stdout:
+            sys.stdout.write(json.dumps(doc, indent=2) + "\n")
+        else:
+            problem = write_text(args.out, json.dumps(doc, indent=2) + "\n")
+            if problem:
+                print(f"error: cannot write the export: {problem}", file=sys.stderr)
+                return 2
         run = doc["runs"][0]
         placed = sum(1 for r in run["results"] if r.get("locations"))
         print(json.dumps({"format": "sarif", "results": len(run["results"]), "rules": len(run["tool"]["driver"]["rules"]),
-                          "with_location": placed, "out": args.out}))
+                          "with_location": placed, "out": "stdout" if to_stdout else args.out}),
+              file=sys.stderr if to_stdout else sys.stdout)
     return 0
 
 

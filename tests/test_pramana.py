@@ -2353,16 +2353,25 @@ class DashIsStdinWhereverEvidenceIsRead(unittest.TestCase):
         policy = os.path.join(root, "policy.json")
         with open(policy, "w", encoding="utf-8") as fh:
             json.dump({"id": "p", "declared": {"tools": {"allow": ["shell"]}}}, fh)
+        report = os.path.join(root, "report.json")
+        subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, trace,
+                        "--report", report], capture_output=True, text=True, cwd=root)
+        # export takes `policy` and `report` positionally: the first version of this test passed
+        # `--policy`/`--evidence`, got a usage error, and asserted happily on a command that never
+        # ran - a check that cannot see what it is checking is not a pass
         runs = [
             ["verify", policy, trace, "--report", "-"],
             ["ingest", trace, "--out", "-"],
-            ["export", "--format", "sarif", "--out", "-", "--policy", policy, "--evidence", trace],
+            ["export", "--format", "sarif", "--out", "-", policy, report],
         ]
         for argv in runs:
             result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + argv,
                                     capture_output=True, text=True, cwd=root)
+            self.assertEqual(result.returncode, 0, (argv, result.stderr))
             self.assertNotIn("Traceback", result.stderr, argv)
             self.assertFalse(os.path.exists(os.path.join(root, "-")), "%s wrote a file called '-'" % argv[0])
+            # and the document really is on the stream, not just absent from the disk
+            self.assertTrue(result.stdout.strip().startswith("{"), (argv, result.stdout[:80]))
 
 
 class ReportToStdoutIsStdout(unittest.TestCase):
