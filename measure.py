@@ -323,10 +323,17 @@ def timed_parse(text: str, repeats: int = 5) -> dict:
         errors = []
         pramana.parse_trace_text(text, 0, 0, errors, "generated.jsonl")
 
+    parse = best_of(whole)
+    strict_json = best_of(strict)
     return {"events": len(lines), "runs": repeats,
-            "parse_milliseconds": best_of(whole),
+            "parse_milliseconds": parse,
             "plain_json_milliseconds": best_of(plain),
-            "strict_json_milliseconds": best_of(strict),
+            "strict_json_milliseconds": strict_json,
+            # What the shipped parse does beyond the strict JSON read: normalising every event,
+            # the path and URL derivation, the timestamp parse. It is published because the three
+            # numbers above do not sum, and a reader who adds them up deserves the answer rather
+            # than a suspicion that one of them is wrong.
+            "normalisation_milliseconds": round(parse - strict_json, 1),
             "note": "the strict parse is the shipped one: a key repeated at any depth is refused"}
 
 

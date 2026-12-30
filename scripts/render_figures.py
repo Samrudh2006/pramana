@@ -244,11 +244,13 @@ def readme_table(document):
         "| `results/measurement.json -> load.larger.end_to_end` | `python3 measure.py` |",
         f"| **{parse_block.get('parse_milliseconds', 0)} ms** to read {parse_block.get('events', 0):,} events "
         f"| the shipped parse, which keeps every object's pairs so a key repeated at any depth is refused. "
-        f"The same lines through plain `json.loads` are {parse_block.get('plain_json_milliseconds', 0)} ms and "
-        f"through the hook alone {parse_block.get('strict_json_milliseconds', 0)} ms: the duplicate check is about "
-        f"half the JSON work, and a cheaper pre-check does not exist - a generic key scan cost more than the "
-        f"strict parse itself, and a check limited to the keys the verifier reads would name the field to hide a "
-        f"duplicate in "
+        f"The three readings measure different things and do not sum: plain `json.loads` over the same lines is "
+        f"{parse_block.get('plain_json_milliseconds', 0)} ms with no normalisation, the same lines through the pairs "
+        f"hook are {parse_block.get('strict_json_milliseconds', 0)} ms with no normalisation, and the remaining "
+        f"{parse_block.get('normalisation_milliseconds', 0)} ms of the shipped parse is normalising every event - "
+        f"paths, URLs, timestamps. The duplicate check is about half the JSON work, and a cheaper pre-check does not "
+        f"exist: a generic key scan cost more than the strict parse itself, and a check limited to the keys the "
+        f"verifier reads would name the field to hide a duplicate in "
         "| `results/measurement.json -> load.parse` | `python3 measure.py` |",
         f"| **{report_build.get('milliseconds', 0)} ms** to build the report for {load.get('events', 0):,} events "
         f"| median of {report_build.get('runs', 0)} builds. The report carries a digest over every event and "
