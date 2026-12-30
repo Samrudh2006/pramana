@@ -2231,6 +2231,41 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
         self.assertEqual(footer, version)
 
 
+class ThePageOpensInTheStateItPublishes(unittest.TestCase):
+    """A returning visitor met "a different policy" on their first Verify.
+
+    The page restored the last kept run into the editors on load, so a visitor who had once
+    loaded an example opened the page holding that run's policy - not the one the six hashes
+    in FACTS §6 were computed under - and the first thing they saw after pressing Verify was
+    a label explaining that their hash would not match. The label was right and the cold open
+    was wrong: the page should land in the state its published numbers describe, with the
+    kept runs one click away in the rail.
+    """
+
+    def source(self):
+        return open(os.path.join(HERE, "app.js"), encoding="utf-8").read()
+
+    def init_block(self):
+        source = self.source()
+        start = source.index("if (policyInput && traceInput) {")
+        return source[start:start + 1200]
+
+    def test_the_editors_open_on_the_shipped_pair(self):
+        block = self.init_block()
+        self.assertIn("policyInput.value = EXAMPLE_POLICY;", block)
+        self.assertIn("traceInput.value = EXAMPLES.denied;", block)
+
+    def test_the_last_run_is_not_painted_into_the_editors_on_load(self):
+        block = self.init_block()
+        self.assertNotIn("policyInput.value = runs[0].policyText", block)
+        self.assertNotIn("paintReport(runs[0].report)", block)
+
+    def test_the_rail_still_restores_a_kept_run_on_click(self):
+        source = self.source()
+        self.assertIn("function openRun(id)", source)
+        self.assertIn("policyInput.value = r.policyText;", source)
+
+
 class TheDataFilesAreFetchedWithTheDeploy(unittest.TestCase):
     """A deploy changed results/example-hashes.json and the page kept painting the old copy.
 

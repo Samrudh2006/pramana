@@ -607,17 +607,15 @@
 
   if (policyInput && traceInput) {
     runs = readStore();
-    if (runs.length) {
-      policyInput.value = runs[0].policyText;
-      traceInput.value = runs[0].traceText;
-      activeId = runs[0].id;
-      if (examples) examples.value = "";
-      paintReport(runs[0].report);
-      syncStale();
-    } else {
-      policyInput.value = EXAMPLE_POLICY;
-      traceInput.value = EXAMPLES.denied;
-    }
+    /* The page opens in the state it publishes. A visitor who has run something before used to
+       get their last run back in the editors, so their first Verify met "a different policy"
+       before they had done anything, and the demo read as broken rather than as history. The
+       rail still holds every kept run and one click restores it, with the labels saying what
+       is different - that is an action they took, not the state they landed in. */
+    policyInput.value = EXAMPLE_POLICY;
+    traceInput.value = EXAMPLES.denied;
+    activeId = null;
+    if (examples) examples.value = "";
     paintRail();
 
     runList.addEventListener("click", function (ev) {
