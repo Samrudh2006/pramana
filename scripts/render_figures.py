@@ -321,9 +321,10 @@ def rewrite_facts():
     tests = document.get("tests", {}).get("count", 0)
     version = document.get("tool", {}).get("version")
     pairs = [
-        (r"## 4\. Load: 20,000 events in [\d.]+ ms median \(\d+ runs, \d+ bursts\), 100,000 in [\d.]+ ms median",
+        (r"## 4\. Load: 20,000 events in [\d.]+ ms median \(\d+ runs, \d+ bursts\) at load average [\d.]+ on \d+ core\(s\), 100,000 in [\d.]+ ms median",
          f"## 4. Load: 20,000 events in {load.get('milliseconds')} ms median ({load.get('runs')} runs, "
-         f"{load.get('bursts')} bursts), 100,000 in {larger.get('milliseconds')} ms median"),
+         f"{load.get('bursts')} bursts) at load average {load.get('load_average')} on {load.get('cpus')} core(s), "
+         f"100,000 in {larger.get('milliseconds')} ms median"),
         (r"# load: 20000 generated events, 0 violations, median [\d.]+ ms of \d+ runs in \d+ bursts \([\d.-]+ ms\)",
          f"# load: 20000 generated events, 0 violations, median {load.get('milliseconds')} ms of "
          f"{load.get('runs')} runs in {load.get('bursts')} bursts "

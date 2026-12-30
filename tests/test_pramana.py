@@ -3017,6 +3017,48 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class ARecordingTakenUnderLoadIsNotPublished(unittest.TestCase):
+    """The gate judged the box it ran on and never the box the recording came from.
+
+    So a figure measured at a load average of 0.43 was published beside figures taken at 0.12:
+    244.5 ms for 100,000 events where the same code reads 169.7 ms on a quiet box, with nothing
+    on the page to tell a reader which was which.
+    """
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_load_spread
+        self.gate = check_load_spread
+
+    def test_a_recording_marked_taken_under_load_is_refused(self):
+        problem = self.gate.recording_load_problem(
+            {"load": {"milliseconds": 244.5, "events": 20000, "taken_under_load": True,
+                      "load_before": 0.43}}, 0.3)
+        self.assertIn("taken under load", problem)
+        self.assertIn("244.5", problem)
+
+    def test_a_peak_above_the_ceiling_is_refused_even_without_the_mark(self):
+        problem = self.gate.recording_load_problem(
+            {"load": {"milliseconds": 31.4, "load_average_max": 0.12,
+                      "larger": {"load_average_max": 0.44}}}, 0.3)
+        self.assertIn("100,000-event", problem)
+
+    def test_the_quiet_recording_is_accepted(self):
+        self.assertEqual(self.gate.recording_load_problem(
+            {"load": {"milliseconds": 31.4, "load_average_max": 0.12,
+                      "larger": {"load_average_max": 0.19}}}, 0.3), "")
+
+    def test_the_page_puts_the_load_beside_the_figure(self):
+        # A source check, and it guards removal rather than behaviour: app.js is not executed by
+        # any gate, so the live page is where this is proven. The figure and its condition have
+        # to travel in one sentence, or a reader cannot tell a quiet box from a busy one.
+        with open(os.path.join(HERE, "app.js"), encoding="utf-8") as fh:
+            script = fh.read()
+        self.assertIn("function loadCondition(", script)
+        self.assertIn("loadCondition(m.load)", script)
+        self.assertIn("loadCondition(m.load.larger)", script)
+
+
 class ASarifLinePointsAtTheEvidenceTheReportRead(unittest.TestCase):
     """A finding's line number is only true of the evidence that produced the report.
 

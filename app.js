@@ -186,6 +186,18 @@
     $("checks-table").innerHTML = "<tr><th>check</th><th>what it catches</th><th class='sev'>severity</th></tr>" + rows;
   }
 
+  /* A timing is a fact about a box as well as about the code: the same tree read 169.7 ms for
+     100,000 events at load average 0.12 and 244.5 ms at 0.43. The condition travels with the
+     figure, in the same sentence, because a reader who sees one without the other cannot tell a
+     quiet box from a busy one - and neither can the next person to re-record it. */
+  function loadCondition(block) {
+    if (!block || block.load_average === undefined || block.load_average === null) return "";
+    var peak = block.load_average_max !== undefined && block.load_average_max !== block.load_average
+      ? ", peaking at " + block.load_average_max : "";
+    var cpus = block.cpus ? " on " + block.cpus + (block.cpus === 1 ? " core" : " cores") : "";
+    return ", recorded at load average " + block.load_average + peak + cpus;
+  }
+
   function paintMeasured(m, examples) {
     var s = m.labelled_corpus.summary;
     var rows = [
@@ -194,8 +206,8 @@
       [m.determinism.identical ? "identical" : "differing", "report hash across " + m.determinism.runs + " runs", "three in memory, one after a reload from disk", "python3 measure.py"],
       [typeof m.determinism.renamed_identical === "boolean" ? (m.determinism.renamed_identical ? "identical" : "differing") : "not measured",
         "hash after renaming the evidence", "three timestamped events, files named forward and then in reverse", "python3 measure.py"],
-      [m.load.milliseconds + " ms", m.load.events.toLocaleString() + " events verified", "generated timing trace, " + m.load.agents + " agents, seed " + m.load.seed + ", " + m.load.events_per_second.toLocaleString() + " events/s", "python3 measure.py"],
-      [m.load.larger.milliseconds + " ms", m.load.larger.events.toLocaleString() + " events verified", "the same shape five times larger, " + m.load.larger.events_per_second.toLocaleString() + " events/s, so the cost grows with the evidence", "python3 measure.py"],
+      [m.load.milliseconds + " ms", m.load.events.toLocaleString() + " events verified", "generated timing trace, " + m.load.agents + " agents, seed " + m.load.seed + ", " + m.load.events_per_second.toLocaleString() + " events/s" + loadCondition(m.load), "python3 measure.py"],
+      [m.load.larger.milliseconds + " ms", m.load.larger.events.toLocaleString() + " events verified", "the same shape five times larger, " + m.load.larger.events_per_second.toLocaleString() + " events/s, so the cost grows with the evidence" + loadCondition(m.load.larger), "python3 measure.py"],
       [m.interop.misp_attributes, "MISP attributes exported", "one per violation, capped at 200, parsed back", "python3 pramana.py export policy.json report.json --format misp --out misp.json"],
       [(m.interop.sarif_results || 0) + " / " + (m.interop.sarif_rules || 0), "SARIF results / rules", "every check is a rule; the log is validated against the OASIS 2.1.0 schema", "python3 pramana.py export policy.json report.json --format sarif --out pramana.sarif"],
       [(m.tests || {}).count || 0, "regression tests", "run by measure.py in the same pass, so the count has a source", "python3 -m unittest discover -s tests"]

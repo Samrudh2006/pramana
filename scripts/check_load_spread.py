@@ -182,6 +182,34 @@ def load_refusal(load: float, cpus: int, ceiling: float) -> str:
             % (load, cpus, ceiling))
 
 
+def recording_load_problem(measurement: dict, ceiling: float) -> str:
+    """A sentence when the recording itself says it was taken on a busy box, or "".
+
+    The gate used to judge only the box it was running on, and never the box the recording came
+    from. That let a figure measured at a load average of 0.43 be published beside figures taken
+    at 0.12: 244.5 ms for 100,000 events, where the same code reads 169.7 ms on a quiet box. A
+    reader of that page had no way to tell the two apart, and neither did the next person to
+    re-record it.
+    """
+    load = measurement.get("load") or {}
+    if load.get("taken_under_load"):
+        return ("this recording says it was taken under load: %s ms for %s events at load average "
+                "%s, above the %.2f this project records at. Its figures describe the box, not the "
+                "code, so re-record on a quiet machine"
+                % (load.get("milliseconds"), load.get("events"), load.get("load_before", load.get("load_average")),
+                   ceiling))
+    for key, label in (("", "20,000"), ("larger", "100,000")):
+        block = load.get(key) if key else load
+        if not block:
+            continue
+        worst = block.get("load_average_max")
+        if isinstance(worst, (int, float)) and worst > ceiling:
+            return ("the %s-event timing was recorded at a peak load average of %s, above the %.2f this "
+                    "project records at, so it describes the box rather than the code; re-record on a "
+                    "quiet machine" % (label, worst, ceiling))
+    return ""
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--measurement", default=os.path.join(HERE, "results", "measurement.json"))
@@ -218,6 +246,10 @@ def main() -> int:
     incomplete = recording_problem(measurement)
     if incomplete:
         print("load spread: %s" % incomplete)
+        return 1
+    busy = recording_load_problem(measurement, ceiling)
+    if busy:
+        print("load spread: %s" % busy)
         return 1
     problems, notes, lines = check(measurement, args.runs, args.machine)
     if problems:

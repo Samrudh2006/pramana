@@ -172,3 +172,16 @@ itself must not stop matching its own evidence.
 The limit this leaves: the digest is over the events, so evidence edited to keep every event and
 add an unreadable line still matches. That is the same limit the report hash has, and the
 reader's own error list is what says the line was there.
+
+## A figure carries the condition it was measured under
+
+A timing is a fact about a box as well as about the code, and the page printed one without the
+other. The recording now stores the load it was taken at, `measure.py` refuses to write one taken
+above the ceiling, the gate that reads a recording refuses one whose own stored load is above it,
+and the page prints the load average and core count in the same sentence as the figure.
+
+Two readers were misled by the same missing sentence: the visitor, who saw 244.5 ms for 100,000
+events and could not know the same code reads 169.7 ms on a quiet box, and the next person to
+re-record it, who had no baseline condition to compare against. The rule is the one the
+measurement section already states, applied to the surface people read: a number whose meaning
+depends on a condition travels with that condition or it is not a number.
