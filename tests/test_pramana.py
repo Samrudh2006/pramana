@@ -1175,6 +1175,53 @@ class OpenAILogs(unittest.TestCase):
         self.assertEqual(found, ["PRM-002", "PRM-008"])
 
 
+class AClearedFindingMayBeAnUnreadLine(unittest.TestCase):
+    """diff said a finding was fixed when the second run simply could not read its line."""
+
+    def reports(self):
+        violation = {"check": "PRM-002", "agent": "default", "tool": "email",
+                     "detail": "email is denied by the policy"}
+        other = {"check": "PRM-001", "agent": "default", "tool": "shell",
+                 "detail": "shell is not in the declared allow list"}
+        old = {"verdict": "drift", "violations": [violation, other], "report_sha256": "a", "tool": "pramana 1",
+               "policy": {"id": "p", "sha256": "x"}, "evidence": {"events": 2, "complete": True, "parse_errors": []}}
+        new = {"verdict": "drift", "violations": [other], "report_sha256": "b", "tool": "pramana 1",
+               "policy": {"id": "p", "sha256": "x"},
+               "evidence": {"events": 1, "complete": False,
+                            "parse_errors": [{"file": 1, "line": 2, "error": "Expecting value"}]}}
+        return old, new
+
+    def test_the_diff_records_whether_each_side_was_complete(self):
+        old, new = self.reports()
+        result = pramana.diff_reports(old, new)
+        self.assertTrue(result["old"]["complete"])
+        self.assertFalse(result["new"]["complete"])
+        self.assertEqual(result["new"]["parse_errors"], 1)
+
+    def test_the_cli_says_the_cleared_finding_may_be_an_unread_line(self):
+        import tempfile
+        old, new = self.reports()
+        with tempfile.TemporaryDirectory() as temp:
+            paths = []
+            for name, report in (("old.json", old), ("new.json", new)):
+                path = os.path.join(temp, name)
+                with open(path, "w", encoding="utf-8") as fh:
+                    json.dump(report, fh)
+                paths.append(path)
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "diff", *paths],
+                                    capture_output=True, text=True)
+            self.assertIn("cleared  PRM-002", result.stdout)
+            self.assertIn("the new report was made from evidence that did not fully parse", result.stdout)
+            self.assertIn("never read rather than one that was fixed", result.stdout)
+
+    def test_a_complete_pair_carries_no_warning(self):
+        old, new = self.reports()
+        new["evidence"] = {"events": 2, "complete": True, "parse_errors": []}
+        result = pramana.diff_reports(old, new)
+        self.assertTrue(result["old"]["complete"])
+        self.assertTrue(result["new"]["complete"])
+
+
 class ReportDiff(unittest.TestCase):
     def report(self, violations, verdict="drift"):
         return {"verdict": verdict, "violations": violations, "report_sha256": "x", "evidence": {"events": 1}}

@@ -1539,10 +1539,17 @@ def diff_reports(old: dict, new: dict) -> dict:
         "policy": {"old": {"id": old_policy.get("id"), "sha256": old_sha or None},
                    "new": {"id": new_policy.get("id"), "sha256": new_sha or None},
                    "differs": bool(old_sha and new_sha and old_sha != new_sha)},
+        # Evidence that did not fully parse is not evidence the agent stopped doing something:
+        # a finding missing from the new report may be a line that was never read, so each side
+        # carries whether it was complete and how many lines it could not read.
         "old": {"verdict": old.get("verdict"), "violations": len(old.get("violations", [])),
-                "sha256": old.get("report_sha256"), "events": (old.get("evidence") or {}).get("events")},
+                "sha256": old.get("report_sha256"), "events": (old.get("evidence") or {}).get("events"),
+                "complete": (old.get("evidence") or {}).get("complete"),
+                "parse_errors": len((old.get("evidence") or {}).get("parse_errors") or [])},
         "new": {"verdict": new.get("verdict"), "violations": len(new.get("violations", [])),
-                "sha256": new.get("report_sha256"), "events": (new.get("evidence") or {}).get("events")},
+                "sha256": new.get("report_sha256"), "events": (new.get("evidence") or {}).get("events"),
+                "complete": (new.get("evidence") or {}).get("complete"),
+                "parse_errors": len((new.get("evidence") or {}).get("parse_errors") or [])},
         "added": added,
         "cleared": cleared,
         "unchanged": sum(min(c, new_counts.get(k, 0)) for k, c in old_counts.items()),
@@ -2092,6 +2099,12 @@ def cmd_diff(args):
             print(f"\nwarning: the reports came from different builds: old is {result['tool']['old']}, "
                   f"new is {result['tool']['new']}")
             print("         a difference below may be the checks changing rather than the agent")
+        for side in ("old", "new"):
+            summary = result[side]
+            if summary.get("complete") is False or summary.get("parse_errors"):
+                print(f"\nwarning: the {side} report was made from evidence that did not fully parse "
+                      f"({summary.get('parse_errors', 0)} line(s) unread), so a finding missing from it may be "
+                      f"one that was never read rather than one that was fixed")
         if result["policy"]["differs"]:
             print(f"\nwarning: the reports were made under different policies: old is "
                   f"{result['policy']['old']['id']}, new is {result['policy']['new']['id']}")
