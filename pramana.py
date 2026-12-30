@@ -2071,13 +2071,23 @@ def cmd_lint(args):
     problem = policy_problem(policy)
     if problem and problem not in warnings:
         warnings = [problem] + warnings
+    # A policy author is the person who can act on this, and until now they had to run a
+    # verification to find out that a clause they never wrote leaves a check with nothing to do.
+    missing = unreachable_checks(policy)
+    unreachable = [{"check": check, "clause": clause} for check, clause in missing]
     if args.json:
-        print(json.dumps({"policy": policy.get("id"), "warnings": warnings, "ok": not warnings}, indent=2))
+        print(json.dumps({"policy": policy.get("id"), "warnings": warnings, "ok": not warnings,
+                          "checks": len(CHECKS), "unreachable": unreachable}, indent=2))
     elif warnings:
         for warning in warnings:
             print(f"policy warning: {warning}", file=sys.stderr)
     else:
         print(f"{policy.get('id')}: no warnings")
+    if missing and not args.json:
+        print(f"this policy cannot reach {len(missing)} of {len(CHECKS)} checks: "
+              + ", ".join(check for check, _clause in missing))
+        print("  a check whose clause is not declared has nothing to compare against, so it cannot fire "
+              "however the agent behaves; the verification's --coverage names the same checks")
     return 1 if warnings else 0
 
 

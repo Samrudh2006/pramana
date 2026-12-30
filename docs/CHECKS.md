@@ -305,3 +305,9 @@ checks and `coverage.without_finding` did not, so a pipeline reading JSON could 
 check from one that could not fire - the same gap, still open on the machine-readable path. Both
 carry `unreachable` now, with the missing clause for each, and a test asserts the two agree and that
 asking for coverage does not move the hash.
+
+Lint is where a policy is read, so the policy's own coverage belongs there. An author had to run a
+verification and ask for `--coverage` to learn that a clause they never wrote leaves a check with
+nothing to do; `lint` now names them, in the text output and in the JSON block, and exits 0 - an
+undeclared clause is a limit of the policy, not a clause the verifier cannot use, and conflating the
+two would make lint refuse every policy that does not declare everything.

@@ -3017,6 +3017,40 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class LintNamesTheChecksThePolicyCannotReach(unittest.TestCase):
+    """The policy's author is the person who can act on an undeclared clause.
+
+    They had to run a verification and ask for coverage to find out; lint is where a policy is
+    read, so the same fact arrives there. It does not fail the build: an undeclared clause is a
+    limit of the policy, not a clause the verifier cannot use.
+    """
+
+    def lint(self, policy, *extra):
+        with tempfile.TemporaryDirectory() as temp:
+            path = os.path.join(temp, "policy.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(policy, fh)
+            return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "lint", path] + list(extra),
+                                  capture_output=True, text=True)
+
+    def test_the_text_output_names_them_and_still_exits_zero(self):
+        result = self.lint({"id": "thin", "declared": {"tools": {"allow": ["read_file"]}}})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("this policy cannot reach 9 of 10 checks", result.stdout)
+        self.assertIn("PRM-010", result.stdout)
+
+    def test_the_json_carries_the_clause_for_each(self):
+        result = self.lint({"id": "thin", "declared": {"tools": {"allow": ["read_file"]}}}, "--json")
+        block = json.loads(result.stdout)
+        self.assertEqual(block["checks"], len(pramana.CHECKS))
+        self.assertEqual(block["unreachable"][0], {"check": "PRM-002", "clause": "declared.tools.deny"})
+
+    def test_a_policy_that_declares_everything_says_nothing(self):
+        result = self.lint(pramana.load_policy(os.path.join(HERE, "scenarios", "policy.json")))
+        self.assertEqual(result.returncode, 0)
+        self.assertNotIn("cannot reach", result.stdout)
+
+
 class APolicyThatCannotReachACheckSaysSo(unittest.TestCase):
     """Ten checks and a clean verdict is not the same as ten checks that were satisfied.
 
