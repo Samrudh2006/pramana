@@ -381,7 +381,12 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
                 if errors is not None:
                     note(1, empty_record_message(doc))
                 return events
-            return [normalise(doc, start, file_index)]
+            # a document that is one object is one record on line 1, and a one-line JSONL file
+            # arrives here too: without the line, the export's map is empty and the log points
+            # nowhere - which is how this was found, on a fixture with a single call in it
+            event = normalise(doc, start, file_index)
+            event["_line"] = 1
+            return [event]
     if text[0] == "[":
         try:
             doc = json.loads(text)
@@ -430,7 +435,12 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
             if errors is not None:
                 note(number, empty_record_message(raw))
             continue
-        events.append(normalise(raw, start + len(events), file_index))
+        event = normalise(raw, start + len(events), file_index)
+        # The physical line the event came from, so a log can point at it without reading the
+        # evidence a second time. Underscored and left out of DIGEST_FIELDS: it is a fact about
+        # the file's layout, and the digest is about what the evidence said.
+        event["_line"] = number
+        events.append(event)
     return events
 
 
@@ -2473,6 +2483,26 @@ def _lines_in_file(full: str, file_index: int) -> list:
     return found
 
 
+def evidence_lines_from(files, events, root: str) -> dict:
+    """The same map, from events that have already been read.
+
+    `evidence_lines` re-reads and re-parses every file to find each event's line, so an export of a
+    directory parsed the evidence three times: once for the digest, once here, and once more for
+    the line numbers. The reader records the line on the event now, so the map is a lookup.
+    """
+    lines = {}
+    single = len(files) == 1
+    for event in events:
+        number = event.get("_line")
+        if not number:
+            continue
+        position = event.get("file", 0)
+        full = files[position] if position < len(files) else (files[0] if files else "")
+        label = os.path.basename(full) if single or not root else os.path.relpath(full, root)
+        lines[event.get("i")] = (label, number)
+    return lines
+
+
 def evidence_lines(path: str) -> dict:
     """Map an event index to (file label, line) in the evidence it came from.
 
@@ -2519,7 +2549,7 @@ def sarif_uri(label: str) -> str:
     return "/".join(quote(segment, safe="") for segment in label.replace("\\", "/").split("/"))
 
 
-def to_sarif(policy: dict, report: dict, evidence: str = "") -> dict:
+def to_sarif(policy: dict, report: dict, evidence: str = "", evidence_files=None, evidence_events=None) -> dict:
     """A SARIF 2.1.0 log, so findings land in code scanning next to the evidence.
 
     The rule set is the whole set of checks, not only the ones that fired: a
@@ -2538,7 +2568,10 @@ def to_sarif(policy: dict, report: dict, evidence: str = "") -> dict:
                 "properties": {"severity": CHECKS[check_id]["severity"], "tags": ["policy-drift", "ai-agent"]},
             }
         )
-    line_of = evidence_lines(evidence) if evidence else {}
+    if evidence_events is not None and evidence_files is not None:
+        line_of = evidence_lines_from(evidence_files, evidence_events, evidence)
+    else:
+        line_of = evidence_lines(evidence) if evidence else {}
     results = []
     for violation in report.get("violations", [])[:200]:
         known = CHECKS.get(violation.get("check"), {})
@@ -2663,7 +2696,7 @@ def cmd_export(args):
         # exit 0: an analyst uploads findings that point nowhere, or - worse - at the wrong
         # line of a file that happens to be long enough. The report carries the digest of the
         # evidence it read, so the export can say whether it was given that evidence.
-        _files, evidence_events, _evidence_errors = load_evidence(args.evidence)
+        evidence_files, evidence_events, _evidence_errors = load_evidence(args.evidence)
         wanted = (report.get("evidence") or {}).get("sha256")
         got = evidence_digest(compact_file_indexes(evidence_events))
         if not wanted:
@@ -2683,7 +2716,9 @@ def cmd_export(args):
             return 2
         print(json.dumps({"format": "misp", "attributes": len(doc["Event"]["Attribute"]), "out": args.out}))
     else:
-        doc = to_sarif(policy, report, args.evidence or "")
+        doc = to_sarif(policy, report, args.evidence or "",
+                       evidence_files=evidence_files if args.evidence else None,
+                       evidence_events=evidence_events if args.evidence else None)
         problem = write_text(args.out, json.dumps(doc, indent=2) + "\n")
         if problem:
             print(f"error: cannot write the export: {problem}", file=sys.stderr)

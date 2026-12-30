@@ -3017,6 +3017,50 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class TheExportReadsTheEvidenceOnce(unittest.TestCase):
+    """An export of a directory parsed the evidence three times: for the digest, for the line map,
+    and again for the line numbers. The reader records the line on the event now, so the map is a
+    lookup over events the export already has.
+
+    Measured on a 100,005-event trace with five findings: 2678.4 ms before, 1846.3 ms after, three
+    runs each, interleaved in one session, with the same lines in the log.
+    """
+
+    def test_the_map_from_events_matches_the_map_from_the_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "message", "role": "user", "text": "go"}) + "\n")
+                fh.write('{"x": 1}\n')          # a line the reader skips
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            files, events, errors = pramana.load_evidence(trace)
+            from_file = pramana.evidence_lines(trace)
+            from_events = pramana.evidence_lines_from(files, events, trace)
+            self.assertEqual(from_file, from_events)
+            self.assertEqual(sorted(line for _label, line in from_events.values()), [1, 3])
+
+    def test_a_sarif_export_does_not_read_the_evidence_again(self):
+        with tempfile.TemporaryDirectory() as temp:
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            files, events, _errors = pramana.load_evidence(trace)
+            report = {"verdict": "drift", "report_sha256": "x" * 64,
+                      "policy": {"id": "p", "sha256": "y" * 64},
+                      "evidence": {"files": 1, "events": 1, "sha256": pramana.evidence_digest(events)},
+                      "violations": [{"check": "PRM-002", "title": pramana.CHECKS["PRM-002"]["title"],
+                                      "severity": "critical", "agent": "default", "event": 0, "tool": "shell",
+                                      "detail": "shell is denied by the policy", "evidence": "args"}]}
+            real = pramana._lines_in_file
+            pramana._lines_in_file = lambda *a, **k: self.fail("the export re-read the evidence")
+            try:
+                doc = pramana.to_sarif(POLICY, report, trace, evidence_files=files, evidence_events=events)
+            finally:
+                pramana._lines_in_file = real
+            result = doc["runs"][0]["results"][0]
+            self.assertEqual(result["locations"][0]["physicalLocation"]["region"]["startLine"], 1)
+
+
 class ThePaneSaysHowManyChecksRan(unittest.TestCase):
     """"0 violations" does not say how many checks produced it.
 

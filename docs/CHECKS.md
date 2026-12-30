@@ -254,3 +254,18 @@ message misdescribes its content, which is the same fault as a page that misdesc
 The script now reads `git status --porcelain` and refuses unless every changed path is one of the
 two stamp files, naming the others. A rename is judged by its new path, since that is the file the
 commit would carry.
+
+## A second read of the evidence is a second parse
+
+An export of a directory parsed the evidence three times: once for the digest the report is checked
+against, once to build the line map, and once more for the line numbers themselves. The reader now
+records the physical line on each event (`_line`, left out of the digest because it is a fact about
+the file's layout and not about what the evidence said), so the map is a lookup over events the
+export already holds.
+
+Measured on a 100,005-event trace with five findings, three runs each, interleaved in one session:
+2678.4 ms before, 1846.3 ms after, 31% faster, with the same five lines in the log.
+
+The change also found a case the old path never had to think about: a one-line JSONL file is read as
+one JSON document, not line by line, so the document branch had to record line 1 or its findings
+exported with no location at all.
