@@ -129,7 +129,8 @@ def build():
             "keys": ["generated_corpus.clean_flagged", "generated_corpus.clean"],
             "note": ("short traces of ordinary work that respect the shipped policy, %s of them with the same seeds as "
                      "the first hundred; any finding here is a false alarm, and zero in %s bounds the rate at about %s%% "
-                     "over this generator's traces"
+                     "over this generator's traces. The generator was corrected by its own sweep: the verifier caught "
+                     "a trace that repeated a call past the policy's limit"
                      % (num(generated.get("clean", 0)), num(generated.get("clean", 0)),
                         generated.get("upper_bound_percent_95", 0))),
             "derivable": True,

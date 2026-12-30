@@ -12,7 +12,7 @@
         "generated_corpus.clean_flagged",
         "generated_corpus.clean"
       ],
-      "note": "short traces of ordinary work that respect the shipped policy, 100,000 of them with the same seeds as the first hundred; any finding here is a false alarm, and zero in 100,000 bounds the rate at about 0.003% over this generator's traces",
+      "note": "short traces of ordinary work that respect the shipped policy, 100,000 of them with the same seeds as the first hundred; any finding here is a false alarm, and zero in 100,000 bounds the rate at about 0.003% over this generator's traces. The generator was corrected by its own sweep: the verifier caught a trace that repeated a call past the policy's limit",
       "derivable": true
     },
     {
