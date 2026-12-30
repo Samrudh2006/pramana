@@ -3158,6 +3158,9 @@ class ThePaneSaysHowManyChecksRan(unittest.TestCase):
         # the version in the verdict is the code that ran, and the build is the commit: labelled,
         # side by side, so a reader cannot take one for the other
         self.assertIn("function buildSha()", script)
+        # the page and the files beside it spell a count the same way: num() everywhere, so
+        # 10,000 on the page is not 10000 next to a README that says 10,000
+        self.assertNotIn('clean_flagged + " of " +', script)
         self.assertIn("<span>verifier</span>", script)
 
 

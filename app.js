@@ -226,7 +226,7 @@
     var rows = [
       [s.caught + " / " + s.planted, "planted violations caught", "hand-written labelled corpus, one trace per check; its " + s.normal + " normal traces are part of that labelled set, not the false-positive denominator below", "python3 pramana.py scenarios"],
 
-      [(m.generated_corpus || {}).clean_flagged + " of " + (m.generated_corpus || {}).clean,
+      [num((m.generated_corpus || {}).clean_flagged) + " of " + num((m.generated_corpus || {}).clean),
         "generated ordinary traces flagged: the false-positive figure",
         "short traces of ordinary work that respect the policy, " + num((m.generated_corpus || {}).first_hundred_flagged) + " of the first hundred flagged with the same seeds; " + (m.generated_corpus || {}).planted + " more with one planted violation each, " + (m.generated_corpus || {}).planted_caught + " caught over " + (m.generated_corpus || {}).kinds + " checks, sweep " + (m.generated_corpus || {}).seconds + " s. Zero in " + num((m.generated_corpus || {}).clean) + " bounds the rate at about " + (m.generated_corpus || {}).upper_bound_percent_95 + "% (95%, rule of three) over these generated traces",
         "python3 measure.py"],
