@@ -2374,6 +2374,34 @@ class DashIsStdinWhereverEvidenceIsRead(unittest.TestCase):
             self.assertTrue(result.stdout.strip().startswith("{"), (argv, result.stdout[:80]))
 
 
+class IngestReadsStdinToo(unittest.TestCase):
+    """`ingest -` said "input not found: -", naming a file nobody meant to exist.
+
+    `-` is stdin for `verify` and for `policy-diff`, and `ingest` is the command a stranger uses to
+    convert an export: piping one in is the obvious way to convert it without leaving a file behind.
+    """
+
+    def test_stdin_ingest_writes_the_same_evidence_a_file_would(self):
+        source = os.path.join(HERE, "examples", "otel-agent-run.json")
+        with open(source, encoding="utf-8") as fh:
+            text = fh.read()
+        import tempfile
+        root = tempfile.mkdtemp()
+        piped = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "ingest", "-"],
+                               input=text, capture_output=True, text=True, cwd=root)
+        self.assertEqual(piped.returncode, 0, piped.stderr)
+        self.assertFalse(os.path.exists(os.path.join(root, "-")))
+        named = os.path.join(root, "from_file.jsonl")
+        subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "ingest", source, "--out", named],
+                       capture_output=True, text=True)
+        with open(named, encoding="utf-8") as fh:
+            from_file = [json.loads(line) for line in fh if line.strip()]
+        from_stdin = [json.loads(line) for line in piped.stdout.splitlines() if line.strip()]
+        self.assertEqual(len(from_stdin), len(from_file))
+        self.assertEqual(pramana.evidence_digest(from_stdin), pramana.evidence_digest(from_file))
+        self.assertIn("stdin", piped.stderr)
+
+
 class ReportToStdoutIsStdout(unittest.TestCase):
     """`--report -` wrote a file called "-" into the working directory and printed the verdict text.
 

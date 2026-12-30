@@ -1742,7 +1742,7 @@ def session_files(path: str, duplicates: list | None = None,
     return files
 
 
-def ingest_path(path: str, fmt: str = "auto"):
+def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
     """Turn one session file, or a directory of them, into one evidence stream.
 
     Returns (events, per_file, skipped). A file that cannot be read, cannot be
@@ -1751,9 +1751,17 @@ def ingest_path(path: str, fmt: str = "auto"):
     verdict, which is the one failure this tool exists to prevent.
     """
     events, per_file, skipped = [], [], []
-    directory = os.path.isdir(path)
-    duplicates, not_regular = [], []
-    candidates = session_files(path, duplicates, not_regular)
+    if text_for_stdin is not None:
+        # `-` is stdin for every command that reads evidence, and `ingest` is one of them: piping
+        # an export into it is how a stranger converts one without leaving a file behind. The text
+        # goes through the same converters a file does; only the label differs.
+        directory = False
+        candidates = ["-"]
+        duplicates, not_regular = [], []
+    else:
+        directory = os.path.isdir(path)
+        duplicates, not_regular = [], []
+        candidates = session_files(path, duplicates, not_regular)
     for odd in not_regular:
         skipped.append({"file": odd, "reason": "not a regular file: reading a named pipe or a device "
                                                "waits for a writer that may never come"})
@@ -1765,9 +1773,12 @@ def ingest_path(path: str, fmt: str = "auto"):
     if ambiguous:
         raise ValueError(ambiguous)
     for full in candidates:
-        label = os.path.relpath(full, path) if directory else os.path.basename(full)
+        if text_for_stdin is not None:
+            label = "stdin"
+        else:
+            label = os.path.relpath(full, path) if directory else os.path.basename(full)
         try:
-            text = read_evidence(full)
+            text = text_for_stdin if text_for_stdin is not None else read_evidence(full)
         except OSError as exc:
             skipped.append({"file": label, "reason": f"unreadable: {exc.strerror or exc}"})
             continue
@@ -2295,11 +2306,21 @@ def cmd_derive(args):
 
 
 def cmd_ingest(args):
-    if not os.path.exists(args.input):
+    stdin_text = None
+    if args.input == "-":
+        # the same convention as `verify`: `cat export.json | pramana.py ingest - --out trace.jsonl`.
+        # It said "input not found: -" before, naming a file nobody meant to exist.
+        raw = sys.stdin.buffer.read()
+        stdin_text, faults, encoding = decode_evidence_and_faults(raw)
+        if faults:
+            print(f"warning: {faults} byte(s) of stdin are not valid {encoding}: they were replaced "
+                  f"with U+FFFD, so the evidence written from them is not the bytes that were piped in",
+                  file=sys.stderr)
+    elif not os.path.exists(args.input):
         print(f"error: input not found: {args.input}", file=sys.stderr)
         return 2
     try:
-        events, per_file, skipped = ingest_path(args.input, args.format)
+        events, per_file, skipped = ingest_path(args.input, args.format, text_for_stdin=stdin_text)
     except ValueError as exc:
         # two files that differ only in the case of their names: refused rather than half-read,
         # in the same words verify uses for the same directory

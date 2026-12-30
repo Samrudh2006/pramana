@@ -80,7 +80,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 34.7 ms median (21 runs, 3 bursts) at load average 0.07 on 1 core(s), 100,000 in 169.8 ms median
+## 4. Load: 20,000 events in 34.7 ms median (21 runs, 3 bursts) at load average 0.23 on 1 core(s), 100,000 in 175.3 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over that trace in three
@@ -88,8 +88,8 @@ bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 34.7 ms of 21 runs in 3 bursts (34.7-46.8 ms)
-# load: 100000 generated events, 0 violations, median 169.8 ms of 21 runs in 3 bursts (169.8-181.6 ms)
+# load: 20000 generated events, 0 violations, median 34.7 ms of 21 runs in 3 bursts (34.7-43.2 ms)
+# load: 100000 generated events, 0 violations, median 175.3 ms of 21 runs in 3 bursts (175.3-224.2 ms)
 ```
 
 The check pass is not the whole cost of a run, and the page says so rather than leaving a reader to find out. Reading
@@ -299,7 +299,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 314 tests ... OK
+# Ran 315 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

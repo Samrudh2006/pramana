@@ -461,3 +461,13 @@ happily on a command that never ran. A check that cannot see what it is checking
 test passes the positionals the parser actually takes and asserts the return code is 0, the stream
 carries a JSON document, and no file named `-` exists - so the next flag that forgets the
 convention fails on the document rather than on the absence of a file.
+
+## `ingest -` reads stdin
+
+`cat export.json | pramana.py ingest - --out trace.jsonl` said "input not found: -", naming a file
+nobody meant to exist. `-` is stdin for `verify` and for `policy-diff`, and `ingest` is the command a
+stranger uses to convert an export, so it is the one where piping matters most.
+
+The text goes through the same converters a file does and the label is the only difference: ingesting
+`examples/otel-agent-run.json` from stdin and from disk produces the same six events and the same
+evidence digest, which a test asserts. The summary goes to stderr so the stream carries the evidence.
