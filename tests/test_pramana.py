@@ -1883,6 +1883,37 @@ class DeriveRefusesATraceWithNothingToDescribe(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
+    """The panel and the CLI say "partial evidence" for a run that dropped lines.
+
+    The SARIF said the invocation succeeded and said nothing about the dropped lines, and
+    that is the surface a code scanner reads and nobody else does.
+    """
+
+    def report(self, parse_errors):
+        return {"tool": "pramana 1.7.7", "verdict": "within-policy", "report_sha256": "x" * 64,
+                "policy": {"id": "p", "sha256": "y" * 64},
+                "evidence": {"files": 1, "events": 1, "parse_errors": parse_errors,
+                             "complete": not parse_errors},
+                "violations": []}
+
+    def test_a_dropped_line_is_a_failed_invocation_with_a_notification(self):
+        doc = pramana.to_sarif(POLICY, self.report([{"source": "sha256:abc", "line": 2,
+                                                    "error": "Expecting value"}]))
+        invocation = doc["runs"][0]["invocations"][0]
+        self.assertFalse(invocation["executionSuccessful"])
+        self.assertFalse(invocation["properties"]["evidence_complete"])
+        self.assertEqual(invocation["properties"]["parse_errors"], 1)
+        notes = invocation["toolExecutionNotifications"]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("line 2 did not parse", notes[0]["message"]["text"])
+
+    def test_a_complete_run_is_successful_and_quiet(self):
+        invocation = pramana.to_sarif(POLICY, self.report([]))["runs"][0]["invocations"][0]
+        self.assertTrue(invocation["executionSuccessful"])
+        self.assertNotIn("toolExecutionNotifications", invocation)
+
+
 class ABaselineFromAnotherPolicyExcusesNothing(unittest.TestCase):
     """A baseline is "the findings we have already accepted under this policy".
 

@@ -187,7 +187,9 @@
           "executionSuccessful": true,
           "properties": {
             "verdict": "drift",
-            "policy": "research-agent-v3"
+            "policy": "research-agent-v3",
+            "evidence_complete": true,
+            "parse_errors": 0
           }
         }
       ],
@@ -445,7 +447,8 @@
         "policy_sha256": "3cc2f563986d0a5be4f9d21b210e2491a1bcd89c9b5da512c21732884c3bcb12",
         "report_sha256": "bf79bf970866fa88254965306e0c241a966802fc4398b32d4345bdbeb19d5a33",
         "verdict": "drift",
-        "evidence_events": 38
+        "evidence_events": 38,
+        "evidence_complete": true
       }
     }
   ]

@@ -349,11 +349,11 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **0.0%** false positives | 8 normal traces, including a run at the budget edge and a message that mentions a secret without sending one | `results/measurement.json -> labelled_corpus.summary` | `python3 pramana.py scenarios` |
 | **identical** hash across 4 runs | three runs in memory, one after reloading the evidence from disk | `results/measurement.json -> determinism` | `python3 measure.py` |
 | **identical** hash after renaming the evidence | three timestamped events written into files named forward and in reverse: with timestamps the report is ordered by time, so renaming an export must not move the hash | `results/measurement.json -> determinism.renamed_identical` | `python3 measure.py` |
-| **25.7 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 23.6-30.0 ms, about 778,210 events/s | `results/measurement.json -> load` | `python3 measure.py` |
-| **161.2 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 148.4-173.8 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
+| **25.6 ms** median for 20,000 events | median of 21 timed runs in 3 bursts on Linux-7.3.4-x86_64-with-glibc2.35, 24.4-29.0 ms, about 781,250 events/s | `results/measurement.json -> load` | `python3 measure.py` |
+| **134.0 ms** median for 100,000 events | median of 21 timed runs in 3 bursts, 129.4-161.1 ms, the same shape five times larger | `results/measurement.json -> load.larger` | `python3 measure.py` |
 | **13** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **13** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **177** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **179** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 | **6 of 6** page examples the CLI reproduces | the six traces the page ships, run through `pramana.py` with the page's own policy, byte-identical to the hashes the panel shows | `results/example-hashes.json -> summary` | `python3 scripts/check_example_hashes.py` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet
@@ -408,6 +408,7 @@ file that recompute it, so a reader can check the number instead of trusting the
   one run behind;
 - a gate added to `check_all` that the workflow never ran, twice in one night;
 - a sentence saying hooks never run here, when they run whenever a later `-c` re-enables them;
+- a SARIF invocation that reported success over evidence it had partly failed to parse;
 - `-` for stdin, which was read as a path and answered "evidence not found: -";
 
 ## Architecture
@@ -612,6 +613,10 @@ Found by running the tool against its own corpus and against hand-built traces, 
   and exit 0, and a violation missing a field raised a traceback; a missing policy or report was a traceback too. The
   report is checked for shape before anything is written, and every failure exits 2 with a sentence. The same run before
   the fix: `{"format": "sarif", "results": 0, "rules": 9}` and exit 0 over `{"hello": 1}`.
+- **A partial run reported success in SARIF.** The panel and the CLI print `partial evidence` when a line does not
+  parse; the SARIF said `executionSuccessful: true` and said nothing about the line it dropped, which is the surface a
+  code scanner reads and nobody else does. A partial run now reports a failed invocation and names each dropped line
+  in `toolExecutionNotifications`.
 - **A malformed policy crashed the verifier.** `declared` as a list raised a traceback, and `allow` as a string
   produced a silent report. Both are refused with a clean error, and `verify()` cannot be raised by any policy.
 - **A session file could read as an empty pass.** Merging a directory was built on the OpenTelemetry reader alone, so a

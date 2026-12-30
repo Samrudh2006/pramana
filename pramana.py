@@ -2084,6 +2084,30 @@ def to_sarif(policy: dict, report: dict, evidence: str = "") -> dict:
                                       "region": {"startLine": line}}}
             ]
         results.append(result)
+    # A run whose evidence did not fully parse is not a successful invocation. The panel
+    # and the CLI both say "partial evidence" for that case; the SARIF said the run
+    # succeeded and said nothing about the lines it dropped, which is the surface a code
+    # scanner reads and nobody else does.
+    evidence = report.get("evidence") or {}
+    parse_errors = evidence.get("parse_errors") or []
+    complete = bool(evidence.get("complete", True))
+    notifications = []
+    for error in parse_errors[:50]:
+        notifications.append({
+            "level": "warning",
+            "message": {"text": "%s line %s did not parse: %s" % (
+                error.get("source", "evidence"), error.get("line"), error.get("error"))},
+        })
+    if len(parse_errors) > 50:
+        notifications.append({"level": "warning", "message": {
+            "text": "%d more lines did not parse" % (len(parse_errors) - 50)}})
+    invocation = {
+        "executionSuccessful": report.get("verdict") != "no-evidence" and complete,
+        "properties": {"verdict": report.get("verdict"), "policy": policy.get("id"),
+                       "evidence_complete": complete, "parse_errors": len(parse_errors)},
+    }
+    if notifications:
+        invocation["toolExecutionNotifications"] = notifications
     return {
         "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
         "version": "2.1.0",
@@ -2097,19 +2121,15 @@ def to_sarif(policy: dict, report: dict, evidence: str = "") -> dict:
                         "rules": rules,
                     }
                 },
-                "invocations": [
-                    {
-                        "executionSuccessful": report.get("verdict") != "no-evidence",
-                        "properties": {"verdict": report.get("verdict"), "policy": policy.get("id")},
-                    }
-                ],
+                "invocations": [invocation],
                 "results": results,
                 "properties": {
                     "policy": policy.get("id"),
                     "policy_sha256": report.get("policy", {}).get("sha256"),
                     "report_sha256": report.get("report_sha256"),
                     "verdict": report.get("verdict"),
-                    "evidence_events": report.get("evidence", {}).get("events"),
+                    "evidence_events": evidence.get("events"),
+                    "evidence_complete": complete,
                 },
             }
         ],
