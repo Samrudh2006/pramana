@@ -1236,6 +1236,16 @@ class SessionDirectories(unittest.TestCase):
         self.assertEqual([s["file"] for s in skipped], ["broken.jsonl"])
         self.assertIn("not JSON", skipped[0]["reason"])
 
+    def test_a_report_in_the_directory_is_skipped_not_ingested(self):
+        # ingest used to turn its own report into a tool call named "pramana 1.7.7" and
+        # write that call into the evidence the next command reads.
+        self.write("a.jsonl", json.dumps({"type": "tool_call", "tool": "shell"}) + "\n")
+        self.write("report.json", json.dumps(pramana.build_report({"id": "p", "declared": {}}, ["a.jsonl"], [], []), indent=2))
+        events, per_file, skipped = pramana.ingest_path(self.root)
+        self.assertEqual([e["tool"] for e in events], ["shell"])
+        self.assertEqual([f["file"] for f in per_file], ["a.jsonl"])
+        self.assertEqual(skipped, [{"file": "report.json", "reason": "a pramana report, not evidence"}])
+
     def test_an_agent_log_that_names_its_tools_is_not_read_as_otel(self):
         # a session file with no OTLP envelope and no chat envelope: reading it
         # as OTLP finds nothing and would report a clean verdict over zero events

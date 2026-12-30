@@ -1291,6 +1291,12 @@ def ingest_path(path: str, fmt: str = "auto"):
         except OSError as exc:
             skipped.append({"file": label, "reason": f"unreadable: {exc.strerror or exc}"})
             continue
+        if looks_like_a_report(text):
+            # `verify` names a report in the evidence path and reads no events from it. `ingest`
+            # used to turn one into a tool call named "pramana 1.7.7", which is worse: the
+            # invented call is written into the evidence the next command reads.
+            skipped.append({"file": label, "reason": "a pramana report, not evidence"})
+            continue
         chosen = fmt if fmt in ("otel", "openai") else detect_format(text)
         if chosen:
             try:
