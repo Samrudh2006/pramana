@@ -2151,7 +2151,11 @@ def cmd_ingest(args):
             print(f"evidence note: {note}", file=sys.stderr)
         print("error: no tool calls found in the input", file=sys.stderr)
         return 2
-    body = "\n".join(json.dumps(e, sort_keys=True) for e in events) + "\n"
+    # Underscored keys are the reader's own bookkeeping - the physical line an event came from -
+    # and the evidence this command writes is an artifact a reader keeps and hands to the next
+    # command. A field that only this build understands does not belong in it.
+    body = "\n".join(json.dumps({k: v for k, v in e.items() if not k.startswith("_")}, sort_keys=True)
+                      for e in events) + "\n"
     # "-" is stdout, the same as it is for verify: `ingest --out - | verify policy.json -` is
     # the pipeline this exists for. It used to be taken as a file name, so it wrote a file
     # called "-" and printed the summary on stdout instead - two JSON documents on one stream,

@@ -3017,6 +3017,47 @@ class ASarifInvocationSaysWhenTheEvidenceWasPartial(unittest.TestCase):
         self.assertNotIn("toolExecutionNotifications", invocation)
 
 
+class TheIngestedEvidenceCarriesNoBookkeeping(unittest.TestCase):
+    """What ingest writes is an artifact a reader keeps and hands to the next command.
+
+    The line reader records the physical line on each event so an export can point at it without
+    re-reading the evidence, and the first version of that wrote `_line` into every event ingest
+    emitted: a field only this build understands, in the file a reader keeps.
+    """
+
+    def test_ingest_output_has_no_underscored_field(self):
+        with tempfile.TemporaryDirectory() as temp:
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "message", "role": "user", "text": "go"}) + "\n")
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            out = os.path.join(temp, "ingested.jsonl")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "ingest", trace,
+                                     "--out", out], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with open(out, encoding="utf-8") as fh:
+                for line in fh:
+                    if line.strip():
+                        self.assertFalse([k for k in json.loads(line) if k.startswith("_")], line)
+
+    def test_the_pipeline_hashes_the_same_as_the_original(self):
+        with tempfile.TemporaryDirectory() as temp:
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "message", "role": "user", "text": "go"}) + "\n")
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            out = os.path.join(temp, "ingested.jsonl")
+            subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "ingest", trace, "--out", out],
+                           capture_output=True, text=True, check=True)
+            policy = os.path.join(HERE, "scenarios", "policy.json")
+            hashes = []
+            for path in (trace, out):
+                run = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, path,
+                                      "--json"], capture_output=True, text=True)
+                hashes.append(json.loads(run.stdout)["report_sha256"])
+            self.assertEqual(hashes[0], hashes[1])
+
+
 class TheExportReadsTheEvidenceOnce(unittest.TestCase):
     """An export of a directory parsed the evidence three times: for the digest, for the line map,
     and again for the line numbers. The reader records the line on the event now, so the map is a
