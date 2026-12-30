@@ -16,7 +16,9 @@ runs before a commit; this is the same set plus the test suite, for a push or a 
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import subprocess
 import sys
 
@@ -42,20 +44,42 @@ def gates(with_measure: bool) -> list[tuple[str, list[str]]]:
     return found
 
 
+def recorded_test_count():
+    """The test count the published figures were measured from, or None when unreadable."""
+    try:
+        with open(os.path.join(HERE, "results", "measurement.json"), encoding="utf-8") as fh:
+            return int(json.load(fh)["tests"]["count"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     with_measure = "--with-measure" in argv
     failed = []
+    ran = None
     for name, command in gates(with_measure):
         result = subprocess.run(command, cwd=HERE, capture_output=True, text=True)
         output = (result.stdout or "") + (result.stderr or "")
         status = "pass" if result.returncode == 0 else "FAIL"
         print("%-32s %s (exit %d)" % (name, status, result.returncode))
+        if name == "tests":
+            # the suite counts itself, and results/measurement.json carries the count the
+            # published figures were built from. Adding a test after the last measure leaves
+            # the recorded number short and every gate still green, so the two are compared
+            # here - the count is read off the run that just happened, not off the file.
+            found = re.search(r"^Ran (\d+) tests?", output, re.MULTILINE)
+            ran = int(found.group(1)) if found else None
         if result.returncode != 0:
             failed.append(name)
             tail = [line for line in output.strip().splitlines() if line.strip()][-6:]
             for line in tail:
                 print("    " + line)
+    recorded = recorded_test_count()
+    if ran is not None and recorded is not None and ran != recorded:
+        print("%-32s FAIL (the suite ran %d, results/measurement.json records %d; run measure.py)"
+              % ("recorded test count", ran, recorded))
+        failed.append("recorded test count")
     if failed:
         print("\n%d gate(s) failed: %s" % (len(failed), ", ".join(failed)))
         return 1

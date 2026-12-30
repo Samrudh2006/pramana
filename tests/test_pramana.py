@@ -2084,6 +2084,36 @@ class TheWorkflowRunsEveryGate(unittest.TestCase):
         self.assertEqual(missing, [], "gates in check_all that the workflow never names: %s" % missing)
 
 
+class TheGateRunnerPropagatesAFailure(unittest.TestCase):
+    """A runner that reports its own success is not a runner.
+
+    A shard run piped through `tail` read exit 0 from tail while the run had failed on
+    check_staged.py: the number it read was tail's, not the runner's. The runner is the same
+    trap one level up - if it collected statuses through a shell pipeline, every gate would
+    report pass - so it is held to a gate that fails, and to one that passes beside it.
+    """
+
+    def test_a_failing_gate_makes_the_runner_exit_nonzero(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_all  # noqa: E402
+        original = check_all.gates
+        check_all.gates = lambda with_measure: [
+            ("a gate that fails", [sys.executable, "-c", "import sys; sys.exit(3)"]),
+            ("a gate that passes", [sys.executable, "-c", "pass"]),
+        ]
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                code = check_all.main([])
+        finally:
+            check_all.gates = original
+        text = out.getvalue()
+        self.assertEqual(code, 1, text)
+        self.assertIn("a gate that fails", text)
+        self.assertIn("FAIL (exit 3)", text)
+        self.assertIn("1 gate(s) failed: a gate that fails", text)
+
+
 class PrecommitRetriesAnUnreadableObject(unittest.TestCase):
     """A git object that will not inflate is the environment, not the commit.
 
