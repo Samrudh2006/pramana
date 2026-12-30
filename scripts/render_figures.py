@@ -179,6 +179,8 @@ def readme_table(document):
     runs = document.get("determinism", {}).get("runs", 0)
     identical = "identical" if document.get("determinism", {}).get("identical") else "differing"
     renamed = "identical" if document.get("determinism", {}).get("renamed_identical") else "differing"
+    report_build = load.get("report_build") or {}
+    larger_report_build = larger.get("report_build") or {}
     rows = [
         TABLE_HEAD,
         "| --- | --- | --- | --- |",
@@ -236,6 +238,20 @@ def readme_table(document):
         f"{larger.get('end_to_end', {}).get('history_min_milliseconds', 0)} to "
         f"{larger.get('end_to_end', {}).get('history_max_milliseconds', 0)} ms "
         "| `results/measurement.json -> load.larger.end_to_end` | `python3 measure.py` |",
+        f"| **{report_build.get('milliseconds', 0)} ms** to build the report for {load.get('events', 0):,} events "
+        f"| median of {report_build.get('runs', 0)} builds. The report carries a digest over every event and "
+        f"its hash covers the whole body: this is what the hash covering the evidence costs, about a third of "
+        f"a run at this size "
+        "| `results/measurement.json -> load.report_build` | `python3 measure.py` |",
+        f"| **{larger_report_build.get('milliseconds', 0)} ms** to build the report for "
+        f"{larger.get('events', 0):,} events "
+        f"| median of {larger_report_build.get('runs', 0)} builds, the same shape five times larger: the digest "
+        f"stays about a third of the run as the trace grows "
+        "| `results/measurement.json -> load.larger.report_build` | `python3 measure.py` |",
+        f"| **{load.get('growth_ratio', 0)}x** the work for five times the events "
+        f"| the check pass over events already in memory costs the same per event at the larger size, so a "
+        f"bend at ten times this would be in the work around the checks rather than in the checks "
+        "| `results/measurement.json -> load.growth_ratio` | `python3 measure.py` |",
         f"| **{interop.get('misp_attributes', 0)}** MISP attributes | one per violation, capped per event, "
         "parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |",
         f"| **{interop.get('sarif_results', 0)}** SARIF results, {interop.get('sarif_rules', 0)} rules "
