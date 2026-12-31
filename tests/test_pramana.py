@@ -723,6 +723,26 @@ class BrokenPolicies(unittest.TestCase):
             {"id": "p", "declared": {"tools": {"allow": ["shell", "read_file"], "deny": ["email"]},
                                      "paths": {"read_deny": ["**/.env"]}}}), [])
 
+    def test_an_approval_entry_that_is_not_a_name_says_it_requires_nothing(self):
+        # The sharpest of the family: a write that needed approval passed with nothing said,
+        # because the entry was an object and the check compares names as strings. With the name
+        # spelled correctly the same trace fires PRM-008, which is what proves the object form is
+        # the difference and not a check that was never there.
+        trace = {"type": "tool_call", "tool": "write_file", "args": {"path": "/tmp/work/x.md", "content": "hi"}}
+        events, _ = events_from(trace)
+        allowed = {"tools": {"allow": ["write_file"]}}
+        silent = {"id": "p", "declared": dict(allowed, require_approval=[{"tool": "write_file"}])}
+        self.assertEqual(pramana.verify(silent, events), [])
+        warnings = pramana.validate_policy(silent)
+        self.assertTrue(any("declared.require_approval entry 1" in w and "requires no approval" in w
+                            for w in warnings), warnings)
+        named = {"id": "p", "declared": dict(allowed, require_approval=["write_file"])}
+        self.assertIn("PRM-008", checks(pramana.verify(named, events)))
+        spaced = {"id": "p", "declared": dict(allowed, require_approval=["write_file "])}
+        self.assertEqual(pramana.verify(spaced, events), [])
+        self.assertTrue(any("'write_file '" in w and "requires no approval" in w
+                            for w in pramana.validate_policy(spaced)))
+
     def test_verify_does_not_crash_on_a_malformed_policy(self):
         # the browser workspace calls verify() directly with whatever was pasted
         events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})

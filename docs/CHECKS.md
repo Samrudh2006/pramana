@@ -1184,6 +1184,21 @@ hole opens: a deny entry denies nothing, an allow entry allows nothing. The matc
 warning, not a silent repair - because the tool has no business deciding that a name with a space in it was a typo when
 the author may have meant something the check cannot express.
 
+## Every clause that names a tool is checked for names it cannot use
+
+The three faults above were one shape seen three times, so the guard is one loop over every list the policy uses to name a
+tool: `allow`, `deny`, `write`, `read`, `network`, `outbound`, `require_approval`. Each entry that is not a string, or that
+carries a leading or trailing space, gets a warning that says which way the hole opens.
+
+The third instance is the one that decided the shape. `require_approval: [{"tool": "write_file"}]` let a `write_file` call
+through with nothing said, and the same trace with the name spelled correctly fires **PRM-008**. A clause that requires
+approval, silently not requiring it, is the fault this tool exists to prevent - and it arrived through the policy reader
+three times in one evening because the evidence side had had all the attention.
+
+Probed and clean, kept here so a later pass does not redo it: `tools.network` holding an object still fires PRM-005,
+because the domain check classifies a call by what it does rather than by that list; `tools.outbound` holding an object
+still fires PRM-009, for the same reason; a non-string `allow` entry only makes the check stricter.
+
 ## A verdict may not be stated in a form that a caveat elsewhere contradicts
 
 One rule sits under the three page fixes of 2026-12-31, and it is worth stating on its own: the verdict line and

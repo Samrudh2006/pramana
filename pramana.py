@@ -1013,45 +1013,42 @@ def validate_policy(policy: dict) -> list:
                 warnings.append(
                     f"declared.network.allow_domains entry {text} contains a wildcard, and the check compares "
                     "hosts exactly, so this entry can never match")
-    # An entry that is not a string is a clause that cannot fire: the tool check compares names
-    # as strings, so a deny list written [{"tool": "shell"}] denies nothing and a shell call it
-    # was meant to stop comes back within-policy with exit 0. Found by hand-writing the policy a
-    # reader would write: the object form is how a clause is spelled in most policy languages, and
-    # here it was silently dropped. The deny direction is the dangerous one - a hole, not noise.
-    for key in ("allow", "deny"):
-        entries = tools.get(key)
+    # Every clause that names tools compares names exactly, so an entry that is not a name, or
+    # that carries a space, is a clause that cannot fire. Found three ways in one pass: a deny
+    # written as [{"tool": "shell"}] denied nothing and a shell call reading a private key came
+    # back within-policy; the same object in require_approval made a write that needed approval
+    # pass with nothing said; and a trailing space did both of those, invisibly, in a diff.
+    # The deny and approval directions are holes, the allow direction only makes the check
+    # stricter, and the sentence says which one the reader has.
+    named_clauses = [
+        ("declared.tools.allow", tools.get("allow"), "allows nothing"),
+        ("declared.tools.deny", tools.get("deny"), "denies nothing"),
+        ("declared.tools.write", tools.get("write"), "puts no tool in the write group"),
+        ("declared.tools.read", tools.get("read"), "puts no tool in the read group"),
+        ("declared.tools.network", tools.get("network"), "puts no tool in the network group"),
+        ("declared.tools.outbound", tools.get("outbound"), "puts no tool in the outbound group"),
+        ("declared.require_approval", declared.get("require_approval"), "requires no approval for the tool it names"),
+    ]
+    for where, entries, effect in named_clauses:
         if not isinstance(entries, list):
             continue
         for position, entry in enumerate(entries, 1):
-            if isinstance(entry, str) and entry.strip():
-                continue
-            shown = repr(entry) if isinstance(entry, str) else json.dumps(entry)
-            if len(shown) > 60:
-                shown = shown[:57] + "..."
-            if key == "deny":
+            if not isinstance(entry, str):
+                shown = json.dumps(entry)
+                if len(shown) > 60:
+                    shown = shown[:57] + "..."
                 warnings.append(
-                    f"declared.tools.deny entry {position} is {shown}, not a tool name: the check compares "
-                    "tool names as strings, so this entry denies nothing and a call it was meant to stop "
-                    "reads as allowed")
-            else:
-                warnings.append(
-                    f"declared.tools.allow entry {position} is {shown}, not a tool name: the check compares "
-                    "tool names as strings, so this entry allows nothing")
-    # A trailing space is invisible in most editors and in every diff, and the comparison is
-    # exact: `deny: ["shell "]` denies nothing, so a shell call reads as allowed with no
-    # warning at all. The path clauses have the same shape, and there the pattern is what
-    # stands between a trace and a private key.
-    for key in ("allow", "deny"):
-        entries = tools.get(key)
-        if not isinstance(entries, list):
-            continue
-        for entry in entries:
-            if not isinstance(entry, str) or entry == entry.strip() or not entry.strip():
-                continue
-            effect = ("denies nothing" if key == "deny" else "allows nothing")
-            warnings.append(
-                f"declared.tools.{key} entry {entry!r} has a leading or trailing space: the check compares "
-                f"tool names exactly, so this entry {effect}")
+                    f"{where} entry {position} is {shown}, not a tool name: the check compares tool names as "
+                    f"strings, so this entry {effect}")
+            elif entry != entry.strip():
+                if not entry.strip():
+                    warnings.append(
+                        f"{where} entry {position} is empty: the check compares tool names exactly, so this "
+                        f"entry {effect}")
+                else:
+                    warnings.append(
+                        f"{where} entry {entry!r} has a leading or trailing space: the check compares tool "
+                        f"names exactly, so this entry {effect}")
     # A boolean clause given a string or a number is read by Python's truthiness, and "false" is
     # a non-empty string: a reader who wrote it meant the check off and got it on. Naming the
     # reading is the only way they can see which of the two they got.
