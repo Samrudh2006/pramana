@@ -24,6 +24,10 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   is. A Windows checkout holds CRLF where the commit holds LF, so the guard reported an unchanged
   verifier as a new one on that platform only.
 
+**`diff` over different evidence**
+- `diff` now warns when the two reports are about different evidence, naming both digests: a violation
+  that cleared may simply not be in the new trace. It already warned about a changed build or policy.
+
 **The suite's count**
 - `scripts/check_test_count.py` compares the suite's recorded count with the count at HEAD and
   requires `docs/test-count.json` to explain any drop. A count compared with a remembered number is

@@ -604,6 +604,19 @@ sweeping guard prints how many things it examined, and zero is "cannot decide" -
 A guard with a floor of zero protects nothing, and a guard whose pattern happens to match nothing is
 indistinguishable from a guard whose pattern is wrong.
 
+## A difference over different evidence says so
+
+`diff` already named a changed build and a changed policy, and stayed quiet when the **evidence**
+changed. That is the one a reader comparing a run before a change with a run after most needs: a
+violation that cleared may simply not be in the new trace, and "cleared" then reads as "fixed".
+
+The report carries the evidence digest, so the comparison names it the way it names the build:
+
+    warning: the reports are about different evidence: old hashed 169ead730624, new hashed c7ff323cd87b
+             a violation that cleared here may simply not be in the new evidence
+
+Two tests: different evidence is named, and the same trace twice is not.
+
 ## The suite's count is compared with the last commit
 
 A count that can only be compared with a number somebody remembers is not a check. A sibling lane

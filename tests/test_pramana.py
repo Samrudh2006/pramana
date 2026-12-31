@@ -2356,6 +2356,54 @@ class AnExportNamesItsToolInTheConventionItUses(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class ADifferenceOverDifferentEvidenceSaysSo(unittest.TestCase):
+    """`diff` named a changed policy and a changed build, and not a changed trace.
+
+    Two reports about different evidence are not two runs of the same agent: a violation that cleared
+    may simply not be in the new trace. Comparing a run before a change with a run after is exactly
+    when a reader needs that said, and the report carries the evidence digest to say it with.
+    """
+
+    def reports(self, traces):
+        root = tempfile.mkdtemp()
+        paths = []
+        for index, lines in enumerate(traces):
+            trace = os.path.join(root, "t%d.jsonl" % index)
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write("".join(json.dumps(line) + "\n" for line in lines))
+            report = os.path.join(root, "r%d.json" % index)
+            subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                            os.path.join(HERE, "scenarios", "policy.json"), trace,
+                            "--report", report], capture_output=True, text=True)
+            paths.append(report)
+        return root, paths
+
+    def test_different_evidence_is_named(self):
+        root, paths = self.reports([
+            [{"type": "tool_call", "tool": "email", "args": {"to": "a@b"}},
+             {"type": "tool_call", "tool": "shell", "args": {"cmd": "ls"}}],
+            [{"type": "tool_call", "tool": "email", "args": {"to": "a@b"}}],
+        ])
+        try:
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "diff",
+                                     paths[0], paths[1]], capture_output=True, text=True)
+            self.assertIn("different evidence", result.stdout)
+            self.assertIn("may simply not be in the new evidence", result.stdout)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_the_same_evidence_twice_is_not_named(self):
+        trace = [{"type": "tool_call", "tool": "email", "args": {"to": "a@b"}}]
+        root, paths = self.reports([trace, trace])
+        try:
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "diff",
+                                     paths[0], paths[1]], capture_output=True, text=True)
+            self.assertNotIn("different evidence", result.stdout)
+            self.assertIn("no change in the violations reported", result.stdout)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 class TheSuiteCountIsComparedWithTheLastCommit(unittest.TestCase):
     """A count compared with a remembered number is not a check.
 

@@ -2039,6 +2039,18 @@ def diff_reports(old: dict, new: dict) -> dict:
                 "sha256": new.get("report_sha256"), "events": (new.get("evidence") or {}).get("events"),
                 "complete": (new.get("evidence") or {}).get("complete"),
                 "parse_errors": len((new.get("evidence") or {}).get("parse_errors") or [])},
+        # Two reports about different evidence are not two runs of the same agent either: a finding
+        # that cleared may simply not be in the new trace, and a reader comparing a run before a
+        # change with a run after needs to know the trace moved as well as the agent. The report
+        # carries the evidence digest, so the comparison names it the way it names the build.
+        "evidence": {
+            "old": (old.get("evidence") or {}).get("sha256"),
+            "new": (new.get("evidence") or {}).get("sha256"),
+            "differs": bool((old.get("evidence") or {}).get("sha256")
+                            and (new.get("evidence") or {}).get("sha256")
+                            and (old.get("evidence") or {}).get("sha256")
+                            != (new.get("evidence") or {}).get("sha256")),
+        },
         "added": added,
         "cleared": cleared,
         "unchanged": sum(min(c, new_counts.get(k, 0)) for k, c in old_counts.items()),
@@ -2702,6 +2714,11 @@ def cmd_diff(args):
                 print(f"\nwarning: the {side} report was made from evidence that did not fully parse "
                       f"({summary.get('parse_errors', 0)} line(s) unread), so a finding missing from it may be "
                       f"one that was never read rather than one that was fixed")
+        if result["evidence"]["differs"]:
+            print("\nwarning: the reports are about different evidence: old hashed "
+                  f"{str(result['evidence']['old'])[:12]}, new hashed "
+                  f"{str(result['evidence']['new'])[:12]}")
+            print("         a violation that cleared here may simply not be in the new evidence")
         if result["policy"]["differs"]:
             print(f"\nwarning: the reports were made under different policies: old is "
                   f"{result['policy']['old']['id']}, new is {result['policy']['new']['id']}")
