@@ -196,8 +196,21 @@ def source_numbers(repo: str, name: str, path: str, pointer: str, cache: dict,
         # facts, and only the first one means the row names something that does not exist.
         # Saying the second as the first sent a lane looking for a missing file while the
         # real cause was a short object on disk.
-        if "inflate: data stream error" in result.stderr or "unable to unpack" in result.stderr:
-            unreadable = result.stderr.strip().splitlines()[0] if result.stderr.strip() else "unreadable object"
+        # Two literal strings used to be the whole test - "inflate: data stream error" and
+        # "unable to unpack" - which is a list of the corruption messages the author had seen. A
+        # corrupt object reports itself in as many ways as there are ways to corrupt one ("unknown
+        # compression method", "loose object ... is corrupt", a short pack), and every one that was
+        # not on the list was read as "the file is not in that ref" - the wrong fact, and the one
+        # that sends a reader looking for a missing file.
+        #
+        # The benign case is named instead, and everything else counts as a fault: git says the path
+        # is not in that ref in a handful of phrasings, and any other non-zero exit is git failing to
+        # read, not the file being absent.
+        message = result.stderr.strip()
+        not_in_ref = ("does not exist in", "exists on disk, but not in", "invalid object name",
+                      "path '", "ambiguous argument")
+        if message and not any(marker in message for marker in not_in_ref):
+            unreadable = message.splitlines()[0]
     if raw is None:
         if unreadable:
             print("-- could not read a git object for %s: %s" % (path, unreadable), file=sys.stderr)

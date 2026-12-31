@@ -574,3 +574,20 @@ Checked 2026-12-31: three pinned shas, all of them objects in this repository.
 The rule for a rewrite, if one is ever authorised here: search every file for the erased shas, move
 each pin to the rewritten commit, re-read the numbers at the new commit rather than assuming they are
 unchanged, and tell any lane whose figures pin this repository's commits.
+
+## A literal list is a list of the cases you thought of
+
+The README-row guard decided "git could not read this object" by matching two strings: "inflate: data
+stream error" and "unable to unpack". That is a list of the corruption messages one author had seen. A
+corrupt object reports itself in as many ways as there are ways to corrupt one - "unknown compression
+method", "loose object ... is corrupt", a short pack - and every message that was not on the list was
+read as "the file is not in that ref", which is the wrong fact and the one that sends a reader looking
+for a missing file.
+
+The benign case is named instead: git says a path is not in a ref in a handful of phrasings
+(`does not exist in`, `exists on disk, but not in`, `invalid object name`, `path '`, `ambiguous
+argument`), and any other non-zero exit is git failing to read rather than the file being absent.
+
+The same shape, found in a sibling repository the same night: a guard matching the single literal
+"unverified:" missed a branch printing "skip repo: bad ref" and returning 0. Match the shape, not the
+sentence you happened to write.

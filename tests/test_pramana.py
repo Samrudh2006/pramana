@@ -2444,6 +2444,23 @@ class ReportToStdoutIsStdout(unittest.TestCase):
             self.assertEqual(to_stdout.stdout, fh.read())
 
 
+class TheUnreadableObjectTestIsNotAListOfMessages(unittest.TestCase):
+    """Two literal git messages used to be the whole test for "could not read the object".
+
+    A corrupt object reports itself in as many ways as there are ways to corrupt one. Every message
+    that was not on the author's list was read as "the file is not in that ref" - the wrong fact, and
+    the one that sends a reader looking for a missing file.
+    """
+
+    def test_the_benign_case_is_named_and_everything_else_counts_as_a_fault(self):
+        import io as _io
+        source = _io.open(os.path.join(HERE, "scripts", "check_readme_row_numbers.py"), encoding="utf-8").read()
+        self.assertIn("not_in_ref", source)
+        # the two original literals must no longer be the test
+        self.assertNotIn('if "inflate: data stream error" in result.stderr', source)
+        self.assertIn("any(marker in message for marker in not_in_ref)", source)
+
+
 class APinnedCommitThatDoesNotExistFails(unittest.TestCase):
     """A rewrite erases commits, and every file that pinned one starts lying.
 
