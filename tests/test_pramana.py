@@ -2493,6 +2493,10 @@ class CommitIdentityHasThreeAnswers(unittest.TestCase):
         result = self.guard(self.clone())
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertIn("cannot decide about commit identity", result.stdout)
+        # the true statement is what the clone inherits, not that it is unconfigured: the global
+        # config in this environment is the agent's own identity, and a refusal that misdescribes
+        # the state is the same fault one layer up
+        self.assertIn("inherited from the global config", result.stdout)
 
     def test_a_shallow_clone_cannot_be_judged(self):
         result = self.guard(self.clone(depth=1, identity=("Venkata Satya Samrudh Dwivedula",

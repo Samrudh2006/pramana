@@ -72,10 +72,13 @@ def main(argv=None) -> int:
         # agent's own - the hazard this guard exists for. But with nothing staged there is no commit
         # to judge, and reporting a failure about the repository would be wrong: the tree is fine,
         # the clone has not been set up yet. Name the inherited identity, so the risk is visible.
-        inherited = ("a commit made here would use %r" % ("%s <%s>" % (name, email))
-                     if name or email else "no identity at all")
-        undecided.append("no identity is configured in this clone and nothing is staged, so there is no "
-                         "commit to judge; %s" % inherited)
+        # Not "no identity is configured": in this environment a fresh clone inherits the agent's own
+        # identity from the global config, so the true statement is what it inherits and what a commit
+        # here would say. A refusal that misdescribes the state is the same fault one layer up.
+        inherited = ("%s <%s>" % (name, email)) if (name or email) else "no identity at all"
+        undecided.append("this clone has no repository-local identity and nothing is staged, so there "
+                         "is no commit to judge; a commit made here would be authored by %r, "
+                         "inherited from the global config" % inherited)
     else:
         for key, got, want in (("user.name", name, NAME), ("user.email", email, EMAIL)):
             if got != want:

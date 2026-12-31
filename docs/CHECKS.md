@@ -542,10 +542,18 @@ which a reader downstream takes as "the code is wrong" about a tree where nobody
 A fresh clone is exactly that tree.
 
 Now: **0** when every answer is the owner's; **1** when a commit would carry someone else's identity
-or HEAD already does; **3** when this clone cannot say - no identity configured and nothing staged,
-or a shallow clone whose history cannot be read. The message names the inherited identity, because
-"a commit made here would use 'Instinct Agent <agent@instinct.com>'" is the hazard the guard exists
-for. `check_all` prints 3 as skipped, like 75, and neither is a failure of the repository.
+or HEAD already does; **3** when this clone cannot say - no repository-local identity and nothing
+staged, or a shallow clone whose history cannot be read.
+
+The wording matters as much as the code. A fresh clone here is **not** unconfigured: it inherits
+`Instinct Agent <agent@instinct.com>` from the global config, so the honest sentence is "a commit
+made here would be authored by 'Instinct Agent <agent@instinct.com>', inherited from the global
+config". A refusal that misdescribes the state is the same fault one layer up, and it was fixed
+after being measured in a clone.
+
+The same global config sets `core.hooksPath = /dev/null`, so no hook runs anywhere: the enforcement
+lives in the landing path (`commit.py` sets the four identity variables in the environment of the
+commit itself), not in `.git/hooks`. `check_all` prints 3 as skipped, like 75, and neither is a failure of the repository.
 
 Proved in fresh clones at `--repo`, one branch each: no identity and nothing staged -> 3, shallow
 clone with the owner's identity -> 3, wrong identity on a staged commit -> 1. No count is printed in
