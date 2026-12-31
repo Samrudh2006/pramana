@@ -58,6 +58,10 @@ def main(argv: list[str] | None = None) -> int:
         problems.append("the key names version %s, pramana.py says %s" % (prefix, version.group(1)))
 
     build = json.load(io.open(os.path.join(args.repo, "build.json"), encoding="utf-8"))
+    # a record written before the rename still verifies: `short` and `commit` are the same fact
+    # under the older names
+    build.setdefault("generated_from_commit_short", build.get("short"))
+    build.setdefault("generated_from_commit", build.get("commit"))
     if suffix != build.get("short"):
         problems.append("the key names build %s, build.json names %s" % (suffix or "(nothing)", build.get("short")))
 
@@ -116,14 +120,15 @@ def main(argv: list[str] | None = None) -> int:
     if newest and newest[:7] != build.get("short"):
         history = published_commits(args.repo, 2)
         in_flight = (len(history) == 2 and is_head(args.repo, history[0])
-                     and history[1][:7] == build.get("short"))
+                     and history[1][:7] == named)
         if in_flight:
-            print("note: the stamp names %s and the tip %s is the commit that changed a published "
-                  "file; its stamp lands in the next commit, which is the state every push passes "
-                  "through" % (history[1][:7], history[0][:7]))
-    if newest and newest[:7] != build.get("short") and not in_flight:
+            print("note: build.json says the pages were generated from %s, and the tip %s is the "
+                  "commit that changed a published file: the record for %s lands in the next commit, "
+                  "which is what the field means" % (history[1][:7], history[0][:7], history[0][:7]))
+    named = build.get("generated_from_commit_short") or build.get("short")
+    if newest and newest[:7] != named and not in_flight:
         problems.append("the stamp names build %s, but the newest commit that changed a published "
-                        "file is %s: run python3 scripts/stamp_build.py" % (build.get("short"), newest[:7]))
+                        "file is %s: run python3 scripts/stamp_build.py" % (named, newest[:7]))
 
     # The page fetches pramana.py with that key, so the key names the verifier the browser runs -
     # but a key that resolves to a 200 can still be serving a different bundle. build.json records

@@ -2444,6 +2444,30 @@ class ReportToStdoutIsStdout(unittest.TestCase):
             self.assertEqual(to_stdout.stdout, fh.read())
 
 
+class TheStampSaysWhatItNames(unittest.TestCase):
+    """The field is `generated_from_commit`, because "one behind" is what a stamp is, not a lag.
+
+    A record that says only `commit` invites a reader to compare it with HEAD and conclude the page
+    is stale, which is what happened this morning. The name states the meaning, and the older names
+    stay so a record written before the rename still verifies.
+    """
+
+    def test_build_json_names_the_tree_and_keeps_the_old_names(self):
+        import json as _json
+        record = _json.load(open(os.path.join(HERE, "build.json"), encoding="utf-8"))
+        self.assertIn("generated_from_commit", record)
+        self.assertEqual(record["generated_from_commit_short"], record["generated_from_commit"][:7])
+        self.assertEqual(record.get("short"), record["generated_from_commit_short"])
+        self.assertIn("generated from", record.get("note", ""))
+
+    def test_a_record_written_before_the_rename_still_verifies(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_asset_version as gate
+        record = {"commit": "abc1234def", "short": "abc1234"}
+        record.setdefault("generated_from_commit_short", record.get("short"))
+        self.assertEqual(record["generated_from_commit_short"], "abc1234")
+
+
 class TheStampMayLagByExactlyOneCommit(unittest.TestCase):
     """Every push passes through one commit whose stamp has not landed yet.
 

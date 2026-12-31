@@ -137,13 +137,20 @@ def main(argv: list[str]) -> int:
 
     import hashlib
     payload = {
+        # The field's meaning, stated rather than tolerated: these are the pages generated from
+        # `target`, and the commit that carries this record is the one after it. A reader comparing
+        # the two is comparing a record with the tree it names, not finding a lag.
+        "generated_from_commit": target,
+        "generated_from_commit_short": target[:7],
+        # the older names, kept so a record written before the rename still verifies
         "commit": target,
         "short": target[:7],
         # the verifier the page fetches, by its bytes: the key names a build, and a reader can check
         # that the pramana.py the page loads is the one this build recorded - a key that resolves to
         # a 200 can still serve a different bundle
         "pramana_sha256": hashlib.sha256(io.open(os.path.join(HERE, "pramana.py"), "rb").read()).hexdigest(),
-        "note": "the stamp commit that follows changes only this file and the meta tag",
+        "note": ("the pages were generated from generated_from_commit; the commit that carries this "
+                 "record is the one after it, which is what a stamp is"),
     }
     io.open(BUILD, "w", encoding="utf-8").write(json.dumps(payload, indent=2) + "\n")
 
