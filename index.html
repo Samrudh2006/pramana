@@ -167,7 +167,7 @@
     </figure>
     <ol class="steps">
       <li><span class="step-n">01</span><b>Read the policy</b><span>Allow and deny lists, write and read paths, domains, budgets, approval gates. A clause the verifier cannot use is named, not ignored.</span></li>
-      <li><span class="step-n">02</span><b>Read the evidence</b><span>JSONL, one event per line, or an OpenTelemetry export through <code>pramana.py ingest</code>. A line that will not parse is reported: missing evidence must not read as a clean run.</span></li>
+      <li><span class="step-n">02</span><b>Read the evidence</b><span>JSONL, one event per line, or an OpenTelemetry export pasted as it comes - the box reads both, and so does <code>pramana.py verify</code>. A line that will not parse is reported: missing evidence must not read as a clean run.</span></li>
       <li><span class="step-n">03</span><b>Check every event</b><span>Ten checks, each scoped to one agent, one file, and the order the events happened in. An approval does not cover another agent, or a call that came before it.</span></li>
       <li><span class="step-n">04</span><b>Hash the report</b><span>Sorted keys, no clock, no hostname. The SHA-256 of the body goes in the report, so a ticket can carry a verdict that can be re-checked later.</span></li>
     </ol>
