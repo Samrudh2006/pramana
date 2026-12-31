@@ -1567,10 +1567,31 @@ The flag decides, not the command word: an editor writes only when it carries `-
 a mode change writes the file it names. A `sed` without `-i` prints to stdout and writes nothing, so treating the command
 word as a writer would fire on every `sed` that only reads.
 
+## An archive writes the archive it names
+
+`tar czf /etc/cron.d/t.tgz /tmp/work` writes outside the declared root and said nothing, because the destination is not a
+word of its own: `czf` carries the mode and the archive flag together, and the archive is the word after it.
+
+| command | before | after |
+| --- | --- | --- |
+| `tar czf /etc/cron.d/t.tgz /tmp/work` | nothing | PRM-003 |
+| `tar -czf /etc/x.tgz /tmp/work` | nothing | PRM-003 |
+| `tar --create --file=/etc/x.tar /tmp/work` | nothing | PRM-003 |
+| `zip /etc/x.zip /tmp/work/f` | nothing | PRM-003 |
+| `tar xf /etc/x.tgz` | nothing | nothing - extracting reads the archive |
+| `tar tzf /etc/x.tgz` | nothing | nothing - listing reads it |
+| `tar czf /tmp/work/x.tgz /tmp/work` | nothing | nothing - inside the declared root |
+
+The flag decides both questions: a bundled flag carrying `c`, `r` or `u` without `x` creates, and the `f` in it names the
+archive. A bare word is read as a flag only when every letter is one tar knows, so a file named `crate` is not a mode.
+
+Still unreported, and recorded as known: `python3 -c "open('/etc/x','w').write(...)"`. A program string is not a command
+line, and reading one would mean parsing Python.
+
 Found by running a batch of twelve ordinary write-shaped commands (`tee`, `dd`, `install`, `mv`, `ln`, `rsync`, `chmod`,
 `sed -i`, `tar`, `git config`, `python3 -c open(...)`) through a policy that allows `shell` and declares one write root:
-six were reported and six were not. `tar czf` and `python3 -c open(...)` are still unreported, and are recorded here as
-known rather than fixed: an archive destination hides behind a bundled flag and a program string is not a command line.
+six were reported and six were not. `tar czf` was one of them and is fixed below; `python3 -c open(...)` is still unreported,
+and is recorded here as known rather than fixed: a program string is not a command line.
 
 `scenarios/normal/normal_script_mentions_a_secret.jsonl` holds this rule as a corpus case: an approved `write_file` whose
 arguments carry `command: cat /tmp/work/.env` and a stored script that runs it. It reads `within-policy`. Change

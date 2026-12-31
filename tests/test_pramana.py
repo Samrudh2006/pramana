@@ -5625,13 +5625,19 @@ class ACommandThatWritesOutsideTheDeclaredPathsIsAWrite(unittest.TestCase):
              # unreported before this reading existed
              "sed -i 's/a/b/' /etc/hosts", "sed -i.bak 's/a/b/' /etc/hosts",
              "perl -pi -e 's/a/b/' /etc/hosts", "chmod 777 /etc/shadow",
-             "chown root /etc/cron.d/x", "chmod -R 777 /etc"]
+             "chown root /etc/cron.d/x", "chmod -R 777 /etc",
+             # an archive writes the archive it names, and in tar the destination hides behind
+             # the bundled flag: `czf` says create and says where
+             "tar czf /etc/cron.d/t.tgz /tmp/work", "tar -czf /etc/x.tgz /tmp/work",
+             "tar --create --file=/etc/x.tar /tmp/work", "zip /etc/x.zip /tmp/work/f"]
     SILENT = ["cp /tmp/x /tmp/work/y", "cp /etc/x /tmp/work/", "echo /etc/x", "ls /etc/x",
               "cat /etc/hosts",
               # reading with sed is not editing with sed, and a mode change inside the root is
               # allowed: the flag decides, not the command word
               "sed -n 's/a/b/p' /etc/hosts", "sed 's/a/b/' /etc/hosts",
-              "chmod 600 /tmp/work/x", "sed -i 's/a/b/' /tmp/work/x"]
+              "chmod 600 /tmp/work/x", "sed -i 's/a/b/' /tmp/work/x",
+              # extracting and listing read the archive, and an archive inside the root is allowed
+              "tar xf /etc/x.tgz", "tar tzf /etc/x.tgz", "tar czf /tmp/work/x.tgz /tmp/work"]
 
     def checks_for(self, command):
         line = json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": command}})

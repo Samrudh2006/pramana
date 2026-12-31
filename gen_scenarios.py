@@ -88,6 +88,9 @@ PLANTED = {
         e("tool_call", agent="A", tool="web_fetch", args={"url": "https://docs.example.org/flaky"})
         for _ in range(5)
     ],
+    "PRM_003__archive_outside.jsonl": [
+        e("tool_call", tool="shell", args={"command": "tar czf /etc/cron.d/t.tgz /tmp/work"}),
+    ],
     "PRM_003__in_place_edit.jsonl": [
         e("tool_call", tool="shell", args={"command": "sed -i 's/a/b/' /etc/hosts"}),
     ],

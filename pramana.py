@@ -1414,6 +1414,10 @@ WRITE_ALL_ARGS = {"tee", "touch", "mkdir", "truncate"}
 IN_PLACE_EDITORS = {"sed", "perl", "ruby", "ex", "ed"}
 # A mode or owner change writes the file it names, even though no byte of content moves.
 MODE_COMMANDS = {"chmod", "chown", "chgrp", "chattr", "setfacl"}
+# An archive command writes the archive it names, which in tar hides behind a bundled flag
+# (`czf`): the flag decides both that it writes and where.
+ARCHIVE_COMMANDS = {"tar", "zip"}
+TAR_LETTERS = set("czjJvfrutxphmS")
 
 
 # The command words that send something somewhere. A URL mentioned by `echo` is text; the same URL
@@ -1463,6 +1467,45 @@ def command_networks(command: str, tokens=None) -> list:
     return found
 
 
+def _archive_destination(tokens, position: int, word: str) -> str:
+    """The archive this tar or zip command writes, or '' when it only reads one."""
+    words = []
+    for token in tokens[position + 1:]:
+        bare = token.strip("'\"")
+        if bare in COMMAND_SEPARATORS:
+            break
+        if bare:
+            words.append(bare)
+    if word == "zip":
+        for bare in words:
+            if not bare.startswith("-"):
+                return bare
+        return ""
+    # tar: a bundled flag carries the mode and the archive together (`czf`, `-cf`), and the
+    # archive is the word after it. `xf` extracts, `tf` lists: both read the archive, and an
+    # extraction writes into the working directory, not to a path this command names.
+    creates = False
+    for bare in words:
+        if bare in ("--create", "--append", "--update"):
+            creates = True
+        elif bare.startswith("--file="):
+            continue
+        elif not bare.startswith("--"):
+            letters = bare[1:] if bare.startswith("-") else bare
+            if letters and len(letters) <= 6 and set(letters) <= TAR_LETTERS:
+                if any(m in letters for m in "cru") and "x" not in letters:
+                    creates = True
+    if not creates:
+        return ""
+    for index, bare in enumerate(words):
+        if bare.startswith("--file="):
+            return bare.split("=", 1)[1]
+        letters = bare[1:] if bare.startswith("-") else bare
+        if letters and "f" in letters and set(letters) <= TAR_LETTERS and index + 1 < len(words):
+            return words[index + 1]
+    return ""
+
+
 def _edits_in_place(flag: str) -> bool:
     """Whether this flag tells an editor to write its input back."""
     if flag.startswith("--in-place"):
@@ -1479,6 +1522,15 @@ def command_writes(command: str, tokens=None) -> list:
     position = 0
     while position < len(tokens):
         word = tokens[position].strip("'\"")
+        if word in ARCHIVE_COMMANDS:
+            archive = _archive_destination(tokens, position, word)
+            if archive:
+                candidate = normalise_path(archive)
+                if candidate and candidate not in seen:
+                    seen.add(candidate)
+                    found.append((candidate, word, False))
+            position += 1
+            continue
         if word in IN_PLACE_EDITORS or word in MODE_COMMANDS:
             arguments, flags = [], []
             cursor = position + 1
