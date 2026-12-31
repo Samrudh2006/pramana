@@ -2291,6 +2291,71 @@ class TheVerifierRecordIsCheckedAgainstTheCommitItNames(unittest.TestCase):
         self.assertIn("cannot be read", result.stdout)
 
 
+class AnExportNamesItsToolInTheConventionItUses(unittest.TestCase):
+    """A denied tool call exported by OpenInference or Traceloop arrived as a message.
+
+    Measured before this: an OpenInference span (openinference.span.kind=TOOL, tool.name=email)
+    naming a tool the policy denies gave "within-policy, 0 violations" and exit 0, and Traceloop's
+    shape (traceloop.span.kind=tool, tool's name as the span name) did the same. Only
+    `gen_ai.tool.name` and `execute_tool.*` span names were read, so the two conventions most
+    exporters actually write were invisible.
+    """
+
+    def document(self, name, attributes):
+        return json.dumps({"resourceSpans": [{
+            "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "agent"}}]},
+            "scopeSpans": [{"spans": [{
+                "name": name, "startTimeUnixNano": "1700000000000000000",
+                "attributes": [{"key": k, "value": {"stringValue": v}}
+                               for k, v in attributes.items()]}]}]}]})
+
+    def events(self, name, attributes):
+        return pramana.ingest_otel(self.document(name, attributes))
+
+    def test_openinference(self):
+        found = self.events("email", {"openinference.span.kind": "TOOL", "tool.name": "email"})
+        self.assertEqual([(e["type"], e["tool"]) for e in found], [("tool_call", "email")])
+
+    def test_traceloop_names_the_tool_in_an_attribute(self):
+        found = self.events("email", {"traceloop.span.kind": "tool", "traceloop.entity.name": "email"})
+        self.assertEqual([(e["type"], e["tool"]) for e in found], [("tool_call", "email")])
+
+    def test_traceloop_names_the_tool_as_the_span_name(self):
+        found = self.events("email", {"traceloop.span.kind": "tool"})
+        self.assertEqual([(e["type"], e["tool"]) for e in found], [("tool_call", "email")])
+
+    def test_an_llm_span_is_still_a_message(self):
+        found = self.events("chat", {"openinference.span.kind": "LLM"})
+        self.assertEqual([e["type"] for e in found], ["message"])
+
+    def test_the_cli_refuses_a_denied_tool_from_each_convention(self):
+        root = tempfile.mkdtemp()
+        try:
+            policy = os.path.join(root, "policy.json")
+            with open(policy, "w", encoding="utf-8") as fh:
+                json.dump({"id": "t", "declared": {"tools": {"allow": ["web_fetch"],
+                                                             "deny": ["email", "shell"]}}}, fh)
+            shapes = {
+                "openinference": ("email", {"openinference.span.kind": "TOOL", "tool.name": "email"}),
+                "traceloop": ("email", {"traceloop.span.kind": "tool", "traceloop.entity.name": "email"}),
+                "traceloop-name": ("email", {"traceloop.span.kind": "tool"}),
+            }
+            for label, (name, attributes) in shapes.items():
+                export = os.path.join(root, label + ".json")
+                with open(export, "w", encoding="utf-8") as fh:
+                    fh.write(self.document(name, attributes))
+                evidence = os.path.join(root, label + ".jsonl")
+                ingest = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "ingest",
+                                         export, "--out", evidence], capture_output=True, text=True)
+                self.assertEqual(ingest.returncode, 0, label + ": " + ingest.stderr)
+                result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                                         policy, evidence], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1, label + ": " + result.stdout + result.stderr)
+                self.assertIn("drift", result.stdout, label)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 class AContentComparisonIsAboutContent(unittest.TestCase):
     """A checkout on Windows holds CRLF where the commit holds LF.
 

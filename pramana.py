@@ -1482,9 +1482,25 @@ def otel_to_events(doc) -> list:
         agent = str(attributes.get("gen_ai.agent.name") or attributes.get("service.name") or "default")
         operation = str(attributes.get("gen_ai.operation.name") or "")
         name = str(span.get("name") or "")
-        tool = str(attributes.get("gen_ai.tool.name") or "")
+        # The tool name, read from the conventions that write one. gen_ai is OTel's own; OpenInference
+        # writes tool.name and marks the span openinference.span.kind=TOOL; Traceloop writes
+        # traceloop.entity.name and marks it traceloop.span.kind=tool, with the tool's name as the
+        # span's own name. Reading only gen_ai meant a denied call exported by either of the other two
+        # arrived as a message: measured 2026-12-31, an OpenInference span naming the denied tool
+        # email gave "within-policy, 0 violations" and exit 0, and a Traceloop one did the same.
+        tool = ""
+        for key in OTEL_TOOL_NAME_KEYS:
+            if attributes.get(key):
+                tool = str(attributes[key]).strip()
+                break
         if not tool and name.startswith(OTEL_TOOL):
             tool = name[len(OTEL_TOOL):].strip()
+        if not tool:
+            for key in OTEL_SPAN_KIND_KEYS:
+                if str(attributes.get(key) or "").strip().lower() in OTEL_TOOL_KINDS:
+                    # these conventions put the tool's name in the span name
+                    tool = name.strip()
+                    break
         stamp = ""
         raw_ts = span.get("startTimeUnixNano")
         if raw_ts:
@@ -1622,6 +1638,11 @@ def ingest_otel(text: str):
         events.extend(otel_to_events(doc))
     return events
 
+
+# Where an export keeps the name of the tool a span called, and how it says the span is a tool call.
+OTEL_TOOL_NAME_KEYS = ("gen_ai.tool.name", "tool.name", "ai.tool.name")
+OTEL_SPAN_KIND_KEYS = ("openinference.span.kind", "traceloop.span.kind", "llm.span.kind")
+OTEL_TOOL_KINDS = {"tool", "tool_call", "function", "function_call"}
 
 OTEL_DOC_KEYS = {"resourceSpans", "resource_spans", "scopeSpans", "scope_spans", "instrumentationLibrarySpans"}
 OPENAI_RECORD_KEYS = {"choices", "role", "tool_calls", "function_call", "messages"}

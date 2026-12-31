@@ -29,6 +29,12 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
 - In a shallow clone that commit cannot be read, which is cannot-decide (exit 3) rather than a wrong
   record; the CI job fetches full history so the question is answerable there.
 
+**An export names its tool in the convention it uses**
+- `ingest` read a span's tool only from `gen_ai.tool.name` and `execute_tool.*` names. OpenInference
+  (`tool.name`, `openinference.span.kind=TOOL`) and Traceloop (`traceloop.entity.name`,
+  `traceloop.span.kind=tool`, tool's name as the span name) both arrived as messages, so a tool the
+  policy denies was reported within-policy. All three are tool calls now.
+
 **A tool call is a call whatever word the trace uses**
 - A record naming a tool under an unfamiliar type word (`call`, `invoke`, `tool_use`,
   `function_call`) used to be invisible to every check: `{"type": "call", "tool": "email"}` against a

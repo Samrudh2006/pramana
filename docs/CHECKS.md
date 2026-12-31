@@ -637,6 +637,27 @@ sentence saying so. It reported it as a wrong record first - CI's `verify` job c
 deep, and the guard named a fault in `build.json` when the fault was the clone. The job fetches full
 history now, so the question is answerable where it is asked.
 
+## An export names its tool in the convention it uses
+
+The same fault as the type word, one layer in. `ingest` read a span's tool from `gen_ai.tool.name` or
+an `execute_tool.*` span name, which is OTel's own convention. The two exporters most people actually
+use write it differently: OpenInference writes `tool.name` and marks the span
+`openinference.span.kind=TOOL`; Traceloop writes `traceloop.entity.name`, marks it
+`traceloop.span.kind=tool`, and puts the tool's name in the span name.
+
+Measured before the fix, ingesting one span each and verifying against the shipped policy, which
+denies email:
+
+| export | evidence | verdict |
+| --- | --- | --- |
+| OpenInference span naming `email` | one **message** | within-policy, 0 violations, exit 0 |
+| Traceloop span naming `email` | one **message** | within-policy, 0 violations, exit 0 |
+| `execute_tool.email` | tool call | drift |
+| `gen_ai.tool.name: email` | tool call | drift |
+
+A denied call, exported by the tool most people use, reported clean. All three conventions produce a
+tool call now, and a span marked as an LLM span is still a message.
+
 ## A tool call is a call whatever word the trace uses
 
 The verifier classified a record by its literal `type` word and only knew three: `tool_call`,
