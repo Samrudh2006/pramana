@@ -513,3 +513,24 @@ Checked 2026-12-31: the working clone is full (367 commits, back to the first), 
 throwaway clone used for the stranger test (364, three behind at the time). A guard that reads
 history in a shallow clone silently narrows what it can see, so if one is ever added, it has to ask
 this question before it reports an object missing.
+
+## A guard verified where it was written has not been verified
+
+Three guards in this fleet passed in the state they were written and failed where they were read: a
+test that asserted the writer's behaviour, two guards run in write mode while their check mode was
+red, and a record compared with a value computed at run time - equal before the commit landed and
+different at the new HEAD.
+
+So every guard here is re-run at the new HEAD in a fresh clone, which is the only reader that
+matters:
+
+    git clone https://github.com/Samrudh2006/pramana.git /tmp/freshhead
+    cd /tmp/freshhead && python3 -m unittest discover -s tests && python3 scripts/check_all.py
+
+The CI `claims` job is exactly that reader, and it fetches full history so the stamp comparison runs
+there. Checked 2026-12-31 at `467ce43`: `check_asset_version`, `check_hero_sheet`,
+`check_page_hashes`, `check_example_hashes` and `stamp_build.py --check` all exit 0 in a fresh
+clone, the suite runs 320 tests, and `check_all` returns "every gate returned 0".
+
+A guard with two modes is only verified in the mode a reader runs: `--write` passing says nothing
+about `--check`, and `stamp_build.py --check` is run in that fresh clone for that reason.

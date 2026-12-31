@@ -38,6 +38,17 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   a verdict, an exit code taken after a pipe, a mutation that lands outside the guard, a comment
   that states a number - each with the instance in this repository that made it real.
 
+**Build and figure stamps**
+- The page's stamp names the newest commit that changed a published file, not `HEAD`, and the gate
+  refuses when it is behind - the site serves `docs/`, `results/` and the images, so a docs-only
+  commit changes what a reader gets. A shallow clone is named rather than answered.
+- `build.json` records the sha256 of the verifier this build shipped, so a reader can check that the
+  `pramana.py` the page fetches is the one the build recorded, not merely that the key resolves.
+- `results/figures.json` inherits its date from the measurement it describes instead of the moment it
+  was rendered, which also makes the render byte-identical across runs. `SOURCE_DATE_EPOCH` dates a
+  document only where there is no measurement to inherit from, and an epoch older than the
+  repository's first commit is refused as an exported variable rather than honoured.
+
 **The page**
 - The hero sheet's heading says "shipped example", because the hero and the verdict pane are two
   report-shaped blocks on one screen and the hero does not move when you run something.
