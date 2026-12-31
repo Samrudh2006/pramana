@@ -71,6 +71,9 @@ GUARDS = [
     # A flag that returns early can switch off another flag, and the person passing both never
     # learns which one ran. This gate passes two at once and requires both effects in the output.
     ("two flags at once both take effect", ["scripts/check_flags_additive.py"]),
+    # PUBLISHED decides which commits the build stamp may name, and it is a hand-kept list: this
+    # keeps it honest against the artefact, so a new asset cannot go stale in the stamp
+    ("every file the page reaches for is covered by PUBLISHED", ["scripts/check_published_covers_page.py"]),
 ]
 
 # The guards in `scripts/check_*.py` this runner does not run, each with where it runs instead.

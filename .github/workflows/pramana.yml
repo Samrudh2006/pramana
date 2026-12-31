@@ -143,6 +143,11 @@ jobs:
       - name: Two flags at once both take effect
         run: python3 scripts/check_flags_additive.py
 
+      # PUBLISHED decides which commits the build stamp may name: this keeps the list honest
+      # against the page, so a new asset cannot go stale in the stamp
+      - name: Every file the page reaches for is covered by PUBLISHED
+        run: python3 scripts/check_published_covers_page.py
+
       - name: The same evidence hashes the same way twice
         run: |
           python3 pramana.py verify scenarios/policy.json scenarios/planted/ --json > first.json || true

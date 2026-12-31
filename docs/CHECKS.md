@@ -1490,6 +1490,21 @@ calls a lagging stamp stale - the last one is the case that would have caught th
 The durable shape is not a list someone keeps: "published" should be derived from what the page references or what the
 build writes. That is the next step, not this one.
 
+## Every file the page reaches for is covered by PUBLISHED
+
+`PUBLISHED` is a hand-kept list of what counts as published, and a hand-kept list drifts from the page it describes: on
+2026-12-31 `index.html` itself was missing, a copy-only commit left the page naming the build before it, and the stamp
+check called that current. Deriving the list from the artefact is the durable shape and is not done yet; what is done is
+that the list cannot silently fall behind it.
+
+Gate 20, `check_published_covers_page.py`, reads every local file `index.html` references and every file its scripts
+fetch, and requires each to be covered by a `PUBLISHED` entry - the file itself or a directory holding it. The served page
+is checked too, because it references nothing and so nothing else would name it. It also reports a reference to a file
+that does not exist, because a page linking to a missing file is broken whatever the stamp says.
+
+Shown to fail: with `index.html` removed from `PUBLISHED` it reports "the served page references index.html, which no
+PUBLISHED entry covers" and exits 1; with the list intact it reports 12 references, each present and covered.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
