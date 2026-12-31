@@ -1147,6 +1147,28 @@ The same branch also had two situations sharing one answer, and they deserve dif
   owner's identity. It returned 3, so a correctly configured machine was told its clone could not be
   judged, and `precommit` would have refused a commit there for no fault.
 
+## A clause that cannot fire is named, not dropped
+
+Written by hand the way a clause is spelled in most policy languages, `deny: [{"tool": "shell"}]` was a denial that
+denied nothing: the check compares tool names as strings, the object never matched, and a `shell` call reading a private
+key came back **within-policy, exit 0, no warning**. The policy allowed `shell` and denied it in the same breath, and the
+run reported the cleanest answer the tool can give.
+
+Found by writing the policies a stranger writes by hand - non-string entries in `allow` and `deny`, a limit as `"12"`, a
+path as a string rather than a list, `data` as `null`, `declared` as a list. Most of those were already refused or
+warned about; the tool lists were not, and the deny direction is the dangerous one: an allow entry that cannot match
+makes the tool *stricter*, while a deny entry that cannot match is a hole.
+
+The same pass found `forbid_secret_egress: "false"`, which Python reads as a non-empty string and therefore as **on**.
+That over-reports rather than under-reports, but a reader who wrote "false" has no way to see which reading they got, so
+the warning now names it: `read as on, so the check fires`.
+
+Both are warnings, not errors, which follows the section's own precedent: a policy that declares nothing is a warning
+and exit 0, because the evidence was read completely and the policy was understood - it just checks less than its author
+may think. The warning prints above the verdict, on stderr, and travels in the report's `policy.warnings`, which is what
+the page renders as its policy-notes block. A gate that reads only the exit code still gets 0 here; the sentence that
+says why is the first line of the run.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known

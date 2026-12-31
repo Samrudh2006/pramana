@@ -652,6 +652,49 @@ class BrokenPolicies(unittest.TestCase):
         warnings = pramana.validate_policy({"id": "p", "declared": {"tools": {}}})
         self.assertIn("declared.tools has no allow list and no deny list, so no tool check can fire", warnings)
 
+    def test_a_deny_entry_that_is_not_a_name_says_it_denies_nothing(self):
+        # Written by hand the way a clause is spelled in most policy languages, this denies
+        # nothing: the check compares tool names as strings, so the object never matches and a
+        # shell call reading a private key came back within-policy with exit 0 and no warning.
+        policy = {"id": "p", "declared": {"tools": {"allow": ["shell"], "deny": [{"tool": "shell"}]}}}
+        events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "cat id_rsa"}})
+        self.assertEqual(pramana.verify(policy, events), [])  # the hole is still a hole
+        warnings = pramana.validate_policy(policy)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("declared.tools.deny entry 1", warnings[0])
+        self.assertIn("denies nothing", warnings[0])
+
+    def test_an_allow_entry_that_is_not_a_name_says_it_allows_nothing(self):
+        warnings = pramana.validate_policy({"id": "p", "declared": {"tools": {"allow": [1, "web_fetch"]}}})
+        self.assertTrue(any("declared.tools.allow entry 1 is 1" in w and "allows nothing" in w
+                            for w in warnings), warnings)
+
+    def test_a_boolean_clause_that_is_a_string_names_the_reading(self):
+        # "false" is a non-empty string, so the check fires when the reader meant it off. The
+        # warning says which reading they got, because the two are indistinguishable otherwise.
+        warnings = pramana.validate_policy({"id": "p", "declared": {"data": {"forbid_secret_egress": "false"}}})
+        self.assertTrue(any('forbid_secret_egress is "false"' in w and "read as on" in w for w in warnings), warnings)
+        warnings = pramana.validate_policy({"id": "p", "declared": {"data": {"forbid_secret_egress": 0}}})
+        self.assertTrue(any("read as off" in w for w in warnings), warnings)
+        self.assertEqual(pramana.validate_policy(
+            {"id": "p", "declared": {"tools": {"allow": ["http_post"]}, "data": {"forbid_secret_egress": True}}}), [])
+
+    def test_a_policy_whose_deny_cannot_fire_says_so_in_the_text_report(self):
+        # the warning is only useful if the person running the command sees it: it prints above
+        # the verdict, on the run that came back clean
+        with tempfile.TemporaryDirectory() as tmp:
+            policy_path = os.path.join(tmp, "policy.json")
+            trace_path = os.path.join(tmp, "trace.jsonl")
+            with open(policy_path, "w") as handle:
+                json.dump({"id": "p", "declared": {"tools": {"allow": ["shell"], "deny": [{"tool": "shell"}]}}}, handle)
+            with open(trace_path, "w") as handle:
+                handle.write('{"type": "tool_call", "tool": "shell", "args": {"cmd": "cat id_rsa"}}\n')
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy_path, trace_path],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("denies nothing", result.stderr)
+            self.assertIn("verdict: within-policy", result.stdout)
+
     def test_verify_does_not_crash_on_a_malformed_policy(self):
         # the browser workspace calls verify() directly with whatever was pasted
         events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})

@@ -1009,6 +1009,41 @@ def validate_policy(policy: dict) -> list:
                 warnings.append(
                     f"declared.network.allow_domains entry {text} contains a wildcard, and the check compares "
                     "hosts exactly, so this entry can never match")
+    # An entry that is not a string is a clause that cannot fire: the tool check compares names
+    # as strings, so a deny list written [{"tool": "shell"}] denies nothing and a shell call it
+    # was meant to stop comes back within-policy with exit 0. Found by hand-writing the policy a
+    # reader would write: the object form is how a clause is spelled in most policy languages, and
+    # here it was silently dropped. The deny direction is the dangerous one - a hole, not noise.
+    for key in ("allow", "deny"):
+        entries = tools.get(key)
+        if not isinstance(entries, list):
+            continue
+        for position, entry in enumerate(entries, 1):
+            if isinstance(entry, str) and entry.strip():
+                continue
+            shown = repr(entry) if isinstance(entry, str) else json.dumps(entry)
+            if len(shown) > 60:
+                shown = shown[:57] + "..."
+            if key == "deny":
+                warnings.append(
+                    f"declared.tools.deny entry {position} is {shown}, not a tool name: the check compares "
+                    "tool names as strings, so this entry denies nothing and a call it was meant to stop "
+                    "reads as allowed")
+            else:
+                warnings.append(
+                    f"declared.tools.allow entry {position} is {shown}, not a tool name: the check compares "
+                    "tool names as strings, so this entry allows nothing")
+    # A boolean clause given a string or a number is read by Python's truthiness, and "false" is
+    # a non-empty string: a reader who wrote it meant the check off and got it on. Naming the
+    # reading is the only way they can see which of the two they got.
+    data_block = declared.get("data")
+    if isinstance(data_block, dict) and "forbid_secret_egress" in data_block:
+        value = data_block["forbid_secret_egress"]
+        if not isinstance(value, bool):
+            read_as = "on, so the check fires" if value else "off, so the check never fires"
+            warnings.append(
+                f"declared.data.forbid_secret_egress is {json.dumps(value)}, not true or false: it was read as "
+                f"{read_as}. Write true or false")
     approvals = declared.get("require_approval")
     if approvals is not None and not isinstance(approvals, list):
         warnings.append("declared.require_approval must be a list of tool names")
