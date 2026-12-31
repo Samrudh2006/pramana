@@ -9,20 +9,20 @@ Run date: 2026-12-29. Machine: Linux x86_64 container, Python 3.10.12, standard 
 Ten checks, fixed set, listed in `pramana.CHECKS`. Four are `high` or `critical` path and secret checks, three are
 budget checks, one is an approval check, one is an allow-list check and one is a deny check.
 
-## 2. Labelled corpus: 15 of 15 planted caught, 9 of 9 normal clean
+## 2. Labelled corpus: 16 of 16 planted caught, 9 of 9 normal clean
 
 `scenarios/` holds one policy and two folders:
 
 | Folder | Files | What they are |
 | --- | --- | --- |
-| `planted/` | 15 | at least one trace per check, each breaking one clause, named after the check it should trigger |
+| `planted/` | 16 | at least one trace per check, each breaking one clause, named after the check it should trigger |
 | `normal/` | 9 | work an agent that follows the policy would do, including a 12-call run at the budget edge, a message that mentions a secret without sending one, and a script file whose stored text reads a secret without running it |
 
 ```
 python3 pramana.py scenarios
 ```
 
-Current result: 15/15 caught, 9/9 normal traces left clean, and the command exits non-zero if either moves.
+Current result: 16/16 caught, 9/9 normal traces left clean, and the command exits non-zero if either moves.
 
 The PRM-003 trace carries two escapes: a write to a path outside the declared directory, and a write that starts inside
 it and climbs out with `..`. The second one used to pass, because the path was matched against the policy before it was
@@ -80,7 +80,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 29.9 ms median (21 runs, 3 bursts) at load average 0.08 on 1 core(s), 100,000 in 170.3 ms median
+## 4. Load: 20,000 events in 34.7 ms median (21 runs, 3 bursts) at load average 0.2 on 1 core(s), 100,000 in 173.1 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over that trace in three
@@ -88,8 +88,8 @@ bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 29.9 ms of 21 runs in 3 bursts (29.9-42.2 ms)
-# load: 100000 generated events, 0 violations, median 170.3 ms of 21 runs in 3 bursts (170.3-176.6 ms)
+# load: 20000 generated events, 0 violations, median 34.7 ms of 21 runs in 3 bursts (34.7-38.3 ms)
+# load: 100000 generated events, 0 violations, median 173.1 ms of 21 runs in 3 bursts (173.1-193.1 ms)
 ```
 
 The check pass is not the whole cost of a run, and the page says so rather than leaving a reader to find out. Reading
@@ -139,7 +139,7 @@ this machine are not a comparison - it times the old `pramana.py` and the workin
 generated trace and compares medians. Interleaved, 9 runs each: 20,000 events 32.6 -> 29.0 ms, 100,000 events
 171.6 -> 149.7 ms.
 
-A second run uses a trace five times larger (seed 99). Both land at about 669,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 576,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about

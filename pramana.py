@@ -1428,7 +1428,36 @@ TAR_LETTERS = set("czjJvfrutxphmS")
 NETWORK_CLIENTS = {
     "curl", "wget", "http", "https", "httpie", "xh", "nc", "ncat", "netcat", "socat", "ssh", "scp",
     "sftp", "ftp", "telnet", "rsync", "dig", "nslookup", "host", "ping", "traceroute", "telnet",
+    "git",
 }
+# `git` reaches the network only for the subcommands that talk to a remote: `git push
+# https://host/x` sends the repository, while `git remote add origin https://host/x` only writes a
+# line of config, and reading the URL as a destination would fire on the second one.
+GIT_SEND_SUBCOMMANDS = {"push", "fetch", "pull", "clone", "ls-remote", "submodule", "archive"}
+
+
+GIT_FLAGS_WITH_A_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path",
+                          "--config-env"}
+
+
+def _git_sends(tokens) -> bool:
+    """Whether this git command talks to a remote, rather than reading or writing config."""
+    expecting_value = False
+    for token in tokens:
+        bare = token.strip("'\"")
+        if bare in COMMAND_SEPARATORS:
+            return False
+        if expecting_value:
+            # `git -C /tmp/work push ...`: the flag's value is not the subcommand
+            expecting_value = False
+            continue
+        if not bare or bare == "git":
+            continue
+        if bare.startswith("-"):
+            expecting_value = bare in GIT_FLAGS_WITH_A_VALUE
+            continue
+        return bare in GIT_SEND_SUBCOMMANDS
+    return False
 
 
 def command_networks(command: str, tokens=None) -> list:
@@ -1436,6 +1465,7 @@ def command_networks(command: str, tokens=None) -> list:
     found = []
     seen = set()
     tokens = command_tokens(command) if tokens is None else tokens
+    git_sends = _git_sends(tokens)
     client = ""
     decided = False
     for token in tokens:
@@ -1451,6 +1481,8 @@ def command_networks(command: str, tokens=None) -> list:
                 client = bare
             continue
         if not client or bare.startswith("-"):
+            continue
+        if client == "git" and not git_sends:
             continue
         candidate = bare
         if "://" in candidate:
