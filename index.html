@@ -204,6 +204,11 @@
       <h2>The ten checks</h2>
       <p>Fixed set, one severity each. Adding a check means writing a function, not a rule, which is what keeps the
         determinism guarantee honest.</p>
+      <p>A shell command is read as a command: four of these checks - the write, the read, the destination and the secret
+        egress - read the command string a call carries, not only the arguments an SDK names. The first word of each
+        command, or of each pipeline segment, decides what is read, written or sent, so <code>cat /tmp/work/.env</code> is
+        a read of that path while <code>echo /tmp/work/.env</code> is not, and <code>sh -c "..."</code> is read as the
+        command it runs.</p>
     </div>
     <figure class="chart" id="severity-figure">
       <figcaption class="chart-head">
