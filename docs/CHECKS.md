@@ -670,6 +670,22 @@ statement about a clean tree, not a fault, and a guard that is red on a clean tr
 learn to ignore. It prints "nothing staged, nothing to check" and returns 0. The refusal it exists
 for - files named, a file in the tree and not in HEAD - is unchanged.
 
+## A check belongs in the gate that runs when its question can be answered
+
+`check_commit_identity.py` asserts the identity of the clone that is making a commit, so it runs in
+`precommit.py`, at the moment a commit is made, and not in `check_all`. That is deliberate: since the
+aggregate inherits 3, a 3 under `check_all` would mean no mark and no commit, which is the right
+consequence before a commit and the wrong one in a sweep.
+
+The same branch also had two situations sharing one answer, and they deserve different ones:
+
+- **Nothing staged, and what a commit here would inherit is not the owner's** - a clone that would
+  author the next commit as somebody else. 3: the question applies and cannot be answered from here.
+- **Nothing staged, and the inherited identity is the owner's** - a machine whose global identity is
+  correct. That is a clean tree with a plain answer: 0, with a sentence saying it inherits the
+  owner's identity. It returned 3, so a correctly configured machine was told its clone could not be
+  judged, and `precommit` would have refused a commit there for no fault.
+
 ## Exit codes: 0 verified, 1 wrong, 2 argparse, 3 cannot decide
 
 - **0** the question was asked and the answer is good.

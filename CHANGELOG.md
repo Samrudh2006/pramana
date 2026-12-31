@@ -9,6 +9,10 @@ known before anyone concludes their evidence changed.
 Fixes and controls landed after 1.8.0. None of them changes a published hash.
 
 **Refusals that are true**
+- `check_commit_identity.py` returned 3 for two different situations: a clone whose next commit would
+  carry someone else's name, and a clone with nothing staged whose inherited identity is the owner's.
+  The second is a clean tree with a plain answer, so it returns 0 and says it inherits the owner's
+  identity.
 - `commit.py` said "git commit failed; nothing landed" on any non-zero exit, without reading the
   repository. It now reads HEAD back first: a commit that exists is reported with its sha and
   `git fsck --connectivity-only`, because a refusal that is not true makes the next run do the work

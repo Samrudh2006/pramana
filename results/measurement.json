@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-31T05:26:17Z",
+  "generated": "2026-12-31T05:29:42Z",
   "tool": {
     "name": "pramana",
     "version": "1.8.0"
@@ -231,100 +231,94 @@
     "runs": 21,
     "bursts": 3,
     "runs_per_burst": 7,
-    "milliseconds": 32.3,
-    "best_milliseconds": 32.3,
+    "milliseconds": 32.4,
+    "best_milliseconds": 32.4,
     "estimator": "best of 21 runs",
-    "median_milliseconds": 32.5,
-    "fastest_milliseconds": 32.3,
-    "slowest_milliseconds": 34.1,
+    "median_milliseconds": 32.6,
+    "fastest_milliseconds": 32.4,
+    "slowest_milliseconds": 33.4,
     "burst_medians_milliseconds": [
       32.6,
       32.5,
-      32.5
+      32.6
     ],
     "samples_milliseconds": [
-      32.3,
-      32.3,
-      32.4,
-      32.4,
       32.4,
       32.5,
       32.5,
       32.5,
       32.5,
-      32.5,
-      32.5,
-      32.5,
+      32.6,
+      32.6,
+      32.6,
+      32.6,
+      32.6,
+      32.6,
+      32.6,
       32.6,
       32.6,
       32.6,
       32.7,
+      32.7,
+      32.7,
       32.8,
-      33.5,
-      33.6,
-      33.8,
-      34.1
+      32.8,
+      33.4
     ],
     "load_samples": [
-      0.01,
-      0.01,
-      0.01,
-      0.01,
-      0.01,
-      0.01
+      0.13,
+      0.13,
+      0.13,
+      0.13,
+      0.13,
+      0.13
     ],
-    "load_average_max": 0.01,
-    "seconds": 0.0323,
+    "load_average_max": 0.13,
+    "seconds": 0.0324,
     "violations": 0,
     "generated": true,
     "seed": 1234,
     "machine": "Linux-7.3.4-x86_64-with-glibc2.35",
-    "load_average": 0.01,
+    "load_average": 0.13,
     "cpus": 1,
-    "growth_ratio": 5.2,
+    "growth_ratio": 5.18,
     "note": "generated so the timing can be reproduced; it measures speed, not detection quality",
-    "events_per_second": 619195,
+    "events_per_second": 617284,
     "end_to_end": {
       "runs": 6,
       "bursts": 1,
       "repeats": 3,
-      "milliseconds": 243.6,
-      "median_milliseconds": 243.6,
-      "fastest_milliseconds": 240.7,
-      "slowest_milliseconds": 248.0,
+      "milliseconds": 245.1,
+      "median_milliseconds": 245.1,
+      "fastest_milliseconds": 241.9,
+      "slowest_milliseconds": 249.0,
       "repeat_medians_milliseconds": [
-        242.0,
-        245.8,
-        243.8
+        246.1,
+        247.8,
+        242.7
       ],
-      "repeat_min_milliseconds": 242.0,
-      "repeat_max_milliseconds": 245.8,
-      "repeat_spread_percent": 1.6,
+      "repeat_min_milliseconds": 242.7,
+      "repeat_max_milliseconds": 247.8,
+      "repeat_spread_percent": 2.1,
       "processes": 3,
-      "load_average": 0.16,
+      "load_average": 0.27,
       "cpus": 1,
       "samples_milliseconds": [
-        240.7,
-        240.9,
-        243.4,
-        243.7,
-        246.7,
-        248.0
+        241.9,
+        243.5,
+        243.6,
+        246.6,
+        248.5,
+        249.0
       ],
-      "seconds": 0.2436,
+      "seconds": 0.2451,
       "includes": "reading the JSONL and checking it, in a separate process per repeat; a command line run also pays for interpreter start",
-      "json_loads_milliseconds": 48.1,
+      "json_loads_milliseconds": 48.3,
       "json_loads_percent_of_run": 19.7,
-      "previous_milliseconds": 246.9,
-      "change_percent": 1.3,
-      "change_direction": "faster",
+      "previous_milliseconds": 243.6,
+      "change_percent": 0.6,
+      "change_direction": "slower",
       "history": [
-        {
-          "at": "2026-12-31T04:20:28Z",
-          "milliseconds": 245.3,
-          "load_average": 0.4,
-          "cpus": 1
-        },
         {
           "at": "2026-12-31T04:24:48Z",
           "milliseconds": 245.3,
@@ -378,6 +372,12 @@
           "milliseconds": 243.6,
           "load_average": 0.16,
           "cpus": 1
+        },
+        {
+          "at": "2026-12-31T05:29:42Z",
+          "milliseconds": 245.1,
+          "load_average": 0.27,
+          "cpus": 1
         }
       ],
       "history_runs": 10,
@@ -385,120 +385,114 @@
       "history_max_milliseconds": 247.1
     },
     "report_build": {
-      "milliseconds": 53.7,
+      "milliseconds": 58.2,
       "runs": 5,
       "samples_milliseconds": [
-        54.9,
-        53.9,
-        53.3,
-        53.7,
-        53.5
+        58.2,
+        58.1,
+        57.1,
+        58.6,
+        58.4
       ],
-      "share_percent": 18.1
+      "share_percent": 19.2
     },
     "parse": {
       "events": 20000,
       "runs": 5,
-      "parse_milliseconds": 200.6,
-      "plain_json_milliseconds": 47.7,
-      "strict_json_milliseconds": 97.3,
-      "normalisation_milliseconds": 103.3,
+      "parse_milliseconds": 207.8,
+      "plain_json_milliseconds": 47.5,
+      "strict_json_milliseconds": 101.8,
+      "normalisation_milliseconds": 106.0,
       "note": "the strict parse is the shipped one: a key repeated at any depth is refused"
     },
     "larger": {
       "events": 100000,
-      "load_average": 0.01,
+      "load_average": 0.13,
       "cpus": 1,
       "runs": 21,
       "bursts": 3,
       "runs_per_burst": 7,
-      "milliseconds": 168.1,
-      "best_milliseconds": 168.1,
+      "milliseconds": 167.9,
+      "best_milliseconds": 167.9,
       "estimator": "best of 21 runs",
-      "median_milliseconds": 169.4,
-      "fastest_milliseconds": 168.1,
-      "slowest_milliseconds": 171.3,
+      "median_milliseconds": 169.2,
+      "fastest_milliseconds": 167.9,
+      "slowest_milliseconds": 171.6,
       "burst_medians_milliseconds": [
-        170.0,
+        169.2,
         169.1,
-        169.4
+        169.5
       ],
       "samples_milliseconds": [
+        167.9,
         168.1,
-        168.3,
-        168.5,
-        168.8,
+        168.4,
         169.0,
         169.1,
+        169.1,
+        169.1,
+        169.1,
+        169.1,
+        169.1,
         169.2,
-        169.2,
-        169.2,
-        169.3,
+        169.4,
         169.4,
         169.5,
+        169.5,
         169.7,
+        169.8,
         169.9,
-        169.9,
-        170.0,
-        170.0,
+        170.1,
         170.2,
-        170.4,
-        170.7,
-        171.3
+        171.6
       ],
       "load_samples": [
-        0.09,
-        0.09,
-        0.09,
-        0.09,
-        0.09,
-        0.09
+        0.13,
+        0.2,
+        0.2,
+        0.2,
+        0.2,
+        0.2
       ],
-      "load_average_max": 0.09,
-      "seconds": 0.1681,
+      "load_average_max": 0.2,
+      "seconds": 0.1679,
       "violations": 0,
-      "events_per_second": 594884,
+      "events_per_second": 595593,
       "end_to_end": {
         "runs": 6,
         "bursts": 1,
         "repeats": 3,
-        "milliseconds": 1223.7,
-        "median_milliseconds": 1223.7,
-        "fastest_milliseconds": 1213.8,
-        "slowest_milliseconds": 1231.1,
+        "milliseconds": 1222.5,
+        "median_milliseconds": 1222.5,
+        "fastest_milliseconds": 1206.0,
+        "slowest_milliseconds": 1254.0,
         "repeat_medians_milliseconds": [
-          1218.8,
-          1229.6,
-          1219.7
+          1242.4,
+          1209.8,
+          1222.4
         ],
-        "repeat_min_milliseconds": 1218.8,
-        "repeat_max_milliseconds": 1229.6,
-        "repeat_spread_percent": 0.9,
+        "repeat_min_milliseconds": 1209.8,
+        "repeat_max_milliseconds": 1242.4,
+        "repeat_spread_percent": 2.7,
         "processes": 3,
-        "load_average": 0.29,
+        "load_average": 0.38,
         "cpus": 1,
         "samples_milliseconds": [
-          1213.8,
-          1215.9,
-          1223.5,
-          1223.8,
-          1228.0,
-          1231.1
+          1206.0,
+          1213.6,
+          1217.5,
+          1227.4,
+          1230.7,
+          1254.0
         ],
-        "seconds": 1.2237,
+        "seconds": 1.2225,
         "includes": "reading the JSONL and checking it, in a separate process per repeat; a command line run also pays for interpreter start",
-        "json_loads_milliseconds": 245.8,
-        "json_loads_percent_of_run": 20.1,
-        "previous_milliseconds": 1223.9,
-        "change_percent": 0.0,
+        "json_loads_milliseconds": 243.8,
+        "json_loads_percent_of_run": 19.9,
+        "previous_milliseconds": 1223.7,
+        "change_percent": 0.1,
         "change_direction": "faster",
         "history": [
-          {
-            "at": "2026-12-31T04:20:28Z",
-            "milliseconds": 1233.3,
-            "load_average": 0.5,
-            "cpus": 1
-          },
           {
             "at": "2026-12-31T04:24:48Z",
             "milliseconds": 1238.9,
@@ -552,6 +546,12 @@
             "milliseconds": 1223.7,
             "load_average": 0.29,
             "cpus": 1
+          },
+          {
+            "at": "2026-12-31T05:29:42Z",
+            "milliseconds": 1222.5,
+            "load_average": 0.38,
+            "cpus": 1
           }
         ],
         "history_runs": 10,
@@ -559,23 +559,23 @@
         "history_max_milliseconds": 1238.9
       },
       "report_build": {
-        "milliseconds": 295.7,
+        "milliseconds": 317.0,
         "runs": 5,
         "samples_milliseconds": [
-          294.6,
-          294.4,
-          297.0,
-          295.7,
-          302.7
+          317.0,
+          321.4,
+          314.3,
+          315.1,
+          317.6
         ],
-        "share_percent": 19.5
+        "share_percent": 20.6
       }
     },
-    "load_before": 0.01,
+    "load_before": 0.13,
     "taken_under_load": false
   },
   "tests": {
-    "count": 345,
+    "count": 346,
     "passed": true
   },
   "interop": {
@@ -594,7 +594,7 @@
     "planted_caught": 99,
     "kinds": 9,
     "missed": [],
-    "seconds": 13.92,
+    "seconds": 13.74,
     "confidence_percent": 95,
     "upper_bound_percent_95": 0.003
   }

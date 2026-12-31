@@ -2914,6 +2914,24 @@ class CommitIdentityHasThreeAnswers(unittest.TestCase):
         # the state is the same fault one layer up
         self.assertIn("inherited from the global config", result.stdout)
 
+    def test_nothing_staged_with_the_owners_global_identity_is_a_clean_tree(self):
+        # the other half of the same branch: nothing staged, no local identity, and the identity a
+        # commit here would inherit is the owner's. That is a clean tree, not a cannot-decide - the
+        # question has an answer, and a machine configured this way used to be told it could not tell
+        import tempfile
+        root = tempfile.mkdtemp()
+        config = os.path.join(root, "gitconfig")
+        with open(config, "w", encoding="utf-8") as fh:
+            fh.write("[user]\n\tname = Venkata Satya Samrudh Dwivedula\n"
+                     "\temail = samrudhdwivedula12@gmail.com\n")
+        repo = self.clone()
+        result = subprocess.run([sys.executable,
+                                 os.path.join(HERE, "scripts", "check_commit_identity.py"),
+                                 "--repo", repo], capture_output=True, text=True,
+                                env=dict(os.environ, GIT_CONFIG_GLOBAL=config))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("nothing staged, nothing to check", result.stdout)
+
     def test_a_shallow_clone_cannot_be_judged(self):
         result = self.guard(self.clone(depth=1, identity=("Venkata Satya Samrudh Dwivedula",
                                                           "samrudhdwivedula12@gmail.com")))

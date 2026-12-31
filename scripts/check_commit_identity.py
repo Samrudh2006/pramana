@@ -67,7 +67,14 @@ def main(argv=None) -> int:
     local_email = git("config", "--local", "--get", "user.email")
     staged = bool(git("diff", "--cached", "--name-only"))
 
-    if not staged and not local_name and not local_email:
+    if not staged and not local_name and not local_email and (name, email) == (NAME, EMAIL):
+        # Two different situations used to share one answer. "Nothing staged, so there is nothing to
+        # check" is not a cannot-decide: on a machine whose global identity is the owner's, a clone
+        # with no repository-local identity would commit correctly, and exit 3 there told a reader
+        # the clone could not be judged when the question had a plain answer.
+        print("nothing staged, nothing to check: this clone has no repository-local identity and would "
+              "inherit the owner's, %s <%s>" % (name, email))
+    elif not staged and not local_name and not local_email:
         # A fresh clone inherits whatever identity the machine has, which in this environment is the
         # agent's own - the hazard this guard exists for. But with nothing staged there is no commit
         # to judge, and reporting a failure about the repository would be wrong: the tree is fine,
