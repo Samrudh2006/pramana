@@ -61,6 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     # a record written before the rename still verifies: `short` and `commit` are the same fact
     # under the older names
     build.setdefault("generated_from_commit_short", build.get("short"))
+    # the name the record gives the tree its pages came from, before anything reads it
+    named = build.get("generated_from_commit_short") or build.get("short")
     build.setdefault("generated_from_commit", build.get("commit"))
     if suffix != build.get("short"):
         problems.append("the key names build %s, build.json names %s" % (suffix or "(nothing)", build.get("short")))
@@ -125,7 +127,6 @@ def main(argv: list[str] | None = None) -> int:
             print("note: build.json says the pages were generated from %s, and the tip %s is the "
                   "commit that changed a published file: the record for %s lands in the next commit, "
                   "which is what the field means" % (history[1][:7], history[0][:7], history[0][:7]))
-    named = build.get("generated_from_commit_short") or build.get("short")
     if newest and newest[:7] != named and not in_flight:
         problems.append("the stamp names build %s, but the newest commit that changed a published "
                         "file is %s: run python3 scripts/stamp_build.py" % (named, newest[:7]))

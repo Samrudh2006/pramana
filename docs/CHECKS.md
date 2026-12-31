@@ -614,8 +614,13 @@ indistinguishable from a guard whose pattern is wrong.
 - **3** cannot decide: the question could not be asked - node not installed, a ref absent from the
   clone, a shallow history, no identity configured and nothing staged.
 
-`check_all` prints 3 and 75 as skipped and counts anything else as a failure; a caller that retries
-tests 3 specifically, not "anything that is not 0 or 1".
+`check_all` inherits the code rather than flattening it: **1** when any gate failed (a known fault
+outranks an unknown one), **3** when none failed but one could not decide, **0** only when every gate
+decided and agreed. It names the undecided gates, and it writes the mark a commit requires only on 0.
+A caller that retries tests 3 specifically, not "anything that is not 0 or 1".
+
+This was the third place in one day the same distinction had to be made - the guard, the caller, the
+aggregate - which is why it lives here beside the four codes rather than in anyone's head.
 
 Corrected here 2026-12-31: `check_hero_script.py` returned 2 for a missing node and
 `ab_verify.py` returned 2 for a ref it could not read - both cannot-decide, both now 3 - and

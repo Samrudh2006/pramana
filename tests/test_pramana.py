@@ -2444,6 +2444,40 @@ class ReportToStdoutIsStdout(unittest.TestCase):
             self.assertEqual(to_stdout.stdout, fh.read())
 
 
+class TheAggregateInheritsTheUndecidedCode(unittest.TestCase):
+    """An aggregate must not flatten "cannot decide" into "failed".
+
+    A sibling lane's full local gate was red for a minute after every push, because its deploy check
+    honestly said it could not decide and the aggregate counted that as a failure. A gate that is red
+    for a known reason on every push teaches people to ignore red.
+    """
+
+    def run_with(self, codes):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_all  # noqa: E402
+        original = check_all.gates
+        check_all.gates = lambda with_measure: [
+            ("gate %d" % i, [sys.executable, "-c", "import sys; sys.exit(%d)" % code])
+            for i, code in enumerate(codes)]
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                code = check_all.main([])
+        finally:
+            check_all.gates = original
+        return code, out.getvalue()
+
+    def test_nothing_failed_and_one_undecided_is_three(self):
+        code, text = self.run_with([0, 3])
+        self.assertEqual(code, 3, text)
+        self.assertIn("could not decide", text)
+
+    def test_a_failure_outranks_an_undecided(self):
+        code, text = self.run_with([1, 3])
+        self.assertEqual(code, 1, text)
+        self.assertIn("could not decide", text)
+
+
 class AGuardThatExaminedNothingIsNotAPass(unittest.TestCase):
     """A sweep whose pattern matches nothing looks exactly like a sweep whose pattern is wrong.
 

@@ -10,7 +10,8 @@ thing that decides the outcome, with its output kept and printed only when it fa
     python3 scripts/check_all.py                # the gates a commit must pass
     python3 scripts/check_all.py --with-measure # and the measurement pass, which rewrites results/
 
-Exit status is 0 only when every gate returned 0. `precommit.py` remains the subset that
+Exit status: 0 only when every gate returned 0; 1 when one failed (a known fault outranks an
+unknown one); 3 when none failed but one could not decide, with the undecided gates named. `precommit.py` remains the subset that
 runs before a commit; this is the same set plus the test suite, for a push or a CI job.
 """
 
@@ -68,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     with_measure = "--with-measure" in argv
     failed = []
+    undecided = []
     ran = None
     for name, command in gates(with_measure):
         result = subprocess.run(command, cwd=HERE, capture_output=True, text=True)
@@ -88,7 +90,12 @@ def main(argv: list[str] | None = None) -> int:
             # here - the count is read off the run that just happened, not off the file.
             found = re.search(r"^Ran (\d+) tests?", output, re.MULTILINE)
             ran = int(found.group(1)) if found else None
-        if result.returncode not in (0, 3, 75):
+        if result.returncode == 3:
+            # cannot decide is not a failure and not a pass: the aggregate inherits the code rather
+            # than flattening it into 1, so a wrapper can retry on 3 and a reader sees which gate
+            # could not answer instead of a red that means nothing
+            undecided.append(name)
+        elif result.returncode not in (0, 75):
             failed.append(name)
             tail = [line for line in output.strip().splitlines() if line.strip()][-6:]
             for line in tail:
@@ -99,8 +106,16 @@ def main(argv: list[str] | None = None) -> int:
               % ("recorded test count", ran, recorded))
         failed.append("recorded test count")
     if failed:
+        # a known fault outranks an unknown one
         print("\n%d gate(s) failed: %s" % (len(failed), ", ".join(failed)))
+        if undecided:
+            print("%d could not decide: %s" % (len(undecided), ", ".join(undecided)))
         return 1
+    if undecided:
+        print("\n%d gate(s) could not decide: %s" % (len(undecided), ", ".join(undecided)))
+        print("nothing failed, so this is not a red - and it is not a pass either: the question was "
+              "not answered, and the mark a commit requires is not written")
+        return 3
     # The mark commit.py requires: written after the last gate returns 0, for this exact tree.
     sys.path.insert(0, os.path.join(HERE, "scripts"))
     import gate_marker  # noqa: E402
