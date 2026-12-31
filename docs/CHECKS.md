@@ -847,6 +847,33 @@ A page that is slow is not a page that is broken, and this is the difference the
 is still synchronous, and 100,000 events still take about 2.5 s in the tab. What the gate protects is
 that the page says so while it happens.
 
+## A framework's export is read from the fields the framework documents
+
+LangSmith and LangChain are what a stranger with a real agent exports from, and both were refused
+with "error: no tool calls found in the input" and exit 2. Honest, and useless to the person most
+likely to try this tool: they read it as "my export is empty" and stop.
+
+Each reader takes the shape its own documentation gives, and nothing else. LangSmith stores a run
+with `run_type`, `name`, `inputs`, `start_time` and `trace_id`, and a tool invocation is
+`run_type: "tool"` - the query API returns them as `{"runs": [...]}` (legacy) or `{"items": [...]}`
+(new), and the new one upper-cases the enum, so both cases are read. LangChain's `astream_events`
+emits `event` of the form `on_[runnable]_(start|stream|end|error)` with `name`, `run_id`,
+`parent_ids`, `tags`, `metadata` and `data`, and a tool invocation is `on_tool_start` with the tool
+in `name` and its input in `data.input`.
+
+Two decisions worth naming. A LangSmith run carries no agent, so its `trace_id` is the scope: one
+trace is one agent run, which is what a budget and an approval are per, and a file of two traces is
+two scopes rather than one agent that called forty tools. A LangChain event carries no agent at all
+and none is invented - a made-up agent on a finding is worse than a default one.
+
+What a reader cannot model is counted and named, in the summary and on stderr:
+`"not_modelled": {"chain": 1, "llm": 1}` for the LangSmith file above, and the event names for a
+LangChain stream. A file of 400 runs holding three tool calls must not read as a file of three
+records, which is the same rule as `--coverage` and the export notes.
+
+The tests use each framework's documented shape with a denied tool call in it and require the
+verdict to catch it, which is the standard the OpenInference and Traceloop spans were held to.
+
 ## A wrapped export is read, and a document that already reads is not guessed at
 
 Exports arrive wrapped: `{"events": [...]}`, `{"records": [...]}`. Measured before:

@@ -1709,6 +1709,110 @@ def ingest_otel(text: str):
     return events
 
 
+def _export_records(text: str):
+    """Every record a document holds: one JSON value, a list of them, or JSONL."""
+    try:
+        doc = json.loads(text)
+    except json.JSONDecodeError:
+        records = []
+        for line in text.splitlines():
+            line = line.strip()
+            if line:
+                records.append(json.loads(line))
+        return records
+    return doc if isinstance(doc, list) else [doc]
+
+
+def ingest_langsmith(text: str, notes=None):
+    """Read a LangSmith export: one run, the query API's `runs` or `items` envelope, or JSONL of runs.
+
+    A run's own fields say what it is: `run_type` is `tool` for a tool invocation, `name` is the
+    tool's name, `inputs` is what the tool was called with, and `start_time` is when. Runs of the
+    other types - `llm`, `chain`, `retriever`, `embedding`, `prompt`, `parser` - are not evidence
+    this tool models, and they are counted and named rather than dropped: a file of 400 runs that
+    holds three tool calls must not read as a file of three records.
+
+    A run names no agent, so the trace it belongs to is the scope: `trace_id` groups the runs of one
+    agent run, which is what an approval and a budget are per. A file of two traces is two scopes,
+    not one agent that called 40 tools.
+    """
+    events, unmodelled = [], {}
+    for record in _export_records(text):
+        runs = record
+        if isinstance(record, dict):
+            for key in ("runs", "items"):
+                if isinstance(record.get(key), list):
+                    runs = record[key]
+                    break
+            else:
+                runs = [record]
+        if not isinstance(runs, list):
+            runs = [runs]
+        for run in runs:
+            if not isinstance(run, dict):
+                unmodelled["not a run"] = unmodelled.get("not a run", 0) + 1
+                continue
+            kind = str(run.get("run_type") or "").strip().lower()
+            if kind != "tool":
+                key = kind or "no run_type"
+                unmodelled[key] = unmodelled.get(key, 0) + 1
+                continue
+            event = {"type": "tool_call",
+                     "agent": str(run.get("trace_id") or "default"),
+                     "tool": str(run.get("name") or "")}
+            if isinstance(run.get("start_time"), str):
+                event["ts"] = run["start_time"]
+            inputs = run.get("inputs")
+            if isinstance(inputs, dict):
+                event["args"] = inputs
+            elif inputs not in (None, ""):
+                event["args"] = {"input": inputs}
+            events.append(event)
+    if notes is not None and unmodelled:
+        notes.append({"format": "langsmith",
+                      "detail": "runs this reader does not model as evidence: " + ", ".join(
+                          f"{name} {count}" for name, count in sorted(unmodelled.items())),
+                      "counts": unmodelled})
+    return events
+
+
+def ingest_langchain(text: str, notes=None):
+    """Read a LangChain `astream_events` stream: one event per record, `on_tool_start` is the call.
+
+    The documented schema is `event`, `name`, `run_id`, `parent_ids`, `tags`, `metadata`, `data`.
+    A tool invocation is `on_tool_start`, its tool is `name`, and what it was called with is
+    `data.input`. Every other event - `on_chain_start`, `on_chat_model_stream`, `on_tool_end` and
+    the rest - is counted and named, not dropped.
+    """
+    events, unmodelled = [], {}
+    for record in _export_records(text):
+        if not isinstance(record, dict):
+            unmodelled["not an event"] = unmodelled.get("not an event", 0) + 1
+            continue
+        kind = str(record.get("event") or "")
+        if kind != "on_tool_start":
+            key = kind or "no event"
+            unmodelled[key] = unmodelled.get(key, 0) + 1
+            continue
+        event = {"type": "tool_call", "tool": str(record.get("name") or "")}
+        data = record.get("data")
+        if isinstance(data, dict):
+            payload = data.get("input")
+            if isinstance(payload, dict):
+                event["args"] = payload
+            elif payload not in (None, ""):
+                event["args"] = {"input": payload}
+        # an event carries no agent of its own; a metadata name is the only thing in the record
+        # that could be one, and guessing at it would put a made-up agent on a finding
+        events.append(event)
+    if notes is not None and unmodelled:
+        notes.append({"format": "langchain",
+                      "detail": "events this reader does not model as evidence: " + ", ".join(
+                          f"{name} {count}" for name, count in sorted(unmodelled.items())),
+                      "counts": unmodelled})
+    return events
+
+
 # Where an export keeps the name of the tool a span called, and how it says the span is a tool call.
 OTEL_TOOL_NAME_KEYS = ("gen_ai.tool.name", "tool.name", "ai.tool.name")
 OTEL_SPAN_KIND_KEYS = ("openinference.span.kind", "traceloop.span.kind", "llm.span.kind")
@@ -1742,6 +1846,35 @@ def _first_record(text: str):
     return doc
 
 
+LANGSMITH_RUN_KEYS = ("runs", "items")
+
+
+def _first_run(record):
+    """The first run in a LangSmith document, whether it is one run or an envelope of them."""
+    if not isinstance(record, dict):
+        return None
+    for key in LANGSMITH_RUN_KEYS:
+        value = record.get(key)
+        if isinstance(value, list) and value and isinstance(value[0], dict):
+            return value[0]
+    return record
+
+
+def looks_like_langsmith(record) -> bool:
+    """A LangSmith run: it says `run_type`, or it names itself and says when it started."""
+    run = _first_run(record)
+    if not isinstance(run, dict):
+        return False
+    if str(run.get("run_type") or "").strip():
+        return True
+    return "name" in run and "start_time" in run and "inputs" in run
+
+
+def looks_like_langchain(record) -> bool:
+    """One event of a LangChain `astream_events` stream: `event` is `on_[runnable]_(start|...)`."""
+    return isinstance(record, dict) and str(record.get("event") or "").startswith("on_")
+
+
 def detect_format(text: str) -> str:
     """Which export a session file holds, read off the shape of its first record."""
     record = _first_record(text)
@@ -1749,6 +1882,12 @@ def detect_format(text: str) -> str:
         return ""
     if any(key in record for key in OTEL_DOC_KEYS):
         return "otel"
+    # before the generic shapes below: a run and an event both carry `name`, and an event's `data`
+    # is not the `args` an evidence record would spell, so neither is read as anything else
+    if looks_like_langsmith(record):
+        return "langsmith"
+    if looks_like_langchain(record):
+        return "langchain"
     # Evidence first, before the chat-completions shape: pramana's own approval
     # event carries `role`, so an evidence file read as a chat log finds nothing
     # and reports a clean verdict over zero events.
@@ -1909,6 +2048,7 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
         except OSError as exc:
             skipped.append({"file": label, "reason": f"unreadable: {exc.strerror or exc}"})
             continue
+        notes = []
         if looks_like_a_report(text):
             # `verify` names a report in the evidence path and reads no events from it. `ingest`
             # used to turn one into a tool call named "pramana 1.7.7", which is worse: the
@@ -1920,13 +2060,17 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
             inner, wrapped_key = unwrap_records(text)
             if inner is not None:
                 text = inner
-        chosen = fmt if fmt in ("otel", "openai") else detect_format(text)
+        chosen = fmt if fmt in ("otel", "openai", "langsmith", "langchain") else detect_format(text)
         if chosen:
             try:
                 if chosen == "otel":
                     found = ingest_otel(text)
                 elif chosen == "openai":
                     found = ingest_openai(text)
+                elif chosen == "langsmith":
+                    found = ingest_langsmith(text, notes)
+                elif chosen == "langchain":
+                    found = ingest_langchain(text, notes)
                 else:
                     found = parse_trace_text(text)
             except json.JSONDecodeError as exc:
@@ -1935,13 +2079,17 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
         else:
             found, chosen, failure, parsed_any = None, "", "not JSON", False
             evidence_errors = []
-            for candidate in ("otel", "openai", "evidence"):
+            for candidate in ("otel", "openai", "langsmith", "langchain", "evidence"):
                 parse_errors = []
                 try:
                     if candidate == "otel":
                         got = ingest_otel(text)
                     elif candidate == "openai":
                         got = ingest_openai(text)
+                    elif candidate == "langsmith":
+                        got = ingest_langsmith(text, notes)
+                    elif candidate == "langchain":
+                        got = ingest_langchain(text, notes)
                     else:
                         got = parse_trace_text(text, errors=parse_errors)
                 except json.JSONDecodeError as exc:
@@ -1972,9 +2120,15 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
         # session cannot cover a call in another once they are merged
         for event in found:
             event["source"] = label
-        per_file.append({"file": label,
-                         "format": chosen + (" in " + wrapped_key if wrapped_key else ""),
-                         "events": len(found)})
+        entry = {"file": label,
+                 "format": chosen + (" in " + wrapped_key if wrapped_key else ""),
+                 "events": len(found)}
+        for note in notes:
+            # what the reader could not model, counted and named: a file of 400 runs that holds
+            # three tool calls must not read as a file of three records
+            print(f"warning: {label}: {note['detail']}", file=sys.stderr)
+            entry["not_modelled"] = note["counts"]
+        per_file.append(entry)
         events.extend(found)
     return events, per_file, skipped
 
@@ -3226,7 +3380,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     i = sub.add_parser("ingest", help="turn an agent session export into pramana evidence")
     i.add_argument("input", help="a session file, or a directory of them")
-    i.add_argument("--format", default="auto", choices=["auto", "otel", "openai"])
+    i.add_argument("--format", default="auto",
+                   choices=["auto", "otel", "openai", "langsmith", "langchain"])
     i.add_argument("--out", default=None, help="write the evidence JSONL here (default: stdout)")
     i.add_argument("--strict", action="store_true", help="exit 2 when any session file could not be read as evidence")
     i.set_defaults(func=cmd_ingest)

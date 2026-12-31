@@ -16,6 +16,17 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**LangSmith and LangChain exports are read**
+- A LangSmith export and a LangChain `astream_events` stream were refused with "no tool calls found in
+  the input", which is honest and useless to the person most likely to try this tool. Both are read
+  now, from the fields each framework documents: a run of `run_type` `tool` names its tool in `name`
+  and its input in `inputs` (with `trace_id` as the scope, so one agent run's budget is not
+  another's), and an `on_tool_start` event names it in `name` and its input in `data.input`. The
+  `runs` and `items` envelopes of the query API are read, and `TOOL` in either case.
+- Runs and events of the other types are counted and named in the ingest summary
+  (`"not_modelled": {"chain": 1, "llm": 1}`) rather than dropped: a file of 400 runs holding three
+  tool calls must not read as a file of three records.
+
 **A wrapped export is read**
 - `{"events": [...]}`, `{"records": [...]}` and the other single-key wrappers an export arrives in
   were refused with "no tool calls found in the input" and exit 2 - the sentence for an export with

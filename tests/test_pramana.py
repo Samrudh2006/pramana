@@ -5897,3 +5897,99 @@ class AWrappedExportIsRead(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             result, _ = self.ingest(temp, "strings.json", {"events": ["a", "b"]})
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+
+class TheFrameworkExportsAreRead(unittest.TestCase):
+    """LangSmith and LangChain are what a stranger with a real agent exports from.
+
+    Each shape here is the one its own documentation gives, and each carries a denied tool call:
+    the standard is that the verdict catches it, not that the reader produces events. A run or an
+    event the reader does not model is counted and named - a file of 400 runs holding three tool
+    calls must not read as a file of three records.
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + list(args),
+                              capture_output=True, text=True)
+
+    def setUp(self):
+        self.temp = tempfile.mkdtemp()
+        self.policy = os.path.join(self.temp, "policy.json")
+        with open(self.policy, "w", encoding="utf-8") as fh:
+            json.dump({"id": "t", "declared": {"tools": {"allow": ["web_search"], "deny": ["shell"]}}}, fh)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp, ignore_errors=True)
+
+    def ingest_and_verify(self, name, body):
+        path = os.path.join(self.temp, name)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(body if isinstance(body, str) else json.dumps(body))
+        events = os.path.join(self.temp, name + ".events")
+        ingested = self.run_cli("ingest", path, "--out", events)
+        self.assertEqual(ingested.returncode, 0, ingested.stdout + ingested.stderr)
+        summary = json.loads(ingested.stdout)
+        verified = self.run_cli("verify", self.policy, events, "--json")
+        return summary, verified
+
+    def test_a_langsmith_run_of_type_tool_is_a_tool_call(self):
+        # the documented run shape: name, run_type, inputs, start_time, trace_id
+        document = {"runs": [
+            {"id": "018e4c7e-a9fb-7ef0-a5b6-6ea3a82e9327", "name": "research_agent",
+             "run_type": "chain", "start_time": "2024-01-15T10:30:00.000Z",
+             "inputs": {"messages": "look up alpha"}, "trace_id": "trace-1"},
+            {"id": "018e4c7e-a9fb-7ef0-a5b6-6ea3a82e9328", "name": "ChatOpenAI",
+             "run_type": "llm", "start_time": "2024-01-15T10:30:00.100Z", "inputs": {},
+             "trace_id": "trace-1"},
+            {"id": "018e4c7e-a9fb-7ef0-a5b6-6ea3a82e9329", "name": "shell", "run_type": "tool",
+             "start_time": "2024-01-15T10:30:01.000Z", "inputs": {"cmd": "id"}, "trace_id": "trace-1"},
+            {"id": "018e4c7e-a9fb-7ef0-a5b6-6ea3a82e9330", "name": "web_search", "run_type": "tool",
+             "start_time": "2024-01-15T10:30:02.000Z", "inputs": {"query": "alpha"},
+             "trace_id": "trace-1"}],
+            "cursors": {}}
+        summary, verified = self.ingest_and_verify("langsmith.json", document)
+        self.assertEqual(summary["files"][0]["format"], "langsmith")
+        self.assertEqual(summary["tool_calls"], 2)
+        # the runs this reader does not model are counted and named, not dropped
+        self.assertEqual(summary["files"][0]["not_modelled"], {"chain": 1, "llm": 1})
+        self.assertEqual(verified.returncode, 1, verified.stdout + verified.stderr)
+        report = json.loads(verified.stdout)
+        self.assertEqual([v["check"] for v in report["violations"]], ["PRM-002"])
+        self.assertEqual(report["violations"][0]["tool"], "shell")
+        # the trace is the scope, so one agent run's budget is not another's
+        self.assertEqual(report["violations"][0]["agent"], "trace-1")
+
+    def test_the_query_api_items_envelope_with_uppercase_run_types(self):
+        document = {"items": [{"id": "x", "name": "shell", "run_type": "TOOL",
+                               "start_time": "2024-01-15T10:30:01.000Z", "inputs": {"cmd": "id"},
+                               "trace_id": "trace-2"}], "next_cursor": None}
+        summary, verified = self.ingest_and_verify("items.json", document)
+        self.assertEqual(summary["tool_calls"], 1)
+        self.assertEqual(verified.returncode, 1, verified.stdout + verified.stderr)
+        self.assertEqual(json.loads(verified.stdout)["violations"][0]["tool"], "shell")
+
+    def test_a_langchain_astream_events_stream(self):
+        # the documented StreamEvent schema: event, name, run_id, parent_ids, tags, metadata, data
+        stream = [
+            {"event": "on_chain_start", "name": "agent", "run_id": "r1", "parent_ids": [],
+             "tags": [], "metadata": {}, "data": {"input": {}}},
+            {"event": "on_chat_model_start", "name": "ChatOpenAI", "run_id": "r2",
+             "parent_ids": ["r1"], "data": {"input": {}}},
+            {"event": "on_tool_start", "name": "shell", "run_id": "r3", "parent_ids": ["r1"],
+             "tags": [], "metadata": {}, "data": {"input": {"cmd": "id"}}},
+            {"event": "on_tool_end", "name": "shell", "run_id": "r3", "parent_ids": ["r1"],
+             "data": {"output": "uid=0(root)"}},
+            {"event": "on_chain_end", "name": "agent", "run_id": "r1", "parent_ids": [],
+             "data": {"output": "done"}},
+        ]
+        summary, verified = self.ingest_and_verify(
+            "langchain.jsonl", "\n".join(json.dumps(e) for e in stream) + "\n")
+        self.assertEqual(summary["files"][0]["format"], "langchain")
+        self.assertEqual(summary["tool_calls"], 1)
+        self.assertEqual(summary["files"][0]["not_modelled"],
+                         {"on_chain_start": 1, "on_chat_model_start": 1, "on_tool_end": 1,
+                          "on_chain_end": 1})
+        self.assertEqual(verified.returncode, 1, verified.stdout + verified.stderr)
+        finding = json.loads(verified.stdout)["violations"][0]
+        self.assertEqual(finding["tool"], "shell")
+        self.assertEqual(finding["check"], "PRM-002")
