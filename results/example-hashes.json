@@ -3,7 +3,7 @@
   "examples": [
     {
       "name": "broken",
-      "sha256": "d07bed4dfc9015fe0c9129f29be4982a85b4726b3634c8df3f25d0b2a82b1750",
+      "sha256": "466da37d512b4fb05b038fcf0901d6bdcdcbe0348927fff34b521c3c993962e8",
       "matches_published": true,
       "checks": []
     },

@@ -574,7 +574,7 @@ def read_evidence(path: str) -> str:
     return decode_evidence(read_evidence_bytes(path))
 
 
-def events_from_text(text: str, start: int = 0, file_index: int = 0, errors=None) -> list:
+def events_from_text(text: str, start: int = 0, file_index: int = 0, errors=None, readers=None) -> list:
     """Read one session file into normalised events, whatever format it is in.
 
     `verify`, `ingest` and the browser panel all come through here, so an export
@@ -587,6 +587,10 @@ def events_from_text(text: str, start: int = 0, file_index: int = 0, errors=None
             found = ingest_otel(text)
         elif chosen == "openai":
             found = ingest_openai(text)
+        elif chosen == "langsmith":
+            found = ingest_langsmith(text, readers)
+        elif chosen == "langchain":
+            found = ingest_langchain(text, readers)
         else:
             found = None
     except json.JSONDecodeError as exc:
@@ -651,7 +655,7 @@ def unmatched_evidence_note(path: str) -> str:
             f"{len(skipped)} other file(s) were left alone: {shown}{rest}")
 
 
-def load_evidence_arg(path: str, notes=None):
+def load_evidence_arg(path: str, notes=None, readers=None):
     """Evidence from a path, a directory, or `-` for stdin.
 
     `-` is stdin in every command that takes evidence. It was a file name in `policy-diff`, which
@@ -661,7 +665,7 @@ def load_evidence_arg(path: str, notes=None):
     export piped in behaves the same way it does on disk.
     """
     if path != "-":
-        return load_evidence(path, notes)
+        return load_evidence(path, notes, readers)
     raw = sys.stdin.buffer.read()
     text, faults, encoding = decode_evidence_and_faults(raw)
     errors = []
@@ -675,10 +679,10 @@ def load_evidence_arg(path: str, notes=None):
                       f"that were piped in. Re-export the trace as UTF-8, or pass "
                       f"--allow-parse-errors to report on it anyway"),
         })
-    return ["stdin"], events_from_text(text, 0, 0, errors), errors
+    return ["stdin"], events_from_text(text, 0, 0, errors, readers), errors
 
 
-def load_evidence(path: str, notes=None):
+def load_evidence(path: str, notes=None, readers=None):
     """Every event in a file or a directory, with the errors and the files that held nothing.
 
     `notes` is optional and collects one sentence per file that was read and yielded no
@@ -724,7 +728,7 @@ def load_evidence(path: str, notes=None):
             continue
         before = len(events)
         before_errors = len(errors)
-        events.extend(events_from_text(text, len(events), file_index, errors))
+        events.extend(events_from_text(text, len(events), file_index, errors, readers))
         # "was read and held no events" is a statement about the file, and it is not true when
         # the reason there are no events is that its lines were rejected: the error already says
         # what happened, and the note would read as a second, milder explanation.
@@ -1432,7 +1436,8 @@ def evidence_digest(events) -> str:
     return hashlib.sha256(body.encode()).hexdigest()
 
 
-def build_report(policy: dict, files, events, violations, errors=None, warnings=None) -> dict:
+def build_report(policy: dict, files, events, violations, errors=None, warnings=None,
+                 not_modelled=None, unclassified=None) -> dict:
     """A report with no clock in it, so the same input hashes the same way."""
     by_check = {}
     for v in violations:
@@ -1456,8 +1461,20 @@ def build_report(policy: dict, files, events, violations, errors=None, warnings=
             # it was a verdict on, and a report handed to someone as proof of a run could have
             # been produced from any trace with the same violations.
             "sha256": evidence_digest(events),
+            # what the reader could not classify (a partial read), and what it classified as
+            # something other than a tool call (a complete read of records that are not calls).
+            # Both are in the hash: a reader comparing two reports must see the difference.
+            **({"not_modelled": not_modelled} if not_modelled else {}),
+            **({"unclassified": unclassified} if unclassified else {}),
         },
-        "verdict": "no-evidence" if not events else ("drift" if violations else "within-policy"),
+        # "within-policy" is a claim about what this tool saw, and it may only make it when it saw
+        # everything it was given: a document holding records the reader could not classify is a
+        # partial read, and a partial read does not borrow the word clean
+        # partial outranks empty: a file that held records the reader could not read or classify is
+        # not a file that held nothing, and the two want different sentences from the reader
+        "verdict": ("partial evidence" if (errors or unclassified) else
+                    ("no-evidence" if not events else
+                     ("drift" if violations else "within-policy"))),
         "counts": {"violations": len(violations), "by_check": by_check},
         "violations": violations,
     }
@@ -1741,7 +1758,7 @@ def ingest_langsmith(text: str, notes=None, state=None):
     doubled call is a wrong denominator for every budget in the policy. `state` carries the ids
     already counted, so the same run in a second file is counted once and named.
     """
-    events, unmodelled = [], {}
+    events, unmodelled, unclassified = [], {}, {}
     # `state or {}` was the bug that made this look right and do nothing: an empty dict is falsy,
     # so every file got a fresh set and one run in two files counted twice
     if state is None:
@@ -1761,12 +1778,16 @@ def ingest_langsmith(text: str, notes=None, state=None):
             runs = [runs]
         for run in runs:
             if not isinstance(run, dict):
-                unmodelled["not a run"] = unmodelled.get("not a run", 0) + 1
+                unclassified["not a run"] = unclassified.get("not a run", 0) + 1
                 continue
             kind = str(run.get("run_type") or "").strip().lower()
             if kind != "tool":
+                # a run of a documented type is classified, not skipped: the export said what it
+                # was and the reader read it. A type outside the enum, or none, is a record this
+                # reader could not classify, and that is what makes a read partial.
+                bucket = unmodelled if kind in LANGSMITH_RUN_TYPES else unclassified
                 key = kind or "no run_type"
-                unmodelled[key] = unmodelled.get(key, 0) + 1
+                bucket[key] = bucket.get(key, 0) + 1
                 continue
             run_id = run.get("id")
             if isinstance(run_id, str) and run_id:
@@ -1791,9 +1812,14 @@ def ingest_langsmith(text: str, notes=None, state=None):
                                 f"an export paged twice, or the same run in two files, is one call"})
     if notes is not None and unmodelled:
         notes.append({"format": "langsmith",
-                      "detail": "runs this reader does not model as evidence: " + ", ".join(
+                      "detail": "runs of types this tool does not read as evidence: " + ", ".join(
                           f"{name} {count}" for name, count in sorted(unmodelled.items())),
                       "counts": unmodelled})
+    if notes is not None and unclassified:
+        notes.append({"format": "langsmith", "unclassified": unclassified,
+                      "detail": "runs this reader could not classify: " + ", ".join(
+                          f"{name} {count}" for name, count in sorted(unclassified.items())) +
+                                " (the documented run types are " + ", ".join(sorted(LANGSMITH_RUN_TYPES)) + ")"})
     return events
 
 
@@ -1801,6 +1827,7 @@ def ingest_langsmith(text: str, notes=None, state=None):
 # `on_tool_start` carries the input, `on_tool_end` the output, `on_tool_error` the exception, and
 # `on_tool_stream` a chunk of the result. The call is the `run_id` they share.
 LANGCHAIN_TOOL_EVENTS = {"on_tool_start", "on_tool_end", "on_tool_error", "on_tool_stream"}
+LANGCHAIN_EVENT_RE = re.compile(r"^on_[a-z0-9_]+_(start|stream|end|error)$")
 
 
 def ingest_langchain(text: str, notes=None, state=None):
@@ -1817,15 +1844,18 @@ def ingest_langchain(text: str, notes=None, state=None):
     An event carries no agent of its own, and none is invented: a made-up agent on a finding is
     worse than a default one. Events of other runnable types are counted and named, not dropped.
     """
-    calls, order, unmodelled, folded = {}, [], {}, {}
+    calls, order, unmodelled, folded, unclassified = {}, [], {}, {}, {}
     for record in _export_records(text):
         if not isinstance(record, dict):
             unmodelled["not an event"] = unmodelled.get("not an event", 0) + 1
             continue
         kind = str(record.get("event") or "")
         if kind not in LANGCHAIN_TOOL_EVENTS:
+            # `on_[runnable]_(start|stream|end|error)` is the documented shape; anything else is a
+            # record this reader could not classify, and that is what makes a read partial
+            bucket = unmodelled if LANGCHAIN_EVENT_RE.match(kind) else unclassified
             key = kind or "no event"
-            unmodelled[key] = unmodelled.get(key, 0) + 1
+            bucket[key] = bucket.get(key, 0) + 1
             continue
         run_id = record.get("run_id")
         key = str(run_id) if run_id not in (None, "") else "event-%d" % len(order)
@@ -1857,9 +1887,14 @@ def ingest_langchain(text: str, notes=None, state=None):
                           f"{name} {count}" for name, count in sorted(folded.items()))})
     if notes is not None and unmodelled:
         notes.append({"format": "langchain",
-                      "detail": "events this reader does not model as evidence: " + ", ".join(
+                      "detail": "events of other runnable types, not tool calls: " + ", ".join(
                           f"{name} {count}" for name, count in sorted(unmodelled.items())),
                       "counts": unmodelled})
+    if notes is not None and unclassified:
+        notes.append({"format": "langchain", "unclassified": unclassified,
+                      "detail": "records this reader could not classify: " + ", ".join(
+                          f"{name} {count}" for name, count in sorted(unclassified.items())) +
+                                " (a stream event is on_[runnable]_(start|stream|end|error))"})
     return events
 
 
@@ -1897,6 +1932,10 @@ def _first_record(text: str):
 
 
 LANGSMITH_RUN_KEYS = ("runs", "items")
+
+# The run types the format documents. A run of one of these is classified; a run whose type is
+# outside the enum, or that names none, is a record this reader could not classify.
+LANGSMITH_RUN_TYPES = {"chain", "llm", "tool", "retriever", "embedding", "prompt", "parser"}
 
 
 def _first_run(record):
@@ -2407,11 +2446,12 @@ def cmd_verify(args):
         print(f"error: {exc}", file=sys.stderr)
         return 2
     notes = []
+    readers = []
     try:
         # a pipeline is how a stranger hands evidence over: `cat trace.jsonl | pramana.py verify
         # policy.json -`. What `-` means is decided in one place, for every command that takes
         # evidence, so a command added later cannot get it wrong on its own.
-        files, events, errors = load_evidence_arg(args.evidence, notes)
+        files, events, errors = load_evidence_arg(args.evidence, notes, readers)
     except FileNotFoundError:
         print(f"error: evidence not found: {args.evidence}", file=sys.stderr)
         return 2
@@ -2425,6 +2465,18 @@ def cmd_verify(args):
             print(f"evidence note: {note}", file=sys.stderr)
     for note in notes:
         print(f"evidence note: {note}", file=sys.stderr)
+    # What the readers could not classify, and what they classified as not tool calls. The first is
+    # a partial read: pramana was given records it could not answer for, so it may not call the
+    # document clean. The second is a complete read of records the format defines as something other
+    # than a tool call - a chain run is not a skipped tool call - and it is declared, not fatal.
+    unclassified = {}
+    not_modelled = {}
+    for note in readers:
+        print(f"evidence note: {note['detail']}", file=sys.stderr)
+        for name, count in (note.get("unclassified") or {}).items():
+            unclassified[name] = unclassified.get(name, 0) + count
+        for name, count in (note.get("counts") or {}).items():
+            not_modelled[name] = not_modelled.get(name, 0) + count
     # A record whose type no check reads is in the evidence and out of reach of every check: the
     # verdict over it is within-policy because nothing looked, not because nothing was wrong. The
     # tool cannot refuse it - a trace can legitimately carry record types it does not model - so it
@@ -2473,7 +2525,8 @@ def cmd_verify(args):
                   f"policy change did", file=sys.stderr)
             return 2
     violations = verify(policy, events)
-    report = build_report(policy, files, events, violations, errors, warnings)
+    report = build_report(policy, files, events, violations, errors, warnings,
+                          not_modelled, unclassified)
     since = diff_reports(baseline, report) if baseline is not None else None
     # `-` is stdout, the same as it is for `ingest --out -` and for evidence read from stdin. It
     # was taken as a file name here, so `--report -` wrote a file called "-" into the working
@@ -2556,7 +2609,7 @@ def cmd_verify(args):
                       f"--json has all {len(added)}", file=text)
         # the same word the panel shows: a run whose evidence did not fully
         # parse must not read as a clean verdict, even when nothing was caught
-        word = "partial evidence" if errors else report["verdict"]
+        word = report["verdict"]
         print(f"\nverdict: {word}  violations {len(violations)}  evidence {len(events)} events in {len(files)} file(s)", file=text)
         print(f"report sha256: {report['report_sha256']}", file=text)
         if args.coverage:
@@ -2588,10 +2641,13 @@ def cmd_verify(args):
                 for name, count in sorted(unread.items()):
                     print(f"  {count} event(s) of type {name!r}: no check reads that type", file=text)
 
-    if errors and not args.allow_parse_errors:
-        return 1
+    # 3 is "cannot decide", which is what a partial read is: not a finding about the agent (1) and
+    # not a clean run (0). A CI step can treat 3 as "fix the export" rather than "tell the author",
+    # and a wrapper can retry on it - the same distinction the gates have used all along.
+    if (errors or unclassified) and not (args.allow_parse_errors or args.allow_partial):
+        return 3
     if not events and not args.allow_empty:
-        return 1
+        return 3
     if args.fail_on and args.fail_on != "none":
         floor = SEV_RANK[args.fail_on]
         if since is not None:
@@ -2780,8 +2836,10 @@ def cmd_ingest(args):
         note = unmatched_evidence_note(args.input)
         if note:
             print(f"evidence note: {note}", file=sys.stderr)
+        # 2 is argparse in this tool; "I found no evidence I could read" is cannot-decide, and the
+        # difference matters to a script that retries on 3 and reports 2 to its author as a bug
         print("error: no tool calls found in the input", file=sys.stderr)
-        return 2
+        return 3
     # Underscored keys are the reader's own bookkeeping - the physical line an event came from -
     # and the evidence this command writes is an artifact a reader keeps and hands to the next
     # command. A field that only this build understands does not belong in it.
@@ -3442,6 +3500,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="lowest severity that fails the run; none reports without failing")
     v.add_argument("--allow-empty", action="store_true", help="exit 0 when the evidence holds no events")
     v.add_argument("--allow-parse-errors", action="store_true", help="exit 0 when some evidence lines did not parse")
+    v.add_argument("--allow-partial", action="store_true",
+                   help="exit 0 when the evidence held records this tool could not classify, or lines "
+                        "that did not parse: accept a partial read and report on what was read")
     v.add_argument("--baseline", default=None,
                    help="a previous report: fail only on violations this run adds to it")
     v.add_argument("--coverage", action="store_true",

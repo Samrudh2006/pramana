@@ -847,6 +847,44 @@ A page that is slow is not a page that is broken, and this is the difference the
 is still synchronous, and 100,000 events still take about 2.5 s in the tab. What the gate protects is
 that the page says so while it happens.
 
+## A clean verdict means the whole document was read
+
+`0` is the code that lets a build go green, so it may only be given to a complete read. "Within-policy" is a claim
+about what this tool saw, and a document it could not read in full does not get to borrow the word clean.
+
+Measured before this rule, with `verify` on three documents: a LangSmith export was read as unrecognised evidence and
+reported "partial evidence, 0 events, exit 1"; a file holding one record of an undocumented run type was unreadable
+and exited 1; an empty trace exited 1. The first is a reader gap (the readers `ingest` had were not wired into
+`verify` at all), and the other two were the code conflating "the agent did something wrong" with "I could not finish
+reading", which are two different sentences to a CI job.
+
+The codes now, and what each means:
+
+- **0** within policy: every record in every file was read and classified, the evidence held at least one event, and no
+  check fired at or above the threshold.
+- **1** drift: a check fired at or above the threshold.
+- **2** usage: a bad flag, a missing path, a directory where a policy belongs, an unwritable output. Nothing else - the
+  doctrine this file has carried since the exit-code correction.
+- **3** cannot decide: lines that did not parse, records the reader could not classify, a file it could not decode, or
+  no events at all.
+
+What is deliberately **not** a partial read, because a flag people pass by habit stops being a guard:
+
+- a run of a documented non-tool type (`chain`, `llm`, `retriever`, `embedding`, `prompt`, `parser`): the export said
+  what it was and the reader read it. It is declared as `evidence.not_modelled`, inside the report hash, and the run
+  can still be 0.
+- a tool call that carries no arguments: the document said everything it had about that call. The checks that read
+  arguments have nothing to read, which `--coverage` already names, and `ingest` declares the count per file.
+
+The report's own `verdict` field says "partial evidence" for these cases now. It used to say "within-policy" beside an
+evidence section that said the read was not complete - two answers to one question, and the text verdict and the page
+already gave the other one. Reports whose evidence is partial therefore change their hash; the `broken` example is one,
+and FACTS §6 carries its new value.
+
+`--allow-partial` accepts a partial read, `--allow-empty` accepts an empty one, `--allow-parse-errors` accepts lines that
+did not parse. They are orthogonal: a document that is both partial and empty needs both flags, so no flag accepts a
+condition its name does not say.
+
 ## One call is one call, and a check that could not fire says so
 
 Three faults, each found by asking what the reader does with the events a real stream emits.

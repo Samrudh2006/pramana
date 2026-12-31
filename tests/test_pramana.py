@@ -351,8 +351,10 @@ class RetryStorm(unittest.TestCase):
         policy = {"id": "p", "declared": {"tools": {"allow": ["web_fetch"]}, "network": {"allow": ["x.example"]}}}
         files, events, errors = pramana.load_evidence(path)
         report = pramana.build_report(policy, files, events, pramana.verify(policy, events), errors)
-        self.assertEqual(report["verdict"], "within-policy")   # what was read, nothing was caught
-        self.assertFalse(report["evidence"]["complete"])       # but the evidence was not whole
+        # the report says partial itself now: "within-policy" was a claim about what was read,
+        # printed beside an evidence section that said it was not whole - two answers to one question
+        self.assertEqual(report["verdict"], "partial evidence")
+        self.assertFalse(report["evidence"]["complete"])
         self.assertTrue(errors)
 
     def test_a_broken_line_is_named_by_position_and_content_not_by_path(self):
@@ -424,7 +426,9 @@ class EvidenceIntegrity(unittest.TestCase):
         events, errors = events_from("nope")
         report = pramana.build_report(POLICY, ["t.jsonl"], events, [], errors, [])
         self.assertFalse(report["evidence"]["complete"])
-        self.assertEqual(report["verdict"], "no-evidence")
+        # partial outranks empty: the file held a line and it could not be read, which is not the
+        # same sentence as "the evidence held nothing"
+        self.assertEqual(report["verdict"], "partial evidence")
         self.assertEqual(len(report["evidence"]["parse_errors"]), 1)
 
     def test_empty_evidence_is_not_a_pass(self):
@@ -1422,7 +1426,9 @@ class SessionDirectories(unittest.TestCase):
     def test_nothing_usable_is_an_error_not_a_clean_verdict(self):
         self.write("notes.txt", "hello\n")
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(pramana.main(["ingest", self.root]), 2)
+            # 3, not 2: 2 is argparse in this tool, and "I found nothing I could read" is
+            # cannot-decide - the difference a script that retries on 3 depends on
+            self.assertEqual(pramana.main(["ingest", self.root]), 3)
 
 
 class ACorpusThatChecksNothing(unittest.TestCase):
@@ -1521,7 +1527,9 @@ class ARecordTheVerifierCannotRead(unittest.TestCase):
                 [sys.executable, os.path.join(HERE, "pramana.py"), "verify",
                  os.path.join(HERE, "scenarios", "policy.json"), path],
                 capture_output=True, text=True)
-            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            # 3 is cannot decide: a partial read is not a finding about the agent, and it is not
+            # a clean run either - 0 is the code that lets a build go green
+            self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
             self.assertIn("partial evidence", result.stdout)
             self.assertIn("0 events", result.stdout)
             self.assertNotIn("within-policy", result.stdout)
@@ -1551,7 +1559,7 @@ class ARecordTheVerifierCannotRead(unittest.TestCase):
             result = subprocess.run(
                 [sys.executable, os.path.join(HERE, "pramana.py"), "ingest", path],
                 capture_output=True, text=True)
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
             self.assertIn("no record in it was readable as evidence", result.stderr)
             self.assertNotIn("held no tool calls", result.stderr)
 
@@ -3960,7 +3968,7 @@ class ALineThatNamesAKeyTwiceIsNotEvidence(unittest.TestCase):
 
     def test_a_repeated_tool_key_is_a_parse_error_not_a_verdict(self):
         result = self.verify('{"type": "tool_call", "tool": "read_file", "tool": "shell", "args": {}}\n')
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         report = json.loads(result.stdout)
         self.assertFalse(report["evidence"]["complete"])
         self.assertIn("appears twice", report["evidence"]["parse_errors"][0]["error"])
@@ -3985,7 +3993,7 @@ class ALineThatNamesAKeyTwiceIsNotEvidence(unittest.TestCase):
         # args is where a duplicate would be planted: the arguments are what the call runs with,
         # so a check that covered only the keys the verifier reads would name the safe field
         result = self.verify('{"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/x", "path": "/etc/passwd"}}\n')
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         report = json.loads(result.stdout)
         self.assertIn("appears twice", report["evidence"]["parse_errors"][0]["error"])
 
@@ -4234,7 +4242,7 @@ class IngestSaysWhatItDidNotRead(unittest.TestCase):
         with open(os.path.join(root, "a.log"), "w", encoding="utf-8") as fh:
             fh.write('{"type": "tool_call", "tool": "shell", "args": {}}\n')
         result = self.run_ingest(root)
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertIn("holds no .json or .jsonl file", result.stderr, result.stderr)
         self.assertIn("a.log", result.stderr, result.stderr)
 
@@ -4242,7 +4250,7 @@ class IngestSaysWhatItDidNotRead(unittest.TestCase):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root, True)
         result = self.run_ingest(root)
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertNotIn("evidence note", result.stderr, result.stderr)
 
 
@@ -4354,7 +4362,7 @@ class EvidenceWithBytesThatAreNotText(unittest.TestCase):
 
     def test_a_byte_that_is_not_utf8_is_reported_not_silently_replaced(self):
         result = self.run_verify(b'{"type":"message","role":"user","text":"caf\xe9"}\n')
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         report = json.loads(result.stdout)
         self.assertFalse(report["evidence"]["complete"])
         errors = report["evidence"]["parse_errors"]
@@ -4364,7 +4372,7 @@ class EvidenceWithBytesThatAreNotText(unittest.TestCase):
 
     def test_the_text_output_names_the_bytes_and_what_to_do(self):
         result = self.run_verify_text(b'{"type":"message","role":"user","text":"caf\xe9"}\n')
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertIn("not valid utf-8", result.stderr, result.stderr)
         self.assertIn("Re-export the trace as UTF-8", result.stderr, result.stderr)
         self.assertIn("partial evidence", result.stdout, result.stdout)
@@ -4399,7 +4407,7 @@ class EvidenceWithBytesThatAreNotText(unittest.TestCase):
                                  policy_path, "-"],
                                 input=b'{"type":"message","role":"user","text":"caf\xe9"}\n',
                                 capture_output=True)
-        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.returncode, 3, result.stderr)
         self.assertIn("of stdin are not valid utf-8", result.stderr.decode(), result.stderr)
 
 
@@ -5890,13 +5898,13 @@ class AWrappedExportIsRead(unittest.TestCase):
             result, _ = self.ingest(temp, "two.json",
                                     {"events": [{"type": "tool_call", "tool": "shell", "args": {}}],
                                      "meta": {"v": 1}})
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
             self.assertIn("no tool calls found in the input", result.stderr)
 
     def test_a_wrapper_holding_strings_is_not_unwrapped(self):
         with tempfile.TemporaryDirectory() as temp:
             result, _ = self.ingest(temp, "strings.json", {"events": ["a", "b"]})
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
 
 
 class TheFrameworkExportsAreRead(unittest.TestCase):
@@ -6104,3 +6112,76 @@ class OneCallIsOneCall(unittest.TestCase):
         verified = self.run_cli("verify", self.policy, out, "--json")
         self.assertEqual(verified.returncode, 1, verified.stdout + verified.stderr)
         self.assertEqual(json.loads(verified.stdout)["violations"][0]["check"], "PRM-002")
+
+
+class ACleanVerdictMeansTheWholeDocumentWasRead(unittest.TestCase):
+    """0 is the code that lets a build go green, so it may only be given to a complete read.
+
+    "Within-policy" is a claim about what pramana saw. A document holding records the reader could
+    not classify, lines that did not parse, or no evidence at all is not a clean run - and it is not
+    a finding about the agent either, which is what 1 means. That is 3, cannot decide, the code this
+    repository's gates have used for the same distinction all along. Two things are deliberately not
+    partial reads: a record the format defines as something other than a tool call (a LangSmith chain
+    run is classified, not skipped), and a tool call that carries no arguments (the document said
+    everything it had to say about that call).
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + list(args),
+                              capture_output=True, text=True)
+
+    def setUp(self):
+        self.temp = tempfile.mkdtemp()
+        self.policy = os.path.join(self.temp, "policy.json")
+        with open(self.policy, "w", encoding="utf-8") as fh:
+            json.dump({"id": "t", "declared": {"tools": {"allow": ["web_search"]}}}, fh)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp, ignore_errors=True)
+
+    def verify(self, name, body, *extra):
+        path = os.path.join(self.temp, name)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(body if isinstance(body, str) else json.dumps(body))
+        return self.run_cli("verify", self.policy, path, *extra)
+
+    def langsmith(self, run_types):
+        runs = [{"id": "r%d" % i, "name": "web_search", "run_type": kind, "inputs": {"q": "x"},
+                 "start_time": "2024-01-15T10:30:0%d.000Z" % i, "trace_id": "t1"}
+                for i, kind in enumerate(run_types)]
+        return {"runs": runs}
+
+    def test_documented_non_tool_runs_are_a_complete_read(self):
+        result = self.verify("a.json", self.langsmith(["chain", "llm", "tool"]))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(self.run_cli("verify", self.policy,
+                                         os.path.join(self.temp, "a.json"), "--json").stdout)
+        self.assertEqual(report["verdict"], "within-policy")
+        self.assertEqual(report["evidence"]["not_modelled"], {"chain": 1, "llm": 1})
+
+    def test_a_run_type_outside_the_enum_is_partial_and_not_green(self):
+        # one tool call, so the partial read is the only thing at stake: the flags stay orthogonal,
+        # and a document that is both partial and empty needs both of them
+        result = self.verify("b.json", self.langsmith(["chain", "frobnicate", "tool"]))
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("partial evidence", result.stdout)
+        self.assertIn("could not classify", result.stderr)
+        allowed = self.run_cli("verify", self.policy, os.path.join(self.temp, "b.json"),
+                               "--allow-partial")
+        self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
+
+    def test_an_empty_document_is_not_green(self):
+        result = self.verify("c.jsonl", "")
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        allowed = self.run_cli("verify", self.policy, os.path.join(self.temp, "c.jsonl"),
+                               "--allow-empty")
+        self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
+
+    def test_a_call_with_no_arguments_is_a_complete_read(self):
+        # the document said everything it had about that call: the checks that read arguments have
+        # nothing to read, which --coverage names, but the read is whole and the run is green
+        lines = "".join(json.dumps({"type": "tool_call", "tool": "web_search"}) + "\n"
+                        for _ in range(30))
+        result = self.verify("d.jsonl", lines)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("within-policy", result.stdout)

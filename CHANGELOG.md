@@ -6,7 +6,9 @@ known before anyone concludes their evidence changed.
 
 ## Unreleased
 
-Fixes and controls landed after 1.8.0. None of them changes a published hash.
+Fixes and controls landed after 1.8.0. One published hash changes: the `broken` example, whose evidence holds a
+line that does not parse, now reports "partial evidence" as its verdict instead of "within-policy", so its
+`report_sha256` is new (FACTS §6 carries it). Every other published hash is unchanged.
 
 **The stamp**
 - `index.html` and `build.json` are written to a temporary name and renamed into place. They were
@@ -15,6 +17,22 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
 - The check that the stamp took was `assert stamped() == target`: an `assert` vanishes under
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
+
+**A clean verdict means the whole document was read**
+- `verify` read LangSmith and LangChain exports as unrecognised evidence: a LangSmith file gave "partial evidence,
+  0 events" and exit 1. Both are read now, through the same readers `ingest` uses, and what the reader classified as
+  something other than a tool call (`chain`, `llm`, ...) is declared in the report as `evidence.not_modelled`.
+- A record the reader could not classify - a run type outside the documented enum, a record that is not an event -
+  makes the verdict "partial evidence", and the exit code 3. Before, such a run was either unreadable or counted as
+  clean.
+- **The exit codes changed for a partial read and for an empty one: 1 became 3.** 0 is the code that lets a build go
+  green, and "within-policy" is a claim about what this tool saw; a document it could not read in full does not get 0.
+  1 keeps its meaning, a finding about the agent. `--allow-partial` accepts a partial read, `--allow-empty` an empty
+  one, `--allow-parse-errors` lines that did not parse. `ingest` returns 3 rather than 2 when it finds nothing it can
+  read: 2 is argparse in this tool.
+- The report's own `verdict` field says "partial evidence" now instead of "within-policy" beside an evidence section
+  that said it was not complete: two answers to one question, and the page and the text verdict already gave the other
+  one. Reports whose evidence is partial therefore change their hash.
 
 **One call is one call**
 - A LangChain stream emits up to four events about one tool call (`on_tool_start`, `on_tool_end`,

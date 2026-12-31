@@ -80,7 +80,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 22.7 ms median (21 runs, 3 bursts) at load average 0.3 on 1 core(s), 100,000 in 114.9 ms median
+## 4. Load: 20,000 events in 23.9 ms median (21 runs, 3 bursts) at load average 0.1 on 1 core(s), 100,000 in 111.7 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over that trace in three
@@ -88,8 +88,8 @@ bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 22.7 ms of 21 runs in 3 bursts (22.7-28.7 ms)
-# load: 100000 generated events, 0 violations, median 114.9 ms of 21 runs in 3 bursts (114.9-130.7 ms)
+# load: 20000 generated events, 0 violations, median 23.9 ms of 21 runs in 3 bursts (23.9-27.1 ms)
+# load: 100000 generated events, 0 violations, median 111.7 ms of 21 runs in 3 bursts (111.7-132.8 ms)
 ```
 
 The check pass is not the whole cost of a run, and the page says so rather than leaving a reader to find out. Reading
@@ -139,7 +139,7 @@ this machine are not a comparison - it times the old `pramana.py` and the workin
 generated trace and compares medians. Interleaved, 9 runs each: 20,000 events 32.6 -> 29.0 ms, 100,000 events
 171.6 -> 149.7 ms.
 
-A second run uses a trace five times larger (seed 99). Both land at about 881,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 837,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -261,7 +261,7 @@ CLI's are identical (measured 2026-12-31, pramana 1.8.0, headless Chrome against
 | a write with no approval | `0d0ba167822671d25f119fb63ef292b46126060da2d2a99e7c79ec0d73a88d79` |
 | a clean run | `af171cea8085459036b6912e99da5f188c44d19388a431a6355298de511d2e34` |
 | an agent stuck retrying one call | `8a7b15c06f1acebf7834bd34c6f72717e82dcfec5d04662476b2742b77fad50a` |
-| a trace with a broken line | `d07bed4dfc9015fe0c9129f29be4982a85b4726b3634c8df3f25d0b2a82b1750` |
+| a trace with a broken line | `466da37d512b4fb05b038fcf0901d6bdcdcbe0348927fff34b521c3c993962e8` |
 
 The name of the evidence file is not part of the hash: the same bytes saved as `a.jsonl` and as `z.jsonl` report
 the same `report_sha256`, and a parse error names the file's position and a digest of its content rather than its
@@ -299,7 +299,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 419 tests ... OK
+# Ran 423 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

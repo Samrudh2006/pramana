@@ -419,16 +419,25 @@
 
   function verdictClass(report) {
     if (!report || report.error) return "none";
-    if (report.evidence && report.evidence.parse_errors && report.evidence.parse_errors.length) return "none";
+    if (partial(report)) return "none";
     if (report.verdict === "drift") return "drift";
     if (report.verdict === "within-policy") return "clean";
     return "none";
   }
 
   // a run whose evidence did not fully parse must not wear a clean verdict
+  /* A read that is not complete is not a clean verdict, and the report says so itself now: the
+     verdict field carries "partial evidence" when the evidence held lines that did not parse or
+     records the reader could not classify. The page only has to render it. */
+  function partial(report) {
+    var e = (report && report.evidence) || {};
+    return Boolean((e.parse_errors && e.parse_errors.length) ||
+                   (e.unclassified && Object.keys(e.unclassified).length));
+  }
+
   function verdictWord(report) {
     if (report.error) return "could not run";
-    if (report.evidence && report.evidence.parse_errors && report.evidence.parse_errors.length) return "partial evidence";
+    if (partial(report)) return "partial evidence";
     return report.verdict;
   }
 
@@ -518,7 +527,7 @@
           "the record. <b>Copy report JSON</b> has all of them.</p>";
       }
     } else if (report.verdict === "no-evidence") {
-      html += '<p class="idle">No events in that evidence. An empty trace is not a pass, and the command line exits 1 here.</p>';
+      html += '<p class="idle">No events in that evidence. An empty trace is not a pass: the command line exits 3 here, cannot decide, and --allow-empty is how a run says it meant it.</p>';
     } else if (report.evidence.parse_errors.length) {
       var unreadable = report.evidence.parse_errors.length;
       html += '<p class="idle"><b>Within policy on the events that parsed.</b> ' + unreadable +
