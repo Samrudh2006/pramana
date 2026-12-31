@@ -518,8 +518,10 @@
     } else if (report.verdict === "no-evidence") {
       html += '<p class="idle">No events in that evidence. An empty trace is not a pass, and the command line exits 1 here.</p>';
     } else if (report.evidence.parse_errors.length) {
-      html += '<p class="idle"><b>Within policy on the events that parsed.</b> ' + report.evidence.parse_errors.length +
-        " line(s) of evidence could not be read, so this is not a clean run: the command line exits 1 here.</p>";
+      var unreadable = report.evidence.parse_errors.length;
+      html += '<p class="idle"><b>Within policy on the events that parsed.</b> ' + unreadable +
+        (unreadable === 1 ? " line of evidence could not be read" : " lines of evidence could not be read") +
+        ", so this is not a clean run: the command line exits 1 here.</p>";
     } else {
       html += '<p class="idle"><b>Within policy.</b> Nothing in this evidence breaks a declared clause.</p>';
     }

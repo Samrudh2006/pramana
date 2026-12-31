@@ -24,6 +24,9 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   is. A Windows checkout holds CRLF where the commit holds LF, so the guard reported an unchanged
   verifier as a new one on that platform only.
 
+**The page**
+- The partial-evidence note read "1 line(s) of evidence could not be read". It says "1 line" or "3 lines".
+
 **The verifier record**
 - `check_asset_version.py` compared `build.json`'s `pramana_sha256` with the working tree, so the
   first change to `pramana.py` after the record was added could not pass the gate: the record names
