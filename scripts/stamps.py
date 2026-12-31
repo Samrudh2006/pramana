@@ -17,7 +17,32 @@ from __future__ import annotations
 
 import datetime
 import os
+import subprocess
 import sys
+
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def first_commit_epoch(repo: str = REPO) -> int:
+    """The timestamp of the repository's first commit, or 0 when this is not a clone.
+
+    Used to recognise an environment leak: an epoch that predates the first commit cannot be the
+    date of anything in this repository, so it is a variable someone exported rather than a fact
+    about the artefact. This sandbox exports 1641013200 - 2022-01-01 - against a first commit in
+    December 2026.
+    """
+    try:
+        out = subprocess.run(["git", "-C", repo, "log", "--reverse", "--format=%ct"],
+                             capture_output=True, text=True)
+    except OSError:
+        return 0
+    if out.returncode != 0 or not out.stdout.strip():
+        return 0
+    try:
+        return int(out.stdout.split()[0])
+    except ValueError:
+        return 0
 
 
 def epoch_stamp() -> str:
@@ -34,6 +59,16 @@ def epoch_stamp() -> str:
     except ValueError:
         print("warning: SOURCE_DATE_EPOCH=%r is not an integer number of seconds, so it cannot date "
               "this document; the stamp comes from the input instead" % raw, file=sys.stderr)
+        return ""
+    first = first_commit_epoch()
+    if first and seconds < first:
+        print("warning: SOURCE_DATE_EPOCH=%s is %s, earlier than this repository's first commit "
+              "(%s), so it cannot date anything here - it is an exported variable, not a fact about "
+              "the artefact. It is refused and the stamp comes from the input instead."
+              % (raw.strip(),
+                 datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime("%Y-%m-%d"),
+                 datetime.datetime.fromtimestamp(first, datetime.timezone.utc).strftime("%Y-%m-%d")),
+              file=sys.stderr)
         return ""
     moment = datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc)
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -53,11 +88,17 @@ def stamp(source: str = "", say=None) -> str:
     """
     epoch = epoch_stamp()
     if source:
+        if say is not None:
+            say("note: stamp %s comes from the measurement this document describes, not from a build "
+                "variable: a date beside numbers has to be the date of the numbers" % source)
         if epoch and epoch != source and say is not None:
             say("note: this document is dated %s, the date of the measurement it describes, not "
                 "SOURCE_DATE_EPOCH's %s: the variable dates a build, and the numbers were taken on "
                 "the day they were taken" % (source, epoch))
         return source
+    if say is not None:
+        say("note: stamp %s comes from SOURCE_DATE_EPOCH, this document having no measurement to "
+            "inherit a date from" % (epoch or "(none)"))
     return epoch
 
 

@@ -2477,6 +2477,22 @@ class TheFiguresStampIsTheMeasurements(unittest.TestCase):
         measurement = _json.load(open(os.path.join(HERE, "results", "measurement.json"), encoding="utf-8"))
         self.assertEqual(figures.get("generated"), measurement.get("generated"))
 
+    def test_an_epoch_older_than_the_first_commit_is_refused_as_an_environment_leak(self):
+        # this sandbox exports 1641013200, which is 2022-01-01, against a first commit in December
+        # 2026: a variable that predates the repository cannot be the date of anything in it
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import stamps
+        old = os.environ.get("SOURCE_DATE_EPOCH")
+        try:
+            os.environ["SOURCE_DATE_EPOCH"] = "1641013200"
+            self.assertEqual(stamps.epoch_stamp(), "", "an epoch from before the first commit was honoured")
+            self.assertEqual(stamps.stamp("2026-12-30T22:18:50Z"), "2026-12-30T22:18:50Z")
+        finally:
+            if old is None:
+                os.environ.pop("SOURCE_DATE_EPOCH", None)
+            else:
+                os.environ["SOURCE_DATE_EPOCH"] = old
+
     def test_a_malformed_source_date_epoch_is_printed_not_ignored(self):
         sys.path.insert(0, os.path.join(HERE, "scripts"))
         import stamps
