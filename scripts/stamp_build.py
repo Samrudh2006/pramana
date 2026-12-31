@@ -135,9 +135,14 @@ def main(argv: list[str]) -> int:
     io.open(PAGE, "w", encoding="utf-8").write(html)
     assert stamped() == target
 
+    import hashlib
     payload = {
         "commit": target,
         "short": target[:7],
+        # the verifier the page fetches, by its bytes: the key names a build, and a reader can check
+        # that the pramana.py the page loads is the one this build recorded - a key that resolves to
+        # a 200 can still serve a different bundle
+        "pramana_sha256": hashlib.sha256(io.open(os.path.join(HERE, "pramana.py"), "rb").read()).hexdigest(),
         "note": "the stamp commit that follows changes only this file and the meta tag",
     }
     io.open(BUILD, "w", encoding="utf-8").write(json.dumps(payload, indent=2) + "\n")

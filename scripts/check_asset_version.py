@@ -96,15 +96,33 @@ def main(argv: list[str] | None = None) -> int:
     # and the page links to several of them. So a commit that changes any of them changes what a
     # reader gets, while the stamp still named the build before it - found 2026-12-31 when two
     # docs-only commits left the live meta tag two commits behind the file it links to.
+    # A shallow clone answers with the tip whatever the pathspec says - measured on a depth-1 clone
+    # of this repository, which reported the stamp commit itself as the newest commit that changed a
+    # published file. So the comparison is skipped there and the reason printed, rather than failing
+    # on an answer the clone cannot support: the CI job that runs every gate fetches full history,
+    # and this job's matrix does not need to.
     if is_shallow(args.repo):
-        # the answer below would be the tip because that is all this clone holds, which reads as
-        # "the stamp is current" when the question could not be asked
-        print("  - this clone is shallow, so the stamp cannot be checked against the newest "
-              "published commit: fetch with full history (actions/checkout fetch-depth: 0)")
-    newest = newest_published_commit(args.repo)
+        print("note: this clone is shallow, so the stamp cannot be checked against the newest "
+              "published commit; the check runs where full history is fetched")
+        newest = ""
+    else:
+        newest = newest_published_commit(args.repo)
     if newest and newest[:7] != build.get("short"):
         problems.append("the stamp names build %s, but the newest commit that changed a published "
                         "file is %s: run python3 scripts/stamp_build.py" % (build.get("short"), newest[:7]))
+
+    # The page fetches pramana.py with that key, so the key names the verifier the browser runs -
+    # but a key that resolves to a 200 can still be serving a different bundle. build.json records
+    # the sha256 of the verifier this build shipped, and this compares the file the page would fetch.
+    recorded = build.get("pramana_sha256")
+    if recorded:
+        import hashlib
+        source = io.open(os.path.join(args.repo, "pramana.py"), "rb").read()
+        actual = hashlib.sha256(source).hexdigest()
+        if actual != recorded:
+            problems.append("build.json records pramana.py as %s but this tree's is %s: the page would "
+                            "fetch a verifier that is not the one this build shipped"
+                            % (recorded[:12], actual[:12]))
 
     footer = FOOTER.search(page)
     if not footer:
