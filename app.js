@@ -346,6 +346,7 @@
   var resultEl = $("result");
   var verifyBtn = $("verify");
   var copyBtn = $("copy-report");
+  var downloadBtn = $("download-report");
   var examples = $("examples");
   var runList = $("run-list");
   var railEmpty = $("rail-empty");
@@ -449,6 +450,7 @@
       resultEl.innerHTML = '<div class="verdict-top"><span class="verdict-word none">could not run</span></div>' +
         '<p class="idle">' + esc(report.error) + "</p>";
       copyBtn.hidden = true;
+      downloadBtn.hidden = true;
       return;
     }
     var cls = verdictClass(report);
@@ -539,6 +541,7 @@
     }
     resultEl.innerHTML = html;
     copyBtn.hidden = false;
+    downloadBtn.hidden = false;
   }
 
   /* ------------------------------------------------------------------ */
@@ -719,6 +722,23 @@
 
     verifyBtn.addEventListener("click", run);
 
+    downloadBtn.addEventListener("click", function () {
+      var r = runs.filter(function (x) { return x.id === activeId; })[0];
+      if (!r) return;
+      /* the same bytes the copy button puts on the clipboard, and the same document the command
+         line writes: a verdict that can be attached to a ticket rather than retyped */
+      var text = JSON.stringify(r.report, null, 2) + "\n";
+      var name = ((r.report && r.report.policy && r.report.policy.id) || "pramana") + "-report.json";
+      var blob = new Blob([text], {type: "application/json"});
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    });
     copyBtn.addEventListener("click", function () {
       var r = runs.filter(function (x) { return x.id === activeId; })[0];
       if (!r) return;
