@@ -847,6 +847,23 @@ A page that is slow is not a page that is broken, and this is the difference the
 is still synchronous, and 100,000 events still take about 2.5 s in the tab. What the gate protects is
 that the page says so while it happens.
 
+## A wrapped export is read, and a document that already reads is not guessed at
+
+Exports arrive wrapped: `{"events": [...]}`, `{"records": [...]}`. Measured before:
+`{"events": [{"type": "tool_call", "tool": "shell"}]}` made `ingest` print "error: no tool calls
+found in the input" and exit 2 - the sentence for an export holding nothing, when the records were
+one key down. A stranger reads that as "my export is empty" and stops.
+
+`unwrap_records()` reads the inner list when the top level is an object with exactly one key whose
+value is a non-empty list of objects, and `ingest` only asks it after `detect_format()` has failed:
+a document that already reads as an export is never unwrapped, because which of two top-level
+things was the evidence would be a choice this tool made rather than a fact about the file. A
+wrapper with two keys and a wrapper holding strings are both still refused, and the tests hold all
+three cases.
+
+The summary names what it read - `"format": "evidence in events"` - so the answer says where the
+records came from rather than pretending the file was always a bare list.
+
 ## The text verdict is bounded, and the record is not
 
 The text verdict is a reading surface and the report is the record: the page's table stops at 100

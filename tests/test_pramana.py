@@ -5850,3 +5850,50 @@ class TheTextVerdictIsBoundedAndTheRecordIsNot(unittest.TestCase):
             as_json = self.run_cli("verify", policy, trace, "--json")
             self.assertEqual(as_json.returncode, 1, as_json.stdout + as_json.stderr)
             self.assertEqual(len(json.loads(as_json.stdout)["violations"]), 5000)
+
+
+class AWrappedExportIsRead(unittest.TestCase):
+    """Exports arrive wrapped, and a wrapper was refused as if the export were empty.
+
+    Measured before: `{"events": [{"type": "tool_call", "tool": "shell"}]}` made `ingest` print
+    "error: no tool calls found in the input" and exit 2 - the sentence for an export with nothing
+    in it, when the records were one key down. The unwrapping is deliberately narrow: one key, a
+    non-empty list of objects, and only for a document no reader already identifies, so an export
+    that reads is never guessed at.
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + list(args),
+                              capture_output=True, text=True)
+
+    def ingest(self, temp, name, body):
+        path = os.path.join(temp, name)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(body))
+        out = os.path.join(temp, name + ".jsonl")
+        return self.run_cli("ingest", path, "--out", out), out
+
+    def test_one_wrapper_key_holding_records_is_read(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result, out = self.ingest(temp, "wrapped.json",
+                                      {"events": [{"type": "tool_call", "tool": "shell", "args": {}}]})
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            summary = json.loads(result.stdout)
+            self.assertEqual(summary["tool_calls"], 1)
+            self.assertEqual(summary["files"][0]["format"], "evidence in events")
+            with open(out, encoding="utf-8") as fh:
+                written = [json.loads(line) for line in fh if line.strip()]
+            self.assertEqual(written[0]["tool"], "shell")
+
+    def test_two_keys_are_not_guessed_at(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result, _ = self.ingest(temp, "two.json",
+                                    {"events": [{"type": "tool_call", "tool": "shell", "args": {}}],
+                                     "meta": {"v": 1}})
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("no tool calls found in the input", result.stderr)
+
+    def test_a_wrapper_holding_strings_is_not_unwrapped(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result, _ = self.ingest(temp, "strings.json", {"events": ["a", "b"]})
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)

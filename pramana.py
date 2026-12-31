@@ -1761,6 +1761,29 @@ def detect_format(text: str) -> str:
     return ""
 
 
+def unwrap_records(text: str):
+    """A wrapper object's records, as text the readers can take; or (None, "").
+
+    Exports arrive wrapped: `{"events": [...]}`, `{"records": [...]}`. Measured before this: such a
+    file was refused with "no tool calls found in the input", which reads as "your export is empty"
+    when the truth is that the records were one key down. Only a document this tool could not
+    identify is unwrapped, and only when it holds exactly one key whose value is a non-empty list of
+    objects - a document that already reads as an export is never guessed at, and neither is one
+    whose top level carries several things, because which of them is the evidence would be a choice
+    this tool made rather than a fact about the file.
+    """
+    try:
+        doc = json.loads(text)
+    except (ValueError, TypeError):
+        return None, ""
+    if not isinstance(doc, dict) or len(doc) != 1:
+        return None, ""
+    key, value = next(iter(doc.items()))
+    if not isinstance(value, list) or not value or not all(isinstance(item, dict) for item in value):
+        return None, ""
+    return json.dumps(value), str(key)
+
+
 def ambiguous_session_names(files) -> str:
     """A sentence when two files in one directory differ only in the case of their names, or "".
 
@@ -1892,6 +1915,11 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
             # invented call is written into the evidence the next command reads.
             skipped.append({"file": label, "reason": "a pramana report, not evidence"})
             continue
+        wrapped_key = ""
+        if not detect_format(text):
+            inner, wrapped_key = unwrap_records(text)
+            if inner is not None:
+                text = inner
         chosen = fmt if fmt in ("otel", "openai") else detect_format(text)
         if chosen:
             try:
@@ -1944,7 +1972,9 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
         # session cannot cover a call in another once they are merged
         for event in found:
             event["source"] = label
-        per_file.append({"file": label, "format": chosen, "events": len(found)})
+        per_file.append({"file": label,
+                         "format": chosen + (" in " + wrapped_key if wrapped_key else ""),
+                         "events": len(found)})
         events.extend(found)
     return events, per_file, skipped
 

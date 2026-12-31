@@ -16,6 +16,13 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**A wrapped export is read**
+- `{"events": [...]}`, `{"records": [...]}` and the other single-key wrappers an export arrives in
+  were refused with "no tool calls found in the input" and exit 2 - the sentence for an export with
+  nothing in it, when the records were one key down. `ingest` unwraps one key holding a non-empty
+  list of objects, and only for a document no reader already identifies, so an export that reads is
+  never guessed at; a wrapper with two keys, or one holding strings, is still refused.
+
 **The text verdict is bounded, and the report is not**
 - A trace of 5,000 denied calls printed 15,003 lines and 644 KB of findings, and the verdict - the
   line a reader came for - is printed last, so a CI log that truncates loses it first. The text
