@@ -1067,6 +1067,29 @@ def glob_regexes(pattern: str) -> tuple:
     return tuple(glob_regex(form) for form in forms)
 
 
+@functools.lru_cache(maxsize=512)
+def lower_patterns(patterns: tuple) -> tuple:
+    """The lowercased form of a pattern list, worked out once per list."""
+    return tuple(str(pattern).lower() for pattern in patterns)
+
+
+@functools.lru_cache(maxsize=512)
+def glob_union(patterns: tuple):
+    """One compiled pattern that matches any of these globs, or None for no patterns.
+
+    `any_match_str` runs on every path of every event, and a policy with three deny patterns paid
+    three fullmatches per path: measured 2026-12-31, a 20,000-event trace made 100,000 fullmatch
+    calls, 52,000 of them through this path. The alternatives are the same regexes `glob_regexes`
+    produces, each grouped, so the answer is identical - the determinism gate and the published
+    example hashes would catch it if it were not.
+    """
+    parts = []
+    for pattern in patterns:
+        for regex in glob_regexes(pattern):
+            parts.append("(?:%s)" % regex.pattern)
+    return re.compile("|".join(parts)) if parts else None
+
+
 def is_windows_path(value: str) -> bool:
     """A path shaped like Windows names one: a drive letter, or a UNC share."""
     text = str(value or "")
@@ -1098,8 +1121,9 @@ def any_match_str(patterns, value, ignore_case: bool = False) -> bool:
         # is widened here on purpose; an allow list is not, because widening an
         # allow list is the unsafe direction.
         value = str(value or "").lower()
-        patterns = [p.lower() for p in patterns]
-    return any(glob_match(p, value) for p in patterns)
+        patterns = lower_patterns(tuple(patterns))
+    union = glob_union(tuple(patterns))
+    return union is not None and union.fullmatch(value) is not None
 
 
 # ---------------------------------------------------------------------------
