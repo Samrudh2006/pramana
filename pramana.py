@@ -976,7 +976,20 @@ def validate_policy(policy: dict) -> list:
             else:
                 warnings.append(f"declared.paths.{key} is an empty list, so it denies nothing and no read check fires")
             continue
-        for entry in entries:
+        for position, entry in enumerate(entries, 1):
+            if not isinstance(entry, str):
+                # str() of a dict or a number is a pattern that matches no path, and the read_deny
+                # direction is the one that stands between a trace and a private key: an object
+                # written the way a clause is spelled elsewhere left a read of /tmp/work/.env clean.
+                shown = json.dumps(entry)
+                if len(shown) > 60:
+                    shown = shown[:57] + "..."
+                effect = ("denies nothing and a read it was meant to stop reads as clean"
+                          if key == "read_deny" else "allows nothing, so a write under it is outside the allow list")
+                warnings.append(
+                    f"declared.paths.{key} entry {position} is {shown}, not a path pattern: the check compares "
+                    f"paths as strings, so this entry {effect}")
+                continue
             text = str(entry)
             if text != text.strip():
                 warnings.append(

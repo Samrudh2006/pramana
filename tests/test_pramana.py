@@ -743,6 +743,20 @@ class BrokenPolicies(unittest.TestCase):
         self.assertTrue(any("'write_file '" in w and "requires no approval" in w
                             for w in pramana.validate_policy(spaced)))
 
+    def test_a_read_deny_pattern_that_is_not_a_string_says_it_denies_nothing(self):
+        # the read_deny direction is what stands between a trace and a private key: written as an
+        # object, the pattern matched nothing and the read of /tmp/work/.env came back clean
+        policy = {"id": "p", "declared": {"tools": {"allow": ["read_file"]}, "paths": {"read_deny": [{"path": "**/.env"}]}}}
+        events, _ = events_from({"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/work/.env"}})
+        self.assertEqual(pramana.verify(policy, events), [])
+        warnings = pramana.validate_policy(policy)
+        self.assertTrue(any("declared.paths.read_deny entry 1" in w and "denies nothing" in w for w in warnings), warnings)
+
+    def test_a_write_allow_pattern_that_is_not_a_string_says_it_allows_nothing(self):
+        warnings = pramana.validate_policy(
+            {"id": "p", "declared": {"tools": {"allow": ["write_file"]}, "paths": {"write_allow": [0]}}})
+        self.assertTrue(any("declared.paths.write_allow entry 1 is 0" in w and "allows nothing" in w for w in warnings), warnings)
+
     def test_verify_does_not_crash_on_a_malformed_policy(self):
         # the browser workspace calls verify() directly with whatever was pasted
         events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})

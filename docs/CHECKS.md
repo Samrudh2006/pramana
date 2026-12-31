@@ -1238,6 +1238,13 @@ this run's output, say something a reader would take as contradicting it?** If i
 test for it asserts what the surface renders, not what the source says: a text match on `app.js` passes on a page that
 never showed the line.
 
+## A path pattern that is not a string denies nothing
+
+The tool clauses got this guard first; the path clauses had the same hole and the higher stakes. `read_deny:
+[{"path": "**/.env"}]` matched no path at all, so a read of `/tmp/work/.env` came back **within-policy, exit 0, no
+warning**, with that entry the only thing standing between the trace and the key. `[0]` did the same. The `write_allow`
+direction is stricter rather than a hole, and the sentence says so in either direction.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
@@ -1246,6 +1253,9 @@ rather than discovering them:
 - **`v1.0.0`'s tagger name is `Samrudh2006`**, his GitHub handle, rather than his full name. The tagger email is his
   (`samrudhdwivedula12@gmail.com`), so the credit is right and the tag is left alone: rewriting a pushed tag costs more
   than the inconsistency. Every other tag - 12 of the 13 - carries the full name.
+- **`16b98e2` is red on the timing job**, for a fault fixed in the next commit. Its workflow read the load gate's exit
+  code in a `bash -e` step, so a busy runner's 75 became a failure; `b1b59c8` fixes the step and adds gate 18. The commit
+  is left as it is: a pushed main is not rewritten to turn a red check green.
 - **`99975cd` carries work under a stamp message.** `commit.py` refused the real commit (nothing was staged), the stamp
   step refused too, and the next command committed the staged tree under "build: name commit 7c5ed59". The content is
   right and every gate passed on it; the message is wrong and the stamp it names was stale, corrected on top in
