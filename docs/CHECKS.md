@@ -1169,6 +1169,21 @@ may think. The warning prints above the verdict, on stderr, and travels in the r
 the page renders as its policy-notes block. A gate that reads only the exit code still gets 0 here; the sentence that
 says why is the first line of the run.
 
+## A space in a name is a clause that cannot fire
+
+`deny: ["shell "]` - one trailing space, invisible in the editor and in the diff - denied nothing, because the tool
+check compares names exactly. A policy that allowed shell and denied `"shell "` returned **within-policy, exit 0, no
+warning** for a shell call reading a private key. Same family as the object entry above, found by the same pass: the
+reader's intent is in the string and the string is not what the check compares.
+
+The path clauses have the same shape and the higher stakes: `read_deny: ["**/.env "]` matched nothing, and a read of
+`/tmp/work/.env` came back clean. That pattern is the only thing standing between a trace and a private key.
+
+Both now warn, naming the entry with `repr` so the space is visible in the message itself, and saying which direction the
+hole opens: a deny entry denies nothing, an allow entry allows nothing. The matching is left exactly as it was - a
+warning, not a silent repair - because the tool has no business deciding that a name with a space in it was a typo when
+the author may have meant something the check cannot express.
+
 ## A verdict may not be stated in a form that a caveat elsewhere contradicts
 
 One rule sits under the three page fixes of 2026-12-31, and it is worth stating on its own: the verdict line and

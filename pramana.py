@@ -978,6 +978,10 @@ def validate_policy(policy: dict) -> list:
             continue
         for entry in entries:
             text = str(entry)
+            if text != text.strip():
+                warnings.append(
+                    f"declared.paths.{key} entry {text!r} has a leading or trailing space: the check compares "
+                    "paths exactly, so this entry matches nothing")
             if text.endswith("/") or text.endswith("\\"):
                 # It matched nothing at all, and the sentence said it matched the directory's own
                 # path: evidence paths are compared without a trailing separator, so a policy
@@ -1033,6 +1037,21 @@ def validate_policy(policy: dict) -> list:
                 warnings.append(
                     f"declared.tools.allow entry {position} is {shown}, not a tool name: the check compares "
                     "tool names as strings, so this entry allows nothing")
+    # A trailing space is invisible in most editors and in every diff, and the comparison is
+    # exact: `deny: ["shell "]` denies nothing, so a shell call reads as allowed with no
+    # warning at all. The path clauses have the same shape, and there the pattern is what
+    # stands between a trace and a private key.
+    for key in ("allow", "deny"):
+        entries = tools.get(key)
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, str) or entry == entry.strip() or not entry.strip():
+                continue
+            effect = ("denies nothing" if key == "deny" else "allows nothing")
+            warnings.append(
+                f"declared.tools.{key} entry {entry!r} has a leading or trailing space: the check compares "
+                f"tool names exactly, so this entry {effect}")
     # A boolean clause given a string or a number is read by Python's truthiness, and "false" is
     # a non-empty string: a reader who wrote it meant the check off and got it on. Naming the
     # reading is the only way they can see which of the two they got.

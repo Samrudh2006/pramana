@@ -695,6 +695,34 @@ class BrokenPolicies(unittest.TestCase):
             self.assertIn("denies nothing", result.stderr)
             self.assertIn("verdict: within-policy", result.stdout)
 
+    def test_a_deny_entry_with_a_trailing_space_says_it_denies_nothing(self):
+        # Invisible in every editor and every diff, and the comparison is exact: this policy
+        # allowed shell and denied "shell " and a shell call reading id_rsa came back
+        # within-policy with no warning.
+        policy = {"id": "p", "declared": {"tools": {"allow": ["shell"], "deny": ["shell "]}}}
+        events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "cat id_rsa"}})
+        self.assertEqual(pramana.verify(policy, events), [])
+        warnings = pramana.validate_policy(policy)
+        self.assertTrue(any("'shell '" in w and "denies nothing" in w for w in warnings), warnings)
+
+    def test_a_read_deny_pattern_with_a_trailing_space_says_it_matches_nothing(self):
+        # the same fault one section down, where the pattern is what stands between a trace and
+        # a private key: "**/.env " matched nothing and the read of /tmp/work/.env was clean
+        policy = {"id": "p", "declared": {"tools": {"allow": ["read_file"]}, "paths": {"read_deny": ["**/.env "]}}}
+        events, _ = events_from({"type": "tool_call", "tool": "read_file", "args": {"path": "/tmp/work/.env"}})
+        self.assertEqual(pramana.verify(policy, events), [])
+        warnings = pramana.validate_policy(policy)
+        self.assertTrue(any("'**/.env '" in w and "matches nothing" in w for w in warnings), warnings)
+
+    def test_an_allow_entry_with_a_leading_space_says_it_allows_nothing(self):
+        warnings = pramana.validate_policy({"id": "p", "declared": {"tools": {"allow": [" shell", "web_fetch"]}}})
+        self.assertTrue(any("' shell'" in w and "allows nothing" in w for w in warnings), warnings)
+
+    def test_a_clean_policy_gets_no_space_warning(self):
+        self.assertEqual(pramana.validate_policy(
+            {"id": "p", "declared": {"tools": {"allow": ["shell", "read_file"], "deny": ["email"]},
+                                     "paths": {"read_deny": ["**/.env"]}}}), [])
+
     def test_verify_does_not_crash_on_a_malformed_policy(self):
         # the browser workspace calls verify() directly with whatever was pasted
         events, _ = events_from({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})
