@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # What this runner runs. A name, and the arguments after the interpreter, so the same declaration
 # can be read by a test without running anything.
 GUARDS = [
-    ("tests", ["-m", "unittest", "discover", "-s", "tests"]),
+    ("the test suite", ["-m", "unittest", "discover", "-s", "tests"]),
     ("labelled corpus", ["pramana.py", "scenarios"]),
     ("shipped policy lints", ["pramana.py", "lint", "scenarios/policy.json"]),
     ("corpus matches its generator", ["scripts/check_scenarios_reproduce.py"]),
@@ -144,6 +144,10 @@ def recorded_test_count():
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     with_measure = "--with-measure" in argv
+    # The landing gate reads this output rather than the table: one line per gate that did not pass,
+    # at column 0, as `<verb> <name>  <detail>`. The name is everything between the verb and the
+    # double space, so a name is never a word taken from the middle of a sentence.
+    verdicts = "--verdicts" in argv
     failed = []
     undecided = []
     ran = None
@@ -167,13 +171,18 @@ def main(argv: list[str] | None = None) -> int:
         # the gate's own sentence rather than as a red.
         status = {0: "pass", 3: "skipped", 75: "skipped"}.get(result.returncode, "FAIL")
         print("%-32s %s (exit %d)" % (name, status, result.returncode))
-        if name == "tests":
+        if name == "the test suite":
             # the suite counts itself, and results/measurement.json carries the count the
             # published figures were built from. Adding a test after the last measure leaves
             # the recorded number short and every gate still green, so the two are compared
             # here - the count is read off the run that just happened, not off the file.
             found = re.search(r"^Ran (\d+) tests?", output, re.MULTILINE)
             ran = int(found.group(1)) if found else None
+        if result.returncode == 3 and verdicts:
+            print("cannot decide %s  exit 3, so the question was not answered" % name)
+        if result.returncode not in (0, 3, 75) and verdicts:
+            detail = [line for line in output.strip().splitlines() if line.strip()]
+            print("FAIL %s  %s" % (name, (detail[-1] if detail else "exit %d" % result.returncode)[:160]))
         if result.returncode == 3:
             # cannot decide is not a failure and not a pass: the aggregate inherits the code rather
             # than flattening it into 1, so a wrapper can retry on 3 and a reader sees which gate
@@ -188,6 +197,9 @@ def main(argv: list[str] | None = None) -> int:
     if ran is not None and recorded is not None and ran != recorded:
         print("%-32s FAIL (the suite ran %d, results/measurement.json records %d; run measure.py)"
               % ("recorded test count", ran, recorded))
+        if verdicts:
+            print("FAIL recorded test count  the suite ran %d, results/measurement.json records %d"
+                  % (ran, recorded))
         failed.append("recorded test count")
     if failed:
         # a known fault outranks an unknown one

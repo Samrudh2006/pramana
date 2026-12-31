@@ -1,0 +1,29 @@
+{
+  "_note": "This lane's landing settings. The gate runs in the working tree; the push is a command the lane names, so a lane with a hooks path or an askpass helper sets it here and this file never holds a credential.",
+  "gate": [
+    "python3",
+    "scripts/check_all.py",
+    "--verdicts"
+  ],
+  "skip": "scripts/land_skip.json",
+  "push": [
+    "/workspace/push-pramana.sh",
+    "{root}"
+  ],
+  "push_env": {},
+  "browser_guards": [
+    "scripts/check_verify_paint.py",
+    "scripts/check_hero_script.py"
+  ],
+  "hidden_binaries": [
+    "chromium",
+    "chromium-browser",
+    "google-chrome",
+    "google-chrome-stable",
+    "chrome",
+    "node",
+    "npx",
+    "playwright"
+  ],
+  "env": {}
+}

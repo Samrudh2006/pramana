@@ -1655,6 +1655,30 @@ arguments carry `command: cat /tmp/work/.env` and a stored script that runs it. 
 `executes_a_command` back to reading every command-shaped field and that file reads `drift` on PRM-004, so the case fails
 when the rule is undone rather than only when it is present.
 
+## Landing through the gate, not past it
+
+`scripts/check_all.py` was read as prose: run it, read the table, push. The table is a report, and a report read by a
+person is not a gate. `scripts/land.py` is the gate: it runs `scripts/check_all.py --verdicts`, reads one line per guard
+that did not pass (`<verb> <name>  <detail>`, the name being everything between the verb and the double space), and
+refuses with the names it refused on.
+
+- the deferrals live in `scripts/land_skip.json`, each an exact guard name and the reason it cannot pass before a commit
+  exists; an entry naming a guard that is not in the tree is a refusal, so a waiver cannot outlive what it excuses.
+  pramana's list is empty, because the runner already names the six guards it does not run.
+- a line the gate cannot read a name from is blocking, never deferred.
+- `--full` also runs the two guards that need node with node hidden from PATH, and each must exit 3. A guard that passes
+  with its tool absent measured nothing.
+
+The push is `/workspace/push-pramana.sh`, outside the tree: it commits, stamps, commits the stamp and pushes, reading the
+remote URL from the standing clone so no credential is in the repository or in `land.json`.
+
+Proved in three steps rather than assumed: `--dry-run` passes and says which environment it ran in; a planted failing
+`TestCase` makes it exit 1 with `REFUSED: 2 guard(s) failed: recorded test count, the test suite`; and
+`scripts/land_selftest.py --full` plants both faults itself - the red suite and a browser guard that reports a pass with
+node hidden - and requires each to be caught, exit 0. The planted test is a `unittest.TestCase`, not a bare function: this
+lane's suite collects classes, and the first version of the selftest planted a function that ran nothing and read as a
+pass.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
