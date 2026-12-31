@@ -5446,6 +5446,24 @@ class ASarifLinePointsAtTheEvidenceTheReportRead(unittest.TestCase):
             self.assertEqual(results[0]["locations"][0]["physicalLocation"]["region"]["startLine"], 2)
 
 
+class AnEvidencePathThatCannotBeReadSaysSo(unittest.TestCase):
+    def test_a_symlink_that_points_at_itself_is_a_sentence_not_a_traceback(self):
+        # a person tidying a folder makes this by accident; it answered with an OSError traceback
+        # and no exit code a script could act on
+        with tempfile.TemporaryDirectory() as tmp:
+            policy_path = os.path.join(tmp, "policy.json")
+            loop = os.path.join(tmp, "loop.jsonl")
+            with open(policy_path, "w") as handle:
+                json.dump({"id": "p", "declared": {"tools": {"allow": ["email"], "deny": ["shell"]}}}, handle)
+            os.symlink(loop, loop)
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                                     policy_path, loop], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("cannot read", result.stderr)
+            self.assertIn("Too many levels of symbolic links", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+
+
 class ABaselinePathThatIsNotAReportSaysSo(unittest.TestCase):
     def test_a_directory_as_the_baseline_is_a_sentence_not_a_traceback(self):
         # pointing --baseline at the folder the reports live in is the easy mistake; it answered

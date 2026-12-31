@@ -1301,6 +1301,17 @@ It says "baseline is not UTF-8 text" with the reason and exits 2. A baseline is 
 refusing with a sentence is the honest answer, and the decode that tolerates UTF-16 stays where it belongs, on the
 evidence and the policy, which people write in other editors.
 
+## A file that cannot be read is a sentence, not a traceback
+
+A symlink pointing at itself - the thing a person makes by accident while tidying a folder - answered `verify` with
+`OSError: [Errno 40] Too many levels of symbolic links` and a Python traceback. Every other bad path in the tool has a
+sentence and exit 2; this one did not, because the read was the one place that trusted the filesystem.
+
+It now says "cannot read <path>: Too many levels of symbolic links" and exits 2, the code for a bad path argument. The
+sweep that found it ran every command with a directory where a file was expected as well: `lint`, `policy-diff`, `verify`,
+`export`, `ingest`, `derive` and `--baseline` all answer with a sentence now, and the baseline and the evidence read are
+the last two that did not.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known

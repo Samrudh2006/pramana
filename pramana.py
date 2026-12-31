@@ -706,7 +706,14 @@ def load_evidence(path: str, notes=None, readers=None):
     events = []
     errors = []
     for file_index, full in enumerate(files):
-        raw = read_evidence_bytes(full)
+        try:
+            raw = read_evidence_bytes(full)
+        except OSError as exc:
+            # A symlink that points at itself is a mistake a person makes while tidying a folder,
+            # and it answered with an OSError traceback: the tool admitting it did not consider the
+            # input, with no sentence and no exit code a script can act on.
+            raise ValueError(f"cannot read {full}: {exc.strerror or exc}")
+
         text, faults, encoding = decode_evidence_and_faults(raw)
         if faults:
             errors.append({
