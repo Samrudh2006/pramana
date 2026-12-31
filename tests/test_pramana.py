@@ -2444,6 +2444,54 @@ class ReportToStdoutIsStdout(unittest.TestCase):
             self.assertEqual(to_stdout.stdout, fh.read())
 
 
+class TheFiguresStampIsTheMeasurements(unittest.TestCase):
+    """`results/figures.json` carried the moment it was rendered, not the date of the numbers.
+
+    A re-render after an unrelated change moved the stamp away from the figures beside it, so the
+    document claimed to be newer than the measurement it reproduces. The stamp is now inherited from
+    the measurement, which also makes the render deterministic: two runs with a sleep between them
+    produce the same bytes, whatever the clock says.
+    """
+
+    def render(self, env=None):
+        import tempfile
+        out = tempfile.mkdtemp()
+        result = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "render_figures.py")],
+                                capture_output=True, text=True, cwd=HERE,
+                                env=dict(os.environ, **(env or {})))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(os.path.join(HERE, "results", "figures.json"), "rb") as fh:
+            return fh.read(), out, result
+
+    def test_two_renders_with_a_sleep_between_are_byte_identical(self):
+        import time as _time
+        first, _d1, _r1 = self.render()
+        _time.sleep(1.1)
+        second, _d2, _r2 = self.render()
+        self.assertEqual(first, second, "a re-render changed the document, so it carries a clock")
+
+    def test_the_stamp_is_the_measurements_own(self):
+        import json as _json
+        _bytes, _d, _r = self.render()
+        figures = _json.loads(open(os.path.join(HERE, "results", "figures.json"), encoding="utf-8").read())
+        measurement = _json.load(open(os.path.join(HERE, "results", "measurement.json"), encoding="utf-8"))
+        self.assertEqual(figures.get("generated"), measurement.get("generated"))
+
+    def test_a_malformed_source_date_epoch_is_printed_not_ignored(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import stamps
+        old = os.environ.get("SOURCE_DATE_EPOCH")
+        try:
+            os.environ["SOURCE_DATE_EPOCH"] = "yesterday-ish"
+            self.assertEqual(stamps.epoch_stamp(), "")
+            self.assertEqual(stamps.stamp("2026-12-30T22:18:50Z"), "2026-12-30T22:18:50Z")
+        finally:
+            if old is None:
+                os.environ.pop("SOURCE_DATE_EPOCH", None)
+            else:
+                os.environ["SOURCE_DATE_EPOCH"] = old
+
+
 class TheHeroSheetSaysItIsTheShippedExample(unittest.TestCase):
     """The hero sheet and the verdict pane are two blocks on one screen, both showing a report.
 

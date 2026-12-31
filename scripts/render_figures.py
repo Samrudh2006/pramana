@@ -19,6 +19,8 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from stamps import stamp  # noqa: E402  the one place a generated stamp is minted
 MEASUREMENT = "results/measurement.json"
 EXAMPLES = "results/example-hashes.json"
 OUT = os.path.join(HERE, "results", "figures.json")
@@ -176,6 +178,11 @@ def build():
         "tool": "pramana",
         "version": document.get("tool", {}).get("version"),
         "measurement_generated": document.get("generated"),
+        # the figures describe the measurement, so they carry its date rather than the moment this
+        # script ran: a re-render after an unrelated change used to move the stamp away from the
+        # numbers beside it. SOURCE_DATE_EPOCH still wins, for a reproducible build.
+        "generated": stamp(document.get("generated") or "",
+                           say=lambda message: print(message, file=sys.stderr)),
         "figures": figures,
     }
 

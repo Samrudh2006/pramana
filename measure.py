@@ -32,6 +32,7 @@ import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "scripts"))
 import pramana  # noqa: E402
@@ -715,6 +716,10 @@ def main():
         fh.write("\n")
 
     out = {
+        # The measurement is dated by the clock, and deliberately not by SOURCE_DATE_EPOCH: a
+        # measurement says when these numbers were taken off this machine, and a build variable
+        # that overrode it would make the document lie about that. What is reproducible is the
+        # render, not the timing.
         "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "tool": {"name": "pramana", "version": pramana.VERSION},
         "checks": len(pramana.CHECKS),
