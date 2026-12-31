@@ -16,6 +16,13 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**The text verdict is bounded, and the report is not**
+- A trace of 5,000 denied calls printed 15,003 lines and 644 KB of findings, and the verdict - the
+  line a reader came for - is printed last, so a CI log that truncates loses it first. The text
+  verdict now prints 200 findings and one sentence naming how many more the report holds and its
+  `report_sha256`; `--json` and `--report` carry all of them. The `--baseline` list is bounded the
+  same way. Measured: the same trace prints 605 lines and 25.8 KB.
+
 **An export says what it left out**
 - A MISP export's `info` line reported the capped count, not the report's: a report with 250
   findings produced an event saying "200 violations". Both exports stop at 200 findings, and

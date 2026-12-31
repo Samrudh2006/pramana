@@ -847,6 +847,21 @@ A page that is slow is not a page that is broken, and this is the difference the
 is still synchronous, and 100,000 events still take about 2.5 s in the tab. What the gate protects is
 that the page says so while it happens.
 
+## The text verdict is bounded, and the record is not
+
+The text verdict is a reading surface and the report is the record: the page's table stops at 100
+rows and says so, both exports stop at 200 and say so. The text verdict printed every finding, so a
+trace of 5,000 denied calls printed 15,003 lines and 644 KB - and the verdict is the last thing it
+prints, which means the line a reader came for is the first thing a truncating CI log loses.
+
+Measured before: `verify` over that trace gave 15,003 lines / 644,038 bytes. After: 605 lines /
+25,810 bytes, with one sentence naming the 4,800 findings that are in the report and the
+`report_sha256` that names it, and the verdict line still last and intact.
+
+`TEXT_FINDINGS` is 200, beside `EXPORT_LIMIT`, and the `--baseline` list uses it too. The test holds
+both directions: the text is bounded and the JSON still holds all 5,000 -
+`test_five_thousand_findings_print_a_bounded_text_and_a_whole_json`.
+
 ## An export says what it left out
 
 Both exports stop at 200 findings, and neither said so. Measured before the fix: a report holding

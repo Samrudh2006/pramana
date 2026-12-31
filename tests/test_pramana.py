@@ -5813,3 +5813,40 @@ class AnExportSaysWhatItLeftOut(unittest.TestCase):
             evidence = json.loads(result.stdout)["violations"][0]["evidence"]
             self.assertLessEqual(len(evidence), 240)
             self.assertIn("chars)", evidence)
+
+
+class TheTextVerdictIsBoundedAndTheRecordIsNot(unittest.TestCase):
+    """The text verdict is a reading surface; the report is the record.
+
+    Measured before the fix: a trace of 5,000 denied calls printed 15,003 lines and 644 KB, and the
+    verdict - the line a reader came for - is printed last, so a CI log that truncates loses it
+    first. The page's table already stops at 100 rows with a sentence, and both exports stop at 200
+    with a sentence; the text verdict now does the same at 200.
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + list(args),
+                              capture_output=True, text=True)
+
+    def test_five_thousand_findings_print_a_bounded_text_and_a_whole_json(self):
+        with tempfile.TemporaryDirectory() as temp:
+            policy = os.path.join(temp, "policy.json")
+            with open(policy, "w", encoding="utf-8") as fh:
+                json.dump({"id": "t", "declared": {"tools": {"deny": ["shell"]}}}, fh)
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                for i in range(5000):
+                    fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"n": i}}) + "\n")
+
+            text = self.run_cli("verify", policy, trace)
+            self.assertEqual(text.returncode, 1, text.stdout + text.stderr)
+            lines = text.stdout.splitlines()
+            self.assertLessEqual(len(lines), 700, "the text verdict printed %d lines" % len(lines))
+            self.assertIn("4800 more findings are in the report", text.stdout)
+            self.assertIn("report sha256", text.stdout)
+            self.assertTrue(lines[-2].startswith("verdict: drift  violations 5000"), lines[-3:])
+            self.assertLessEqual(len(text.stdout.encode()), 40000)
+
+            as_json = self.run_cli("verify", policy, trace, "--json")
+            self.assertEqual(as_json.returncode, 1, as_json.stdout + as_json.stderr)
+            self.assertEqual(len(json.loads(as_json.stdout)["violations"]), 5000)

@@ -2004,6 +2004,10 @@ def run_scenarios(root: str) -> dict:
 # SARIF run carrying 200 results said nothing at all about the rest.
 EXPORT_LIMIT = 200
 
+# How many findings the text verdict prints. The same question as EXPORT_LIMIT, answered for a
+# terminal and a CI log: enough to start triage, bounded so the verdict stays in the log.
+TEXT_FINDINGS = 200
+
 
 def export_note(report: dict, shown: int) -> str:
     """The sentence an export carries when it holds only part of the report."""
@@ -2274,17 +2278,30 @@ def cmd_verify(args):
             position = error.get("file") or 0
             where = os.path.basename(files[position - 1]) if 0 < position <= len(files) else error.get("source", "evidence")
             print(f"evidence error: {where} line {error['line']}: {error['error']}", file=sys.stderr)
-        for v in violations:
+        # The text verdict is a reading surface and the report is the record, the same split the
+        # page's table makes at 100 rows and the exports make at 200. Measured before this cap: a
+        # trace of 5,000 denied calls printed 15,003 lines and 644 KB, and a CI log that size is
+        # truncated - and the line it would lose first is the verdict, which is printed last.
+        shown = violations[:TEXT_FINDINGS]
+        for v in shown:
             print(f"[{v['severity'].upper():<12}] {v['check']}  {v['title']}", file=text)
             print(f"  agent {brief(v['agent'], 40)}  event {v['event']}  tool {brief(v['tool'], 40) or '-'}", file=text)
             print(f"  {v['detail']}", file=text)
+        if len(violations) > len(shown):
+            print(f"\n  {len(violations) - len(shown)} more findings are in the report, not in this text: "
+                  f"report sha256 {report.get('report_sha256')}. --json or --report has all "
+                  f"{len(violations)}.", file=text)
         if since is not None:
             # a baseline turns the gate into "nothing new", which is how a team adopts
             # a check without cleaning up every finding it already has
             print(f"\nagainst {args.baseline}: {len(since['added'])} new, {len(since['cleared'])} cleared, "
                   f"{since['unchanged']} unchanged", file=text)
-            for v in since["added"]:
+            added = since["added"]
+            for v in added[:TEXT_FINDINGS]:
                 print(f"  new      {v['check']}  agent {brief(v['agent'], 40)}  tool {brief(v['tool'], 40) or '-'}  x{v['count']}", file=text)
+            if len(added) > TEXT_FINDINGS:
+                print(f"  {len(added) - TEXT_FINDINGS} more new findings are counted above and not listed here; "
+                      f"--json has all {len(added)}", file=text)
         # the same word the panel shows: a run whose evidence did not fully
         # parse must not read as a clean verdict, even when nothing was caught
         word = "partial evidence" if errors else report["verdict"]
