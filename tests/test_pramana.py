@@ -1777,6 +1777,39 @@ class EvidenceErrorsAreNotSwallowed(unittest.TestCase):
             self.assertNotIn("evidence error", result.stderr)
 
 
+class APolicyThatNamesOneKeyTwiceIsRefused(unittest.TestCase):
+    def test_the_policy_reader_refuses_a_repeated_key(self):
+        # "deny": ["shell"], "deny": ["email"] - a merge artefact, or an edit that left the old
+        # line above the new one - kept the last list, so the shell denial visible in the file was
+        # not in the policy the verifier read and the run came back within-policy with no warning.
+        # The evidence reader has refused a repeated key since it met one; the policy reader had
+        # no such rule.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "policy.json")
+            with open(path, "w") as handle:
+                handle.write('{"id": "p", "declared": {"tools": {"allow": ["shell"], '
+                             '"deny": ["shell"], "deny": ["email"]}}}')
+            with self.assertRaises(ValueError) as caught:
+                pramana.load_policy(path)
+            self.assertIn("'deny' twice", str(caught.exception))
+            self.assertIn("last one would win", str(caught.exception))
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "lint", path],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("names the key 'deny' twice", result.stderr)
+
+    def test_a_policy_that_names_each_key_once_still_loads(self):
+        self.assertEqual(pramana.parse_policy_text('{"id": "p", "declared": {"tools": {"allow": ["shell"]}}}')["id"], "p")
+
+    def test_the_page_parses_the_pasted_policy_with_the_same_reader(self):
+        # the page must not answer a policy the command line refuses: its bootstrap calls the
+        # shared parser rather than json.loads, and this is the wiring that keeps it that way
+        with open(os.path.join(HERE, "app.js")) as handle:
+            source = handle.read()
+        self.assertIn("pramana.parse_policy_text(policy_text", source)
+        self.assertNotIn('json.loads(policy_text)', source)
+
+
 class APolicyDiffNamesAClauseThatCannotFire(unittest.TestCase):
     def test_a_diff_reports_the_warnings_the_new_policy_carries(self):
         # "deny added" reads as "now denied" in a diff, and it is not: the entry cannot match, so

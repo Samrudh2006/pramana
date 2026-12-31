@@ -78,6 +78,9 @@
   })();
 
   var PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
+  /* The page parses the pasted policy with pramana.parse_policy_text, the same reader the command
+     line uses: a policy that names one key twice is refused there, and the page must not answer it
+     with a verdict the command line would never print. */
   var BOOTSTRAP = [
     "import sys, json",
     'if "/" not in sys.path:',
@@ -86,9 +89,9 @@
     "",
     "def _pramana_run(policy_text, trace_text):",
     "    try:",
-    "        policy = json.loads(policy_text)",
+    "        policy = pramana.parse_policy_text(policy_text, 'policy')",
     "    except Exception as exc:",
-    '        return json.dumps({"error": "policy is not valid JSON: " + str(exc)})',
+    '        return json.dumps({"error": str(exc)})',
     "    problem = pramana.policy_problem(policy)",
     "    if problem:",
     '        return json.dumps({"error": problem})',
@@ -102,10 +105,10 @@
     "",
     "def _pramana_policy_diff(old_text, new_text, trace_text):",
     "    try:",
-    "        old = json.loads(old_text)",
-    "        new = json.loads(new_text)",
+    "        old = pramana.parse_policy_text(old_text, 'old policy')",
+    "        new = pramana.parse_policy_text(new_text, 'new policy')",
     "    except Exception as exc:",
-    '        return json.dumps({"error": "policy is not valid JSON: " + str(exc)})',
+    '        return json.dumps({"error": str(exc)})',
     '    for label, policy in (("old", old), ("new", new)):',
     "        problem = pramana.policy_problem(policy)",
     "        if problem:",

@@ -770,6 +770,29 @@ def write_text(path: str, text: str) -> str:
         return f"{path}: {exc.strerror or exc}"
 
 
+def parse_policy_text(text: str, where: str = "policy") -> dict:
+    """A policy from text, refusing a key that appears twice.
+
+    The evidence reader has refused a repeated key since it met one: two readers of the same line
+    disagree about its value, so the line cannot be evidence. A policy had no such rule, and
+    `"deny": ["shell"], "deny": ["email"]` - a merge artefact, or an edit that left the old line
+    above the new one - silently kept the last list, so the shell denial the author could see in
+    the file was not in the policy the verifier read, and the run came back within-policy.
+
+    One function, so the page and the command line cannot disagree about it: the page parses the
+    pasted policy with this and shows the same sentence the command line refuses with.
+    """
+    try:
+        return json.loads(text, object_pairs_hook=_duplicate_in)
+    except _DuplicateKey as exc:
+        raise ValueError(
+            f"{where} names the key {exc.key!r} twice in one object: the last one would win "
+            "silently, so the clause a reader can see in the file may not be the clause this tool "
+            "reads. Remove one of them")
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{where} is not valid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})")
+
+
 def load_policy(path: str) -> dict:
     try:
         with open(path, "rb") as fh:
@@ -789,10 +812,7 @@ def load_policy(path: str) -> dict:
         raise ValueError(f"{path} is not valid {encoding}: {faults} byte(s) were replaced with "
                          f"U+FFFD, and a policy that had to be repaired to parse is not the policy "
                          f"its author wrote. Save it as UTF-8 and run again")
-    try:
-        policy = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"{path} is not valid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})")
+    policy = parse_policy_text(text, where=path)
     if not isinstance(policy, dict):
         raise ValueError("policy must be a JSON object")
     policy.setdefault("id", os.path.basename(path))

@@ -1252,6 +1252,21 @@ direction is stricter rather than a hole, and the sentence says so in either dir
 now prints `old policy warning:` / `new policy warning:` for each clause the policy cannot use, and the exit code is
 untouched, because judging a policy is what `lint` is for.
 
+## A policy that names one key twice is refused, on both surfaces
+
+`{"deny": ["shell"], "deny": ["email"]}` is a merge artefact, or an edit that left the old line above the new one. Python
+keeps the last one, so the shell denial a reader can see in the file was not in the policy the verifier read, and the run
+came back **within-policy, exit 0, no warning**.
+
+The evidence reader has refused a repeated key since the first one it met - "the first reader and the last reader of this
+line disagree about its value, so it cannot be evidence" - and the policy reader had no such rule. It does now, through
+one function, `parse_policy_text`, which `load_policy` and the page's bootstrap both call: the page must not answer a
+policy the command line refuses, and before this it parsed the pasted text with `json.loads` and would have shown a
+verdict the command line would never print.
+
+The refusal is exit 2, the same code as a policy that is not valid JSON, and the sentence names the key and what would
+have happened: the last one wins silently, so the clause a reader sees may not be the clause the tool reads.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
