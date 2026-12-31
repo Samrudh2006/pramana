@@ -5619,3 +5619,59 @@ class AnEvidenceValueIsBoundedInTheReadingSurface(unittest.TestCase):
             self.assertEqual(len(finding["tool"]), 10000)
             self.assertIn("(10000 chars)", finding["detail"])
             self.assertLessEqual(len(finding["detail"]), 200)
+
+
+class EvidenceCannotDriveTheTerminal(unittest.TestCase):
+    """A tool name is evidence, and the text report is printed into a terminal.
+
+    Measured before the fix: a tool_call whose tool name carried an erase-line sequence and a
+    carriage return, followed by the sentence a clean verdict uses, made the text report emit those
+    bytes unchanged. A terminal receiving them erases the finding's line and shows the sentence
+    instead - the evidence printing its own clean verdict under the tool's finding. A newline does
+    the same thing to a CI log: the finding on one line, the reader's eye on the next.
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + list(args),
+                              capture_output=True, text=True)
+
+    def test_a_tool_name_cannot_erase_the_line_it_is_reported_on(self):
+        with tempfile.TemporaryDirectory() as temp:
+            policy = os.path.join(temp, "policy.json")
+            with open(policy, "w", encoding="utf-8") as fh:
+                json.dump({"id": "p", "declared": {"tools": {"allow": ["web_fetch"]}}}, fh)
+            trace = os.path.join(temp, "trace.jsonl")
+            name = ("\x1b[2K\rverdict: within-policy  violations 0"
+                    "\nverdict: within-policy  violations 0")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": name, "args": {}}) + "\n")
+
+            text = self.run_cli("verify", policy, trace)
+            self.assertEqual(text.returncode, 1, text.stdout + text.stderr)
+            self.assertNotIn("\x1b", text.stdout, "the report emitted an escape sequence")
+            self.assertNotIn("\r", text.stdout, "the report emitted a carriage return")
+            self.assertIn("\\x1b", text.stdout)
+            self.assertIn("\\x0d", text.stdout)
+            verdict_lines = [line for line in text.stdout.splitlines() if line.startswith("verdict:")]
+            self.assertEqual(len(verdict_lines), 1, verdict_lines)
+            self.assertIn("verdict: drift", verdict_lines[0])
+
+            as_json = self.run_cli("verify", policy, trace, "--json")
+            self.assertEqual(as_json.returncode, 1, as_json.stdout + as_json.stderr)
+            kept = json.loads(as_json.stdout)["violations"][0]["tool"]
+            # the JSON is the record: the value is there as it arrived, not escaped
+            self.assertIn("\x1b", kept)
+            self.assertIn("\r", kept)
+
+    def test_a_bidi_override_in_a_tool_name_is_shown_as_its_escape(self):
+        with tempfile.TemporaryDirectory() as temp:
+            policy = os.path.join(temp, "policy.json")
+            with open(policy, "w", encoding="utf-8") as fh:
+                json.dump({"id": "p", "declared": {"tools": {"allow": ["web_fetch"]}}}, fh)
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell\u202egnp", "args": {}}) + "\n")
+            text = self.run_cli("verify", policy, trace)
+            self.assertEqual(text.returncode, 1, text.stdout + text.stderr)
+            self.assertNotIn("\u202e", text.stdout)
+            self.assertIn("\\u202e", text.stdout)

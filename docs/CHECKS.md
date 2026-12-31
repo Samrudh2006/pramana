@@ -847,6 +847,25 @@ A page that is slow is not a page that is broken, and this is the difference the
 is still synchronous, and 100,000 events still take about 2.5 s in the tab. What the gate protects is
 that the page says so while it happens.
 
+## Evidence cannot drive the terminal
+
+The text report is printed into a terminal and into a CI log, and a tool name comes out of the trace.
+Measured before the fix: a tool_call whose tool name was `"\x1b[2K\r" + "verdict: within-policy  violations 0"`
+made the report emit those bytes unchanged. A terminal receiving `ESC[2K CR` erases the line it is
+on and writes over it, so the finding disappeared and the sentence the evidence supplied was what a
+reader saw - the trace printing its own clean verdict under the tool it was caught using. A newline
+in a value does the same thing to a log: the finding on one line, the reader's eye on the next.
+
+`printable()` renders C0 and C1 controls, DEL, and the bidi overrides and isolates as their escapes,
+and `brief()` goes through it, so every evidence value in a finding's sentence is covered; the
+evidence-error line, the policy warnings and `policy-diff`'s clause column go through it too. The
+JSON keeps the value as it arrived - `test_a_tool_name_cannot_erase_the_line_it_is_reported_on`
+asserts the report emits no ESC and no CR, that exactly one line starts with `verdict:`, and that
+the report's `tool` field still holds the raw characters.
+
+The characters are shown rather than dropped, because a dropped character is a value that reads as
+something it is not: the same reason `brief()` says how much it cut.
+
 ## A value out of the evidence is bounded in the line a person reads
 
 The report has two surfaces: the JSON, which is the record and keeps every value whole, and the text

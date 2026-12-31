@@ -16,6 +16,14 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**Evidence cannot drive the terminal**
+- A tool name reached the text report as raw bytes, so a trace could carry an erase-line sequence
+  and a carriage return followed by the sentence a clean verdict uses: a terminal erases the
+  finding's line and shows that sentence instead, and a newline does the same to a CI log. Control
+  characters, C1 controls and the bidi overrides are now printed as their escapes (`\x1b`, `\u202e`)
+  in the text report and in a finding's `detail`, so a reader sees that the value holds them. The
+  JSON keeps the value as it arrived: the report is the record, the text is the reading surface.
+
 **A value out of the evidence, in the line a person reads**
 - A tool name, path or domain reached the text report unbounded: a 10,000-character tool name
   produced a 10,036-character line where every other line is under 80, and that line is what a CI

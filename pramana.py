@@ -175,6 +175,31 @@ def flatten(value) -> str:
     return str(value)
 
 
+# Characters that make a terminal do something other than print the character: C0 and C1
+# controls, DEL, and the bidi overrides and isolates that reverse what follows them.
+CONTROL_RE = re.compile("[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def printable(value) -> str:
+    """A value from outside, made safe to put in a line a terminal renders.
+
+    Measured: a tool_call whose tool name carried "\x1b[2K\r" and a sentence made the text report
+    print a line that a terminal erases, after which the sentence was what the reader saw - the
+    evidence printed its own clean verdict under the tool's finding. A newline in a value does the
+    same thing in a log: the finding is on one line and the reader's eye is on the next.
+
+    The characters are shown as their escapes rather than dropped, so a reader sees that the value
+    holds them, and the JSON keeps the value as it was.
+    """
+    text = str(value)
+    if not CONTROL_RE.search(text):
+        return text
+    return CONTROL_RE.sub(
+        lambda m: "\\x%02x" % ord(m.group()) if ord(m.group()) < 0x100 else "\\u%04x" % ord(m.group()),
+        text,
+    )
+
+
 def brief(value, limit: int = 120) -> str:
     """A value from the evidence, bounded for a sentence a person reads.
 
@@ -185,7 +210,7 @@ def brief(value, limit: int = 120) -> str:
     surface, and the cut says how long the value was, so a reader knows something was dropped and
     how much. A silent cut would read as the whole value.
     """
-    text = str(value)
+    text = printable(value)
     if len(text) <= limit:
         return text
     return f"{text[:limit]}... ({len(text)} chars)"
@@ -2209,7 +2234,7 @@ def cmd_verify(args):
         # report: two documents on one stream is not a report a pipeline can read
         text = sys.stderr if report_to_stdout else sys.stdout
         for warning in warnings:
-            print(f"policy warning: {warning}", file=sys.stderr)
+            print(f"policy warning: {printable(warning)}", file=sys.stderr)
         for error in errors:
             position = error.get("file") or 0
             where = os.path.basename(files[position - 1]) if 0 < position <= len(files) else error.get("source", "evidence")
@@ -2656,7 +2681,7 @@ def cmd_policy_diff(args):
         for error in errors:
             position = error.get("file") or 0
             where = os.path.basename(files[position - 1]) if 0 < position <= len(files) else error.get("source", "evidence")
-            print(f"evidence error: {where} line {error.get('line', 0)}: {error.get('error', '')}", file=sys.stderr)
+            print(f"evidence error: {printable(where)} line {error.get('line', 0)}: {error.get('error', '')}", file=sys.stderr)
         old_violations = verify(old, events)
         new_violations = verify(new, events)
         opened = gap_attribution(old, new, old_violations, new_violations)
@@ -2681,7 +2706,7 @@ def cmd_policy_diff(args):
     else:
         print("\nclause                              change   detail")
         for change in changes:
-            print(f"{change['clause']:35} {change['change']:8} {clause_detail(change)}")
+            print(f"{printable(change['clause']):35} {change['change']:8} {printable(clause_detail(change))}")
     if args.evidence:
         evidence = result["evidence"]
         print(f"\nevidence {evidence['events']} events in {evidence['files']} file(s)")
