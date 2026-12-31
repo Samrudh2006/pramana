@@ -5675,3 +5675,75 @@ class EvidenceCannotDriveTheTerminal(unittest.TestCase):
             self.assertEqual(text.returncode, 1, text.stdout + text.stderr)
             self.assertNotIn("\u202e", text.stdout)
             self.assertIn("\\u202e", text.stdout)
+
+
+class EvidenceKeepsTheToolNameItSpelled(unittest.TestCase):
+    """The checks compare a tool name case-insensitively; the report and the digest keep the name.
+
+    Measured before the fix: a trace whose tool was "Shell" and a trace whose tool was "shell" were
+    both reported as "shell", and both produced evidence.sha256 29b7fca218ba916d06b10b900bfcf19788
+    f735981ea8e94330401ac9efae168e - two different files, one digest. normalise() lowercased the
+    name, and the digest covers that field, so the record was rewritten and the hash no longer
+    identified the evidence it was computed from.
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + list(args),
+                              capture_output=True, text=True)
+
+    def write(self, temp, policy, trace_lines):
+        policy_path = os.path.join(temp, "policy.json")
+        with open(policy_path, "w", encoding="utf-8") as fh:
+            json.dump(policy, fh)
+        trace = os.path.join(temp, "trace.jsonl")
+        with open(trace, "w", encoding="utf-8") as fh:
+            fh.write("".join(json.dumps(line) + "\n" for line in trace_lines))
+        return policy_path, trace
+
+    def test_two_spellings_are_two_digests_and_each_is_reported_as_written(self):
+        with tempfile.TemporaryDirectory() as temp:
+            policy, _ = self.write(temp, {"id": "p", "declared": {"tools": {"deny": ["shell"]}}}, [])
+            reports = {}
+            for spelling in ("Shell", "shell"):
+                trace = os.path.join(temp, spelling + ".jsonl")
+                with open(trace, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"type": "tool_call", "tool": spelling, "args": {}}) + "\n")
+                result = self.run_cli("verify", policy, trace, "--json")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                reports[spelling] = json.loads(result.stdout)
+            self.assertEqual(reports["Shell"]["violations"][0]["tool"], "Shell")
+            self.assertEqual(reports["shell"]["violations"][0]["tool"], "shell")
+            self.assertNotEqual(reports["Shell"]["evidence"]["sha256"],
+                                reports["shell"]["evidence"]["sha256"],
+                                "two traces that differ were given one evidence digest")
+
+    def test_a_case_insensitive_policy_still_matches_both_spellings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            policy, _ = self.write(temp, {"id": "p", "declared": {"tools": {"allow": ["webfetch"],
+                                                                         "deny": ["shell"]}}}, [])
+            # deny named in another case than the trace, and allow named in another case again
+            for spelling in ("Shell", "SHELL"):
+                trace = os.path.join(temp, spelling + ".jsonl")
+                with open(trace, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"type": "tool_call", "tool": spelling, "args": {}}) + "\n")
+                result = self.run_cli("verify", policy, trace)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("is denied by the policy", result.stdout)
+            trace = os.path.join(temp, "allow.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "WebFetch", "args": {}}) + "\n")
+            result = self.run_cli("verify", policy, trace)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("within-policy", result.stdout)
+
+    def test_an_approval_matches_the_call_in_any_case(self):
+        with tempfile.TemporaryDirectory() as temp:
+            policy, trace = self.write(
+                temp,
+                {"id": "p", "declared": {"tools": {"allow": ["email"]}, "require_approval": ["email"]}},
+                [{"type": "approval", "tool": "EMAIL", "text": "approved"},
+                 {"type": "tool_call", "tool": "Email", "args": {}}],
+            )
+            result = self.run_cli("verify", policy, trace)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("within-policy", result.stdout)

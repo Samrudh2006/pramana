@@ -847,6 +847,26 @@ A page that is slow is not a page that is broken, and this is the difference the
 is still synchronous, and 100,000 events still take about 2.5 s in the tab. What the gate protects is
 that the page says so while it happens.
 
+## A tool name keeps the spelling the evidence gave it, and the checks casefold it
+
+The report and the evidence digest are supposed to say what the evidence said. `normalise()`
+lowercased the tool name, so they did not: a trace whose tool was `"Shell"` was reported as `shell`,
+and a trace whose tool was `"Shell"` and one whose tool was `"shell"` produced the same
+`evidence.sha256` - `29b7fca218ba916d06b10b900bfcf19788f735981ea8e94330401ac9efae168e` for both,
+measured. Two different files, one digest, which is the converse of the claim the page makes about
+the hash: that it identifies the evidence.
+
+The probe was a trace written the way a stranger's export could be - `{"type": "tool_call", "tool":
+"Shell"}` - beside the same trace in lowercase, verified twice and the two digests compared.
+
+The name is now kept as it arrived, and the comparison casefolds instead: `tool_key = tool.casefold()`
+inside the check loop, for the deny list, the allow list, the write-name rule, the outbound set, the
+approval scoping and the repeat signature, and `names_a_write()` is given a casefolded name where
+`derive` reads one out of the evidence. `test_two_spellings_are_two_digests_and_each_is_reported_as_written`
+holds the digests apart, and two more tests hold the case-insensitive matches that lowercasing used
+to provide for free - a deny list naming `shell` still catches `SHELL`, and an approval recorded as
+`EMAIL` still covers a call to `Email`.
+
 ## Evidence cannot drive the terminal
 
 The text report is printed into a terminal and into a CI log, and a tool name comes out of the trace.

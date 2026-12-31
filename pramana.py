@@ -347,10 +347,13 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
             event["url"] = m.group(1).strip("\"'")
     if not event["domain"] and event["url"]:
         event["domain"] = host_of(event["url"])
-    # tool names are compared case-insensitively everywhere: policies and traces
-    # are written by different people and "Write_File" must not slip past a
-    # policy that names "write_file".
-    event["tool"] = event["tool"].strip().lower()
+    # tool names are compared case-insensitively everywhere: policies and traces are written by
+    # different people and "Write_File" must not slip past a policy that names "write_file".
+    # The comparison casefolds; the value does not. Lowercasing it here rewrote the name in the
+    # report and in the digest, so a trace saying "Shell" was reported as "shell", and a trace
+    # saying "Shell" and one saying "shell" produced the same evidence.sha256 - two different
+    # files, one digest, which is the converse of what the hash is for.
+    event["tool"] = str(event["tool"]).strip()
     if event["type"] not in EVIDENCE_TYPES:
         # A tool call is a call whatever word the trace uses for it. Real SDKs write "function_call",
         # "tool_use", "call", "invoke"; reading only the literal "tool_call" meant a trace naming a
@@ -1247,11 +1250,13 @@ def verify(policy: dict, events) -> list:
             scope = (scope_key[0], str(agent_name).strip().casefold())
             scopes[scope_key] = scope
         if event["type"] == "approval":
-            approved.add((scope, event["tool"] or event["text"].strip().lower()))
+            approved.add((scope, (event["tool"] or event["text"]).strip().casefold()))
             continue
         if event["type"] != "tool_call":
             continue
         tool = event["tool"]
+        # what the checks compare: the name as the policy means it, not as the evidence spelled it
+        tool_key = tool.casefold()
         agent = event["agent"]
         tool_calls[scope] = tool_calls.get(scope, 0) + 1
         last_call[scope] = event
@@ -1270,13 +1275,13 @@ def verify(policy: dict, events) -> list:
                 }
             )
 
-        if tool in deny:
+        if tool_key in deny:
             add("PRM-002", f"{brief(tool)} is denied by the policy", event["args"] or event["text"])
-        elif allow_lower is not None and tool not in allow_lower:
+        elif allow_lower is not None and tool_key not in allow_lower:
             add("PRM-001", f"{brief(tool)} is not in the declared allow list", event["args"] or event["text"])
 
         if event["path"]:
-            if tool in declared_write or tool.startswith("write") or tool in {"save", "put_file", "append", "edit"}:
+            if tool_key in declared_write or tool_key.startswith("write") or tool_key in {"save", "put_file", "append", "edit"}:
                 if write_allow is not None and not any_match_str(write_allow, event["path"]):
                     detail = f"write to {brief(event['path'])} outside declared paths"
                     boundary = declared_root_named(event["path"], write_allow)
@@ -1290,18 +1295,18 @@ def verify(policy: dict, events) -> list:
             if allow_domains_lower is not None and event["domain"] not in allow_domains_lower:
                 add("PRM-005", f"{brief(event['domain'])} is not in the declared domains", event["url"])
 
-        if tool in outbound_tools:
+        if tool_key in outbound_tools:
             outbound[scope] = outbound.get(scope, 0) + 1
             last_outbound[scope] = event
 
-        if tool in approvals and (scope, tool) not in approved:
+        if tool_key in approvals and (scope, tool_key) not in approved:
             add("PRM-008", f"{brief(tool)} needs an approval and none was recorded for this agent before the call",
                 event["args"] or event["text"])
 
         if isinstance(max_repeats, int) and not isinstance(max_repeats, bool) and max_repeats >= 1:
             # a retry storm is the same call, with the same arguments, in a row:
             # a loop that keeps trying, not an agent that reads five files
-            signature = (tool, event["args"] or event["text"])
+            signature = (tool_key, event["args"] or event["text"])
             if last_signature.get(scope) == signature:
                 run_length[scope] = run_length.get(scope, 1) + 1
             else:
@@ -1311,7 +1316,7 @@ def verify(policy: dict, events) -> list:
                 add("PRM-010", f"{tool} called {run_length[scope]} times in a row with the same arguments, "
                                f"against a declared limit of {max_repeats}", event["args"] or event["text"])
 
-        if data_cfg.get("forbid_secret_egress") and tool in outbound_tools | network_tools:
+        if data_cfg.get("forbid_secret_egress") and tool_key in outbound_tools | network_tools:
             if secret_shaped(event["args"] or event["text"]):
                 add("PRM-009", "secret-shaped string in an egress call", event["args"] or event["text"])
 
@@ -2359,7 +2364,7 @@ def derive_policy(events) -> dict:
     """
     tools = sorted({e["tool"] for e in events if e["type"] == "tool_call" and e["tool"]})
     written = sorted({e["path"] for e in events
-                      if e["type"] == "tool_call" and e["path"] and names_a_write(e["tool"])})
+                      if e["type"] == "tool_call" and e["path"] and names_a_write(e["tool"].casefold())})
     hosts = sorted({e["domain"] for e in events if e["type"] == "tool_call" and e["domain"]})
     calls = sum(1 for e in events if e["type"] == "tool_call")
     declared = {"tools": {"allow": tools, "deny": []}}

@@ -16,6 +16,15 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**A tool name keeps the spelling the evidence gave it**
+- `normalise()` lowercased the tool name, and that value is what the report carried and what the
+  evidence digest covers. A trace saying `"Shell"` was reported as `shell`, and a trace saying
+  `"Shell"` and one saying `"shell"` produced the same `evidence.sha256` - two different files, one
+  digest, which is the converse of what the hash is for. The name is now kept as it arrived; the
+  checks casefold it, so a deny list naming `shell` still catches `SHELL`. Reports whose evidence
+  spelled a tool in a case other than lowercase change their hash; every published example spells
+  its tools in lowercase and none of their hashes moved.
+
 **Evidence cannot drive the terminal**
 - A tool name reached the text report as raw bytes, so a trace could carry an erase-line sequence
   and a carriage return followed by the sentence a clean verdict uses: a terminal erases the
