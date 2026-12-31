@@ -109,7 +109,8 @@ def main(argv: list[str]) -> int:
         if current == target:
             print("stamp is current: %s" % target[:7])
             return 0
-        print("stamp is stale: page names %s, HEAD is %s" % (current[:7], target[:7]))
+        print("stamp is stale: page names %s, the newest published commit is %s"
+              % (current[:7], target[:7]))
         return 1
 
     foreign = foreign_changes()
