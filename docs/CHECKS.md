@@ -496,3 +496,20 @@ about the guard. When a guard still passes after a mutation, the guard is usuall
 
 **A comment that states a number rots.** Every measured number in a comment now carries the date it
 was measured, because a comment is a fixture nobody told it was one.
+
+## A fresh clone is not necessarily a complete one
+
+The only job in the workflow that reads history - the README figures checked against `origin/main` -
+sets `fetch-depth: 0`. The others take the default, which is a single commit, and that is fine here
+because nothing else in the repository looks further back than `HEAD`: `commit.py` reads the commit
+it just made, `stamp_build.py` reads `HEAD`, and the identity test compares `rev-parse HEAD` before
+and after a refused commit.
+
+The check to make before trusting a verification is therefore one command, and it costs nothing:
+
+    git rev-parse --is-shallow-repository
+
+Checked 2026-12-31: the working clone is full (367 commits, back to the first), and so is the
+throwaway clone used for the stranger test (364, three behind at the time). A guard that reads
+history in a shallow clone silently narrows what it can see, so if one is ever added, it has to ask
+this question before it reports an object missing.
