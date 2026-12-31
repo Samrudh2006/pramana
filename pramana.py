@@ -2141,6 +2141,7 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
             skipped.append({"file": label, "reason": f"unreadable: {exc.strerror or exc}"})
             continue
         notes = []
+        line_errors = []
         if looks_like_a_report(text):
             # `verify` names a report in the evidence path and reads no events from it. `ingest`
             # used to turn one into a tool call named "pramana 1.7.7", which is worse: the
@@ -2164,7 +2165,7 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
                 elif chosen == "langchain":
                     found = ingest_langchain(text, notes)
                 else:
-                    found = parse_trace_text(text)
+                    found = parse_trace_text(text, errors=line_errors)
             except json.JSONDecodeError as exc:
                 skipped.append({"file": label, "reason": f"not {chosen} JSON or JSONL: {exc.msg} (line {exc.lineno})"})
                 continue
@@ -2194,6 +2195,7 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
                     continue
                 parsed_any = True
                 found, chosen = got, candidate
+                line_errors.extend(parse_errors)
                 if got:
                     break
             if not parsed_any:
@@ -2215,6 +2217,13 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
         entry = {"file": label,
                  "format": chosen + (" in " + wrapped_key if wrapped_key else ""),
                  "events": len(found)}
+        for error in line_errors:
+            # A record that did not parse is a record this conversion dropped. The evidence written
+            # from the rest reads downstream as complete, because the broken line is simply not in
+            # it - so the only place the fact can survive is here, said out loud.
+            print(f"warning: {label} line {error.get('line', 0)}: {error.get('error', '')}", file=sys.stderr)
+        if line_errors:
+            entry["dropped"] = len(line_errors)
         for note in notes:
             # what the reader could not model, folded or counted once, is named rather than dropped:
             # a file of 400 runs that holds three tool calls must not read as a file of three records
@@ -2844,6 +2853,9 @@ def cmd_ingest(args):
         return 2
     try:
         events, per_file, skipped = ingest_path(args.input, args.format, text_for_stdin=stdin_text)
+        # the records that did not parse, as the files report them: this command writes what it
+        # could read, and the fact that something was dropped has to leave with the answer
+        dropped = sum(item.get("dropped", 0) for item in per_file)
     except ValueError as exc:
         # two files that differ only in the case of their names: refused rather than half-read,
         # in the same words verify uses for the same directory
@@ -2923,6 +2935,14 @@ def cmd_ingest(args):
     if args.strict and skipped:
         # 3, not 2: "I could not read some of what you gave me" is cannot-decide, and 2 is argparse
         print(f"error: --strict: {len(skipped)} session file(s) could not be read as evidence", file=sys.stderr)
+        return 3
+    if dropped and not getattr(args, "allow_partial", False):
+        # The evidence this command writes holds what was read. A line it dropped is not in that
+        # file, so the next command's report says the evidence was complete - the fact can only be
+        # said here, and 0 would let a pipeline carry a clean verdict over a partial read.
+        print(f"partial evidence: {dropped} record(s) could not be read and are not in the "
+              f"evidence written here, so a report over it describes what was read and not the rest; "
+              f"--allow-partial accepts it and exits 0", file=sys.stderr)
         return 3
     return 0
 
@@ -3550,6 +3570,8 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--out", default=None, help="write the evidence JSONL here (default: stdout)")
     i.add_argument("--strict", action="store_true",
                    help="exit 3 when any session file could not be read as evidence")
+    i.add_argument("--allow-partial", action="store_true",
+                   help="exit 0 when records in the input did not parse: accept a partial read")
     i.set_defaults(func=cmd_ingest)
 
     pd = sub.add_parser("policy-diff", help="what changed between two policies, and which clause opened a gap")

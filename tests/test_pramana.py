@@ -6373,3 +6373,59 @@ class EveryCommandThatReadsEvidenceSaysWhenItCouldNot(ACleanVerdictMeansTheWhole
         self.assertEqual(self.run_cli("policy-diff", os.path.join(HERE, "scenarios", "policy.json"),
                                       os.path.join(HERE, "examples", "policy-v4-stricter.json"),
                                       "--evidence", clean).returncode, 0)
+
+
+class IngestSaysWhatItDropped(ACleanVerdictMeansTheWholeDocumentWasRead):
+    """The conversion is where a partial read disappears from the record.
+
+    `ingest` writes the records it could read. A line it dropped is simply not in the file it
+    writes, so the next command's report says the evidence was complete - measured: a trace with one
+    good line and one that did not parse produced a one-event file whose verify said
+    `complete: true, parse_errors: []`, and ingest itself exited 0 without mentioning the line. In
+    the pipeline the README recommends (`ingest | verify`), the fact had nowhere to live. It lives
+    in the exit code now, and in the summary's per-file `dropped`.
+    """
+
+    def mixed_trace(self):
+        path = os.path.join(self.temp, "mixed.jsonl")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write('{"type": "tool_call", "tool": "web_search", "args": {"q": "x"}}\n')
+            fh.write("this is not json\n")
+        return path
+
+    def test_a_dropped_line_is_named_and_the_code_is_cannot_decide(self):
+        trace = self.mixed_trace()
+        out = os.path.join(self.temp, "written.events")
+        result = self.run_cli("ingest", trace, "--out", out)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("warning: mixed.jsonl line 2:", result.stderr)
+        self.assertIn("partial evidence: 1 record(s) could not be read", result.stderr)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary["files"][0]["dropped"], 1)
+        self.assertEqual(summary["events"], 1)
+
+    def test_the_written_evidence_reads_as_complete_which_is_why_the_code_says_so(self):
+        trace = self.mixed_trace()
+        out = os.path.join(self.temp, "written.events")
+        self.run_cli("ingest", trace, "--out", out)
+        verified = self.run_cli("verify", self.policy, out, "--json")
+        report = json.loads(verified.stdout)
+        # the file it wrote holds only what was read: nothing downstream can tell that a line was
+        # dropped, so a green code here would be a clean verdict over a partial read
+        self.assertTrue(report["evidence"]["complete"])
+        self.assertEqual(report["evidence"]["parse_errors"], [])
+
+    def test_allow_partial_accepts_it_and_the_summary_still_says_what_was_dropped(self):
+        trace = self.mixed_trace()
+        out = os.path.join(self.temp, "written.events")
+        result = self.run_cli("ingest", trace, "--out", out, "--allow-partial")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["files"][0]["dropped"], 1)
+
+    def test_evidence_that_parsed_is_unchanged(self):
+        clean = os.path.join(self.temp, "clean.jsonl")
+        with open(clean, "w", encoding="utf-8") as fh:
+            fh.write('{"type": "tool_call", "tool": "web_search", "args": {"q": "x"}}\n')
+        result = self.run_cli("ingest", clean, "--out", os.path.join(self.temp, "c.events"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("dropped", json.loads(result.stdout)["files"][0])

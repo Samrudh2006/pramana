@@ -18,6 +18,14 @@ line that does not parse, now reports "partial evidence" as its verdict instead 
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**`ingest` says what it dropped**
+- The conversion was the one place a partial read disappeared from the record: `ingest` wrote the records it could
+  read, so a line that did not parse was simply absent from the file it wrote, and the next command's report said the
+  evidence was complete - measured, a trace with one good line and one that did not parse produced a one-event file
+  whose `verify` reported `complete: true, parse_errors: []`, with `ingest` exiting 0 and saying nothing. Each dropped
+  line is named on stderr now, counted per file as `dropped` in the summary, and the command exits 3 unless
+  `--allow-partial` is passed.
+
 **The same rule for the other commands that read evidence**
 - `policy-diff --evidence` over a trace with an unparsed line printed "evidence incomplete ... a clause that opens a
   gap could be hiding in what was not read" and exited 0, and `derive` over the same trace wrote a starting policy and
