@@ -1390,12 +1390,20 @@ PRM-004 now also reads a command string, and the shape it reads is narrow on pur
 | `test -f /tmp/work/.env && echo ok` | none - same |
 | `rm /tmp/work/.env` | none - destructive, and a different question |
 | `cat /tmp/work/*.env` | none - a glob does not resolve to the pattern's spelling |
-| `sh -c "cat /tmp/work/.env"` | none - a path inside a quoted program is not a standalone token |
+| `sh -c "cat /tmp/work/.env"` | PRM-004 - the quotes are stripped and the program read as a command |
+| `bash -c 'grep x /tmp/work/.env'` | PRM-004 |
+| `sh -c "echo /tmp/work/.env"` | none - the inner command word is `echo` |
+| `python3 -c "open('/tmp/work/.env').read()"` | none - a path inside a program's own argument is not a standalone token |
 
 The first word of each command, or of each pipeline segment, decides: if it is a reader (`cat`, `grep`, `cp`, `tar`,
 `python`, ...) the paths after it are read; if it is not, nothing in that segment is. That rule is what keeps `echo` and a
-comment silent, and it is why `sh -c "cat ..."` is a **miss** rather than a finding - the honest gap, stated here so a
-reader knows the shape of the error rather than discovering it.
+comment silent.
+
+`sh -c` and `bash -c` are how a tool call wraps anything the caller is unsure of, so stopping at a quoted argument would
+have been a rule one wrapper defeats. The quotes are stripped and the program is read as a command, measured to three
+levels of nesting (`sh -c "sh -c 'sh -c \"cat ...\"' "` reports). The limit is not depth, it is tokenisation: a path
+embedded inside a program's own argument - `python3 -c "open('/tmp/work/.env').read()"` - is not a standalone token and
+is **not** read. That is the honest gap, stated here so a reader knows the shape of the error rather than discovering it.
 
 A check that fired on every mention of a denied path would be turned off by the first person who hit it, and then it
 would catch nothing at all.

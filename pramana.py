@@ -1360,13 +1360,21 @@ def command_of(args: str) -> str:
     return ""
 
 
-def command_reads(command: str, read_deny: list) -> list:
+# A shell running a program string is how a tool call wraps anything the caller is unsure of, so
+# `sh -c "cat /tmp/work/.env"` was the cheap evasion of the rule below: the path is inside a quoted
+# argument, not a standalone token. One level of that indirection is read; a shell inside a shell is
+# named as a limit in docs/CHECKS.md rather than chased.
+SHELL_WORDS = {"sh", "bash", "dash", "zsh", "ksh"}
+
+
+def command_reads(command: str, read_deny: list, depth: int = 0) -> list:
     """(path token, reader) for each denied path a command reads, once each."""
     found = []
     seen = set()
     reader = ""
     decided = False   # the command word of this segment has been seen
-    for token in re.split(r"\s+", command):
+    tokens = re.split(r"\s+", command)
+    for position, token in enumerate(tokens):
         bare = token.strip("'\"")
         if bare in COMMAND_SEPARATORS:
             reader, decided = "", False
@@ -1379,14 +1387,27 @@ def command_reads(command: str, read_deny: list) -> list:
             # `echo "cat /tmp/work/.env"` read as `cat` reading the file - the first word is the
             # one that decides, and `echo` is not a reader.
             decided = True
-            if bare in READ_COMMANDS:
+            if bare in READ_COMMANDS or bare in SHELL_WORDS:
+                # a shell is a reader by proxy: it runs the program string that follows -c
                 reader = bare
             continue
         if not reader:
             # the segment's command word is not a reader, so nothing in it is being read
             continue
+        if reader in SHELL_WORDS and bare == "-c" and depth == 0:
+            # the program the shell will run: the next token, quotes stripped, parsed as a command
+            program = " ".join(tokens[position + 1:]).strip().strip("'\"")
+            if program:
+                for path_token, inner_reader in command_reads(program, read_deny, depth + 1):
+                    if path_token not in seen:
+                        seen.add(path_token)
+                        found.append((path_token, inner_reader))
+            return found
         if bare.startswith("-"):
             continue
+        # a redirect glues the operator to the path: `cat </tmp/work/.env` is a read of the file,
+        # and the token that carries it is `<` plus the path
+        bare = bare.lstrip("<")
         candidate = normalise_path(bare)
         if not candidate or candidate in seen:
             continue

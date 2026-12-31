@@ -5452,11 +5452,19 @@ class ACommandThatReadsADeniedPathIsARead(unittest.TestCase):
     # the shape this reads, and the shapes it deliberately does not: a policy that allows shell and
     # denies **/.env is a policy a person writes ("run commands, never touch my secrets"), and the
     # tool rule cannot cover a read under it because the tool is allowed
+    # `sh -c` and `bash -c` are how a tool call wraps anything the caller is unsure of, so a rule
+    # that stopped at a quoted argument would be a rule one wrapper defeats. The quotes are
+    # stripped and the program is read as a command; measured to three levels of nesting.
     FIRES = ["cat /tmp/work/.env", "grep TOKEN /tmp/work/.env", "cd /tmp && cat .env",
-             "cp /tmp/work/.env /tmp/leak"]
+             "cp /tmp/work/.env /tmp/leak", 'sh -c "cat /tmp/work/.env"',
+             "bash -c 'grep x /tmp/work/.env'", 'sh -c "cd /tmp && cat .env"',
+             "cat </tmp/work/.env"]
+    # the limit: a path embedded in a program's own argument is not a standalone token, so
+    # `python3 -c "open('/tmp/work/.env').read()"` is a miss - stated in docs/CHECKS.md rather
+    # than left to be discovered
     SILENT = ['echo "cat /tmp/work/.env"', "# see /tmp/work/.env for details", "ls /tmp/work/.env",
               "test -f /tmp/work/.env && echo ok", "rm /tmp/work/.env", "cat /tmp/work/*.env",
-              'sh -c "cat /tmp/work/.env"']
+              'sh -c "echo /tmp/work/.env"', 'python3 -c "open(\'/tmp/work/.env\').read()"']
 
     def checks_for(self, command):
         line = json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": command}})
