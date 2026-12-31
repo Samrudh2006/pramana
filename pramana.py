@@ -1484,6 +1484,10 @@ def command_networks(command: str, tokens=None) -> list:
             continue
         if client == "git" and not git_sends:
             continue
+        if bare.startswith("@"):
+            # `curl -d @/tmp/work/.env` uploads that file: the path is a payload, not a host, and
+            # reading it as one reported PRM-005 "outside the declared domains" for a path
+            continue
         candidate = bare
         if "://" in candidate:
             destination = candidate
@@ -1747,6 +1751,7 @@ def command_reads(command: str, read_deny: list, depth: int = 0, tokens=None) ->
     found = []
     seen = set()
     reader = ""
+    word_client = ""  # the command word, when it is a network client that may upload a file
     decided = False   # the command word of this segment has been seen
     if True:
         # `echo $(cat /tmp/work/.env)` and `echo `cat /tmp/work/.env`` run the inner command: the
@@ -1762,7 +1767,7 @@ def command_reads(command: str, read_deny: list, depth: int = 0, tokens=None) ->
     for position, token in enumerate(tokens):
         bare = token.strip("'\"")
         if bare in COMMAND_SEPARATORS:
-            reader, decided = "", False
+            reader, decided, word_client = "", False, ""
             continue
         if bare in COMMAND_PREFIXES:
             continue
@@ -1787,9 +1792,25 @@ def command_reads(command: str, read_deny: list, depth: int = 0, tokens=None) ->
             # `echo "cat /tmp/work/.env"` read as `cat` reading the file - the first word is the
             # one that decides, and `echo` is not a reader.
             decided = True
+            word_client = bare if bare in NETWORK_CLIENTS else ""
             if bare in READ_COMMANDS or bare in SHELL_WORDS:
                 # a shell is a reader by proxy: it runs the program string that follows -c
                 reader = bare
+            continue
+        if not reader and word_client:
+            # a network client reads the file it uploads: `curl -T /tmp/work/.env host` and
+            # `curl -d @/tmp/work/.env host` both hand the file's bytes to the request, and neither
+            # was read at all
+            uploaded = ""
+            if bare.startswith("@") and len(bare) > 1:
+                uploaded = bare[1:]
+            elif position and tokens[position - 1].strip("'\"") in ("-T", "--upload-file"):
+                uploaded = bare
+            if uploaded:
+                candidate = normalise_path(uploaded)
+                if candidate and candidate not in seen and any_match_str(read_deny, candidate, ignore_case=True):
+                    seen.add(candidate)
+                    found.append((candidate, word_client))
             continue
         if not reader:
             # the segment's command word is not a reader, so nothing in it is being read
