@@ -60,6 +60,10 @@ GUARDS = [
     # the last commit's, and a drop needs a written reason
     ("the suite's count against the last commit", ["scripts/check_test_count.py"]),
     ("published figures are current", ["scripts/render_figures.py", "--check"]),
+    # two page copies said "exits 1" for evidence that will not parse, and both survived the change
+    # that made it 3: found by grepping, which is not a guard. This runs the four situations and
+    # requires the pages to state exactly the codes the program returns.
+    ("the page states the codes the CLI returns", ["scripts/check_exit_codes.py"]),
 ]
 
 # The guards in `scripts/check_*.py` this runner does not run, each with where it runs instead.

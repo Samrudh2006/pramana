@@ -123,6 +123,11 @@ jobs:
       - name: The suite's count against the last commit
         run: python3 scripts/check_test_count.py
 
+      # the codes the page states are the codes the program returns: two sentences survived a
+      # change of code by being in two places and tied to neither
+      - name: The page states the codes the CLI returns
+        run: python3 scripts/check_exit_codes.py
+
       - name: The same evidence hashes the same way twice
         run: |
           python3 pramana.py verify scenarios/policy.json scenarios/planted/ --json > first.json || true

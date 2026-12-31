@@ -3665,7 +3665,18 @@ class CommitIdentityHasThreeAnswers(unittest.TestCase):
                                "--repo", repo], capture_output=True, text=True)
 
     def test_a_fresh_clone_with_no_identity_cannot_be_judged(self):
-        result = self.guard(self.clone())
+        # the global config is pinned rather than inherited: this case is "the identity a commit
+        # would inherit is somebody else's", and the machine running the suite may well be
+        # configured with the owner's - which is the other case, and has its own test below
+        import tempfile
+        root = tempfile.mkdtemp()
+        config = os.path.join(root, "gitconfig")
+        with open(config, "w", encoding="utf-8") as fh:
+            fh.write("[user]\n\tname = Instinct Agent\n\temail = agent@instinct.com\n")
+        result = subprocess.run([sys.executable,
+                                 os.path.join(HERE, "scripts", "check_commit_identity.py"),
+                                 "--repo", self.clone()], capture_output=True, text=True,
+                                env=dict(os.environ, GIT_CONFIG_GLOBAL=config))
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertIn("cannot decide about commit identity", result.stdout)
         # the true statement is what the clone inherits, not that it is unconfigured: the global
@@ -6263,3 +6274,49 @@ class APublishedHashThatMovedSaysSo(unittest.TestCase):
         found = subprocess.run(["git", "-C", HERE, "cat-file", "-e", "291205a^{commit}"],
                                capture_output=True, text=True)
         self.assertEqual(found.returncode, 0, found.stderr)
+
+
+class AStampMessageDescribesAStampCommit(unittest.TestCase):
+    """A commit may not describe itself as something it is not.
+
+    A landing here went in under "build: name commit <sha>" because the real commit was refused
+    first and the next command swept the whole staged tree into the stamp: the message said it was a
+    stamp, the tree held a report change, a page change and the tests. The read-back checks the
+    identity, not the description, so nothing caught it. This does: a message whose first line is a
+    stamp may only be committed over the two files a stamp writes.
+    """
+
+    def setUp(self):
+        # the script lives in scripts/, which the suite does not put on the path on its own:
+        # importing it without this works only when another test happened to import it first
+        if os.path.join(HERE, "scripts") not in sys.path:
+            sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import commit as commit_module  # noqa: E402  the script under test
+        self.commit = commit_module
+
+    def test_a_stamp_over_work_is_refused(self):
+        problem = self.commit.stamp_problem("build: name commit abc1234",
+                                            ["index.html", "build.json", "pramana.py"])
+        self.assertIn("not the stamp", problem)
+        self.assertIn("pramana.py", problem)
+
+    def test_a_stamp_over_the_stamp_files_is_allowed(self):
+        self.assertEqual(self.commit.stamp_problem("build: name commit abc1234",
+                                                   ["index.html", "build.json"]), "")
+
+    def test_a_stamp_with_nothing_staged_is_refused(self):
+        self.assertIn("nothing is staged",
+                      self.commit.stamp_problem("build: name commit abc1234", []))
+
+    def test_any_other_message_is_not_a_stamp(self):
+        self.assertEqual(self.commit.stamp_problem("report: bound an evidence value", ["pramana.py"]), "")
+        # the first line is what says what a commit is, so prose under a stamp does not hide it
+        self.assertIn("not the stamp",
+                      self.commit.stamp_problem("build: name commit abc1234\n\nprose",
+                                                ["index.html", "README.md"]))
+
+    def test_the_check_runs_before_the_commit_is_built(self):
+        source = open(os.path.join(HERE, "scripts", "commit.py"), encoding="utf-8").read()
+        self.assertIn("stamp_problem(message, staged_names())", source)
+        self.assertLess(source.index("stamp_problem(message, staged_names())"),
+                        source.index('command = ["-c", "user.name=%s"'))

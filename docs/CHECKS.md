@@ -1147,6 +1147,20 @@ The same branch also had two situations sharing one answer, and they deserve dif
   owner's identity. It returned 3, so a correctly configured machine was told its clone could not be
   judged, and `precommit` would have refused a commit there for no fault.
 
+## Known deviations in the record
+
+Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
+rather than discovering them:
+
+- **`v1.0.0`'s tagger name is `Samrudh2006`**, his GitHub handle, rather than his full name. The tagger email is his
+  (`samrudhdwivedula12@gmail.com`), so the credit is right and the tag is left alone: rewriting a pushed tag costs more
+  than the inconsistency. Every other tag - 12 of the 13 - carries the full name.
+- **`99975cd` carries work under a stamp message.** `commit.py` refused the real commit (nothing was staged), the stamp
+  step refused too, and the next command committed the staged tree under "build: name commit 7c5ed59". The content is
+  right and every gate passed on it; the message is wrong and the stamp it names was stale, corrected on top in
+  `38e214a`. The history is not rewritten: a pushed main is not rewritten for a message. The rule that would have
+  caught it is in `commit.py` now - a stamp message over anything but the stamp files is refused.
+
 ## Exit codes: 0 verified, 1 wrong, 2 argparse, 3 cannot decide
 
 - **0** the question was asked and the answer is good.

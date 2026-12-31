@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 
@@ -60,8 +61,41 @@ def git(*args: str, env=None) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", HERE, *args], capture_output=True, text=True, env=env)
 
 
+def staged_names() -> list:
+    """The paths in the index, as git names them."""
+    return [line.strip() for line in git("diff", "--cached", "--name-only").stdout.splitlines()
+            if line.strip()]
+
+
 def staged_changes() -> int:
-    return len([line for line in git("diff", "--cached", "--name-only").stdout.splitlines() if line.strip()])
+    return len(staged_names())
+
+
+# A stamp commit is written by stamp_build.py and says only which commit it names. It rewrites two
+# files and nothing else, so a message of that shape over a tree holding anything more is a commit
+# describing itself as something it is not - which happened here: a landing went in under
+# "build: name commit <sha>" because the real commit was refused first and the next command swept
+# the whole staged tree into the stamp.
+# The first line is what says what a commit is: a stamp that carries prose under it is still a
+# stamp, and the tree is what this guard is about
+STAMP_MESSAGE = re.compile(r"^build: name commit [0-9a-f]{7,40}\b")
+STAMP_FILES = ("index.html", "build.json")
+
+
+def stamp_problem(message: str, staged: list) -> str:
+    """Why this message cannot describe this staged tree, or "" when it can."""
+    first = (message or "").strip().splitlines()[0] if (message or "").strip() else ""
+    if not STAMP_MESSAGE.match(first):
+        return ""
+    extra = [name for name in staged if name not in STAMP_FILES]
+    if extra:
+        return ("the message is a stamp (build: name commit ...), but the staged tree also holds "
+                "%d change(s) that are not the stamp: %s. A stamp carries %s and nothing else - "
+                "commit the work with a message that says what it does, then stamp"
+                % (len(extra), ", ".join(extra[:5]), " and ".join(STAMP_FILES)))
+    if not staged:
+        return "the message is a stamp, but nothing is staged"
+    return ""
 
 
 def after_a_failed_commit(before: str) -> int:
@@ -113,6 +147,15 @@ def main() -> int:
         return 1
     if not staged_changes():
         print("error: nothing staged, so there is nothing to commit", file=sys.stderr)
+        return 1
+    # the message has to describe the tree it is written over: a stamp message over work is a
+    # commit that says it is something it is not, and the read-back cannot catch that
+    if not message and args.message_file:
+        with open(args.message_file, encoding="utf-8") as fh:
+            message = fh.read()
+    problem = stamp_problem(message, staged_names())
+    if problem:
+        print("error: %s" % problem, file=sys.stderr)
         return 1
     # The gates, as a precondition rather than a habit: check_all.py writes a mark for the tree
     # it passed, and this refuses a tree without one. Running the gate and the commit in one
