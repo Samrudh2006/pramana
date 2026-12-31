@@ -310,10 +310,20 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
     # are written by different people and "Write_File" must not slip past a
     # policy that names "write_file".
     event["tool"] = event["tool"].strip().lower()
-    if not event["type"]:
-        # a record that names a tool is a tool call, even when it does not say so:
-        # guessing "message" here would hide the call from every check
-        event["type"] = "tool_call" if event["tool"] else "message"
+    if event["type"] not in EVIDENCE_TYPES:
+        # A tool call is a call whatever word the trace uses for it. Real SDKs write "function_call",
+        # "tool_use", "call", "invoke"; reading only the literal "tool_call" meant a trace naming a
+        # denied tool under any other word reported within-policy. Measured before this: a record
+        # {"type": "call", "tool": "email"} against a policy that denies email gave
+        # "within-policy, 0 violations" and exit 0, and {"kind": "invoke", "tool": "shell"} did the
+        # same for a denied shell. The tool field is what every check reads, so a record that names
+        # one is a tool call, and the word it used is not a reason to skip it.
+        if event["tool"]:
+            event["type"] = "tool_call"
+        elif not event["type"]:
+            # no type and no tool: a message is the only thing it can be, and guessing otherwise
+            # would hide its text from the checks that read text
+            event["type"] = "message"
     return event
 
 

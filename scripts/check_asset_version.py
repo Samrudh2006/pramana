@@ -139,10 +139,29 @@ def main(argv: list[str] | None = None) -> int:
         import hashlib
         source = io.open(os.path.join(args.repo, "pramana.py"), "rb").read()
         actual = hashlib.sha256(source).hexdigest()
-        if actual != recorded:
-            problems.append("build.json records pramana.py as %s but this tree's is %s: the page would "
+        # The record is compared with the verifier at the commit it names, not with the working
+        # tree. The deployed page is the committed tree, and the guarantee is that the bytes the
+        # key resolves to are the bytes the named build shipped. Comparing the working tree made
+        # every change to pramana.py impossible to land: the record names the previous commit's
+        # bytes by construction, so the gate demanded the stamp that can only follow the commit it
+        # was gating. Measured 2026-12-31 on the first pramana.py change since the record was added.
+        named_commit = build.get("generated_from_commit") or ""
+        shipped = subprocess.run(["git", "-C", args.repo, "show", "%s:pramana.py" % named_commit],
+                                 capture_output=True).stdout if named_commit else b""
+        if not shipped:
+            problems.append("build.json names %s, whose pramana.py cannot be read here: the record "
+                            "cannot be checked against the build it claims"
+                            % (named_commit[:7] or "(no commit)"))
+        elif hashlib.sha256(shipped).hexdigest() != recorded:
+            problems.append("build.json records pramana.py as %s but %s ships %s: the page would "
                             "fetch a verifier that is not the one this build shipped"
-                            % (recorded[:12], actual[:12]))
+                            % (recorded[:12], named_commit[:7], hashlib.sha256(shipped).hexdigest()[:12]))
+        elif actual != recorded:
+            # the tree holds a verifier the stamp has not named yet: the next stamp names it, and
+            # until then the deployed page still serves the recorded one
+            print("note: this tree's pramana.py is %s, build.json records %s for %s - the stamp "
+                  "after this commit names the new bytes" % (actual[:12], recorded[:12],
+                                                             named_commit[:7]))
 
     footer = FOOTER.search(page)
     if not footer:

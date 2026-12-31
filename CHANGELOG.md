@@ -16,6 +16,19 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**The verifier record**
+- `check_asset_version.py` compared `build.json`'s `pramana_sha256` with the working tree, so the
+  first change to `pramana.py` after the record was added could not pass the gate: the record names
+  the previous commit's bytes by construction. It compares with the verifier at the commit the
+  record names now, and a newer verifier in the tree is a note.
+
+**A tool call is a call whatever word the trace uses**
+- A record naming a tool under an unfamiliar type word (`call`, `invoke`, `tool_use`,
+  `function_call`) used to be invisible to every check: `{"type": "call", "tool": "email"}` against a
+  policy that denies email reported "within-policy, 0 violations" and exit 0. A record that names a
+  tool is a tool call now, whatever its type says. Verdicts on traces that spell it `tool_call` are
+  unchanged, so no published hash moves.
+
 **README figures**
 - `check_readme_row_numbers.py` dropped every single-digit number before comparing it, so a row
   stating 9 was never checked against a source saying 9. It also dropped the row's first cell, which

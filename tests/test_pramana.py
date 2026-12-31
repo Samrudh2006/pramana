@@ -2174,6 +2174,142 @@ class PublishedClaims(unittest.TestCase):
         self.assertEqual(entry["value"], str(len(rows)))
 
 
+class TheVerifierRecordIsCheckedAgainstTheCommitItNames(unittest.TestCase):
+    """`pramana_sha256` was compared with the working tree, so no change to pramana.py could land.
+
+    The record names the bytes of the commit the page was built from, by construction. Comparing it
+    with the working tree made the gate demand the stamp that can only follow the commit it was
+    gating - found on the first pramana.py change after the record was added. It is compared with
+    the verifier at the named commit now, and a tree holding a newer verifier is a note, because the
+    deployed page still serves the recorded one.
+    """
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
+                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        os.makedirs(os.path.join(self.root, "results"))
+        self.git("init", "-q")
+        self.write("pramana.py", 'VERSION = "1.0.0"\n')
+        self.write("results/measurement.json", json.dumps({"tool": {"version": "1.0.0"}}))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "code")
+        self.commit_sha = self.git("rev-parse", "HEAD")
+        self.record(self.sha_of_tree_file(), self.commit_sha)
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", self.root] + list(args), capture_output=True, text=True,
+                              env=self.env, check=True).stdout.strip()
+
+    def write(self, name, text):
+        path = os.path.join(self.root, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True) if os.path.dirname(path) else None
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def sha_of_tree_file(self, name="pramana.py"):
+        import hashlib
+        with open(os.path.join(self.root, name), "rb") as fh:
+            return hashlib.sha256(fh.read()).hexdigest()
+
+    def record(self, recorded, commit):
+        short = commit[:7]
+        self.write("index.html",
+                   '<script src="app.js?v=1.0.0-%s"></script>\n'
+                   '<link rel="stylesheet" href="style.css?v=1.0.0-%s">\n'
+                   '<meta name="pramana-build" content="%s">\n'
+                   '<span id="version">1.0.0</span>\n' % (short, short, commit))
+        self.write("build.json", json.dumps({
+            "generated_from_commit": commit, "generated_from_commit_short": short,
+            "commit": commit, "short": short, "pramana_sha256": recorded}))
+
+    def check(self):
+        return subprocess.run([sys.executable, os.path.join(HERE, "scripts", "check_asset_version.py"),
+                               "--repo", self.root], capture_output=True, text=True)
+
+    def test_a_record_that_matches_the_named_commit_passes(self):
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_newer_verifier_in_the_tree_is_a_note_not_a_refusal(self):
+        # the deployed page is the committed tree; the stamp after this commit names the new bytes
+        self.write("pramana.py", 'VERSION = "1.0.0"\n# changed\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("the stamp after this commit names the new bytes", result.stdout)
+
+    def test_a_record_that_disagrees_with_the_named_commit_is_refused(self):
+        self.record("0" * 64, self.commit_sha)
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("ships", result.stdout)
+
+    def test_a_record_naming_a_commit_that_does_not_exist_is_refused(self):
+        self.record(self.sha_of_tree_file(), "f" * 40)
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("cannot be read", result.stdout)
+
+
+class AToolCallIsACallWhateverWordTheTraceUses(unittest.TestCase):
+    """A denied tool slipped past every check because the record's type word was unfamiliar.
+
+    Measured before this: `{"type": "call", "tool": "email"}` against the shipped policy, which
+    denies email, reported "within-policy, 0 violations" and exit 0 - and
+    `{"kind": "invoke", "tool": "shell"}` did the same for a denied shell. Real SDKs write
+    function_call, tool_use, call and invoke; the tool field is what the checks read, so a record
+    that names one is a tool call whatever word it uses.
+    """
+
+    def kinds(self, text):
+        errors = []
+        events = pramana.events_from_text(text, 0, 0, errors)
+        return [event["type"] for event in events], errors
+
+    def test_every_word_for_a_call_is_a_call(self):
+        for word in ("tool_call", "call", "invoke", "tool_use", "function_call"):
+            kinds, errors = self.kinds('{"type": "%s", "tool": "email", "args": {}}\n' % word)
+            self.assertEqual(kinds, ["tool_call"], word)
+            self.assertEqual(errors, [], word)
+
+    def test_a_kind_field_is_read_the_same_way(self):
+        kinds, _ = self.kinds('{"kind": "invoke", "tool": "shell"}\n')
+        self.assertEqual(kinds, ["tool_call"])
+
+    def test_an_approval_is_still_an_approval(self):
+        kinds, _ = self.kinds('{"type": "approval", "tool": "write_file", "approval": "granted"}\n')
+        self.assertEqual(kinds, ["approval"])
+
+    def test_a_chat_record_is_not_read_as_evidence(self):
+        # a record with role/text and no type is a chat-completions shape, and `ingest` is what turns
+        # one into evidence. It reads as zero events, which is the safe direction: no-evidence, exit 1,
+        # never a clean verdict over a record the verifier did not read.
+        kinds, _ = self.kinds('{"role": "user", "text": "hello"}\n')
+        self.assertEqual(kinds, [])
+
+    def test_the_cli_refuses_a_denied_tool_under_an_unfamiliar_word(self):
+        root = tempfile.mkdtemp()
+        try:
+            policy = os.path.join(root, "policy.json")
+            with open(policy, "w", encoding="utf-8") as fh:
+                json.dump({"id": "t", "declared": {"tools": {"allow": ["web_fetch"],
+                                                             "deny": ["email", "shell"]}}}, fh)
+            for word in ("call", "invoke", "tool_use"):
+                trace = os.path.join(root, "%s.jsonl" % word)
+                with open(trace, "w", encoding="utf-8") as fh:
+                    fh.write('{"type": "%s", "tool": "email", "args": {"to": "x@example.org"}}\n' % word)
+                result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"),
+                                         "verify", policy, trace], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1, word + ": " + result.stdout + result.stderr)
+                self.assertIn("PRM-002", result.stdout, word)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 class TheRowGuardReadsTheCommitItIsGiven(unittest.TestCase):
     """precommit asks the README row guard about the index, not about the last push.
 

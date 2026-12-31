@@ -604,6 +604,43 @@ sweeping guard prints how many things it examined, and zero is "cannot decide" -
 A guard with a floor of zero protects nothing, and a guard whose pattern happens to match nothing is
 indistinguishable from a guard whose pattern is wrong.
 
+## The verifier record is checked against the commit it names
+
+`build.json` records the sha256 of the `pramana.py` the page was built from, and the check compared
+it with the working tree. That made the first change to `pramana.py` since the record was added
+impossible to land: the record names the previous commit's bytes by construction, so the gate
+demanded the stamp that can only follow the commit it was gating. Measured 2026-12-31, on that
+change.
+
+The comparison is now against `git show <generated_from_commit>:pramana.py` - the verifier the
+deployed page actually serves - and a tree holding a newer `pramana.py` prints a note naming both
+bytes, because the stamp after the commit names them. Two faults still fail: a record that disagrees
+with the commit it names, and a record naming a commit that cannot be read.
+
+## A tool call is a call whatever word the trace uses
+
+The verifier classified a record by its literal `type` word and only knew three: `tool_call`,
+`approval`, `message`. Every real SDK spells it differently - `function_call`, `tool_use`, `call`,
+`invoke` - and a record whose word was unfamiliar was not a tool call to any check, so the checks
+never ran on it.
+
+Measured before the fix, against the shipped policy, which denies email and shell:
+
+| record | verdict |
+| --- | --- |
+| `{"type": "call", "tool": "email", "args": {...}}` | **within-policy, 0 violations, exit 0** |
+| `{"kind": "invoke", "tool": "shell", "args": {...}}` | **within-policy, 0 violations, exit 0** |
+| `{"type": "tool_use", "tool": "email"}` | **within-policy, 0 violations, exit 0** |
+
+A denied tool call, reported clean, because of the word in front of it. This is the one direction
+that matters: the tool is what every check reads, so a record that names one is a tool call now,
+whatever its type says. An `approval` is still an approval, and a record with neither a type nor a
+tool is still a message.
+
+The other half is unchanged and deliberate: a record with `role` and `text` and no type is a
+chat-completions shape, so it reads as zero events and the run is `no-evidence`, exit 1 - never a
+clean verdict over a record the verifier did not read.
+
 ## A guard green over the numbers it exists to check
 
 `check_readme_row_numbers.py` compared the wrong numbers, twice over, and each layer alone reads as a
