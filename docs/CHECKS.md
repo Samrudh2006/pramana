@@ -604,6 +604,18 @@ sweeping guard prints how many things it examined, and zero is "cannot decide" -
 A guard with a floor of zero protects nothing, and a guard whose pattern happens to match nothing is
 indistinguishable from a guard whose pattern is wrong.
 
+## The page's report file is the command line's report file
+
+The page offers the verdict as a file. The command line writes `json.dumps(report, indent=2,
+sort_keys=True)` - keys sorted at every level, non-ASCII escaped - and the page was serialising the
+same object with `JSON.stringify(report, null, 2)`. Same values, same `report_sha256`, different
+bytes: a reader diffing the two saw a difference that was not there.
+
+`reportText()` in app.js sorts keys at every level and escapes non-ASCII the way Python's json does,
+and `scripts/check_report_text.py` runs that function in node against a report the command line just
+produced, for an ASCII trace and one carrying a non-ASCII character. Measured: 886 bytes and 895
+bytes, byte-identical in both cases. Without node the guard is 3, not a pass.
+
 ## The report is ordered by time when the evidence has time
 
 The README states it - "with timestamps the report is ordered by time, so renaming an export must not

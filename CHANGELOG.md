@@ -29,6 +29,9 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   timestamped events in either order hash the same, and without timestamps the order moves the hash.
 
 **The page**
+- "download report JSON" writes `<policy-id>-report.json`, and the page's report text is now
+  byte-identical to `pramana.py verify --json`: keys sorted at every level, non-ASCII escaped the way
+  Python's json escapes it. A guard runs the page's own serialiser in node and compares the bytes.
 - The partial-evidence note read "1 line(s) of evidence could not be read". It says "1 line" or "3 lines".
 
 **The verifier record**

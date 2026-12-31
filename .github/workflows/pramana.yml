@@ -101,6 +101,9 @@ jobs:
       - name: The checkout is byte-exact
         run: python3 scripts/check_checkout_bytes.py
 
+      - name: The page's report text is the command line's
+        run: python3 scripts/check_report_text.py
+
       - name: The same evidence hashes the same way twice
         run: |
           python3 pramana.py verify scenarios/policy.json scenarios/planted/ --json > first.json || true

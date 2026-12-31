@@ -544,6 +544,28 @@
     downloadBtn.hidden = false;
   }
 
+  /* The command line writes json.dumps(report, indent=2, sort_keys=True), and a reader comparing
+     the page's report with the command line's should be comparing content, not key order. Sorted
+     keys at every level, and non-ASCII escaped the way Python's json does by default: without this
+     the two files say the same thing in a different order and in different bytes, and a reviewer
+     diffing them sees a difference that is not there. */
+  function sortedForJson(value) {
+    if (Array.isArray(value)) return value.map(sortedForJson);
+    if (value && typeof value === "object") {
+      var out = {};
+      Object.keys(value).sort().forEach(function (key) { out[key] = sortedForJson(value[key]); });
+      return out;
+    }
+    return value;
+  }
+
+  function reportText(report) {
+    return JSON.stringify(sortedForJson(report), null, 2)
+      .replace(/[\u007f-\uffff]/g, function (character) {
+        return "\\u" + ("0000" + character.charCodeAt(0).toString(16)).slice(-4);
+      }) + "\n";
+  }
+
   /* ------------------------------------------------------------------ */
   /* what changed: the clause that opened a finding                      */
   /* ------------------------------------------------------------------ */
@@ -727,7 +749,7 @@
       if (!r) return;
       /* the same bytes the copy button puts on the clipboard, and the same document the command
          line writes: a verdict that can be attached to a ticket rather than retyped */
-      var text = JSON.stringify(r.report, null, 2) + "\n";
+      var text = reportText(r.report);
       var name = ((r.report && r.report.policy && r.report.policy.id) || "pramana") + "-report.json";
       var blob = new Blob([text], {type: "application/json"});
       var url = URL.createObjectURL(blob);
@@ -742,7 +764,7 @@
     copyBtn.addEventListener("click", function () {
       var r = runs.filter(function (x) { return x.id === activeId; })[0];
       if (!r) return;
-      copyText(JSON.stringify(r.report, null, 2));
+      copyText(reportText(r.report));
     });
 
     $("use-now").addEventListener("click", function (ev) {
