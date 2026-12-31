@@ -2444,6 +2444,46 @@ class ReportToStdoutIsStdout(unittest.TestCase):
             self.assertEqual(to_stdout.stdout, fh.read())
 
 
+class TheStampMayLagByExactlyOneCommit(unittest.TestCase):
+    """Every push passes through one commit whose stamp has not landed yet.
+
+    The commit that changed a published file is the tip, and its stamp is the next commit. Failing
+    there made every code-commit push red on a repository that was about to be correct - CI runs on
+    the tip, and the tip is exactly that state. A lag of one is allowed when the newest published
+    commit is HEAD itself; any larger lag still fails, which is the case that was found this morning
+    (a live page two commits behind the doc it links to).
+    """
+
+    def origin(self):
+        import tempfile
+        root = tempfile.mkdtemp()
+        origin = os.path.join(root, "origin")
+        os.makedirs(origin)
+        def run(*a):
+            return subprocess.run(["git", "-C", origin] + list(a), capture_output=True, text=True)
+        run("init", "-q", "-b", "main")
+        ident = ["-c", "user.name=Venkata Satya Samrudh Dwivedula", "-c", "user.email=samrudhdwivedula12@gmail.com"]
+        # both commits change a *published* file: scripts/ is not served, so a commit touching only
+        # it would not appear in the published history and the fixture would be testing nothing
+        for name in ("docs/CHECKS.md", "README.md"):
+            os.makedirs(os.path.dirname(os.path.join(origin, name)), exist_ok=True)
+            with open(os.path.join(origin, name), "w", encoding="utf-8") as fh:
+                fh.write("one\n")
+            run("add", "-A")
+            run(*ident, "commit", "-q", "-m", "publish " + name)
+        return root, origin
+
+    def test_a_lag_of_one_at_the_tip_passes_and_a_larger_lag_fails(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import published
+        root, origin = self.origin()
+        tip = subprocess.run(["git", "-C", origin, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        second = subprocess.run(["git", "-C", origin, "rev-parse", "HEAD~1"], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(published.published_commits(origin, 2), [tip, second])
+        self.assertTrue(published.is_head(origin, tip))
+        self.assertFalse(published.is_head(origin, second))
+
+
 class CommitIdentityHasThreeAnswers(unittest.TestCase):
     """A fresh clone with no identity is not a broken repository.
 

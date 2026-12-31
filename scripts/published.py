@@ -31,6 +31,25 @@ def newest_published_commit(repo: str) -> str:
     return out.stdout.strip() if out.returncode == 0 else ""
 
 
+def published_commits(repo: str, count: int = 2) -> list:
+    """The newest commits that changed a published file, newest first."""
+    try:
+        out = subprocess.run(["git", "-C", repo, "log", "--format=%H", "-n", str(count), "--"]
+                             + list(PUBLISHED), capture_output=True, text=True)
+    except OSError:
+        return []
+    return out.stdout.split() if out.returncode == 0 else []
+
+
+def is_head(repo: str, sha: str) -> bool:
+    """Whether this commit is the tip - the state every push passes through on its way to a stamp."""
+    try:
+        out = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True)
+    except OSError:
+        return False
+    return out.returncode == 0 and out.stdout.strip() == sha
+
+
 def is_shallow(repo: str) -> bool:
     """Whether this clone has truncated history, in which case the answer above is unreliable.
 

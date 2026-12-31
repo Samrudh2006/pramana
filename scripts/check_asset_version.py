@@ -34,7 +34,7 @@ FOOTER = re.compile(r'<span id="version">([^<]*)</span>')
 VERSION = re.compile(r'^VERSION = "([^"]+)"', re.M)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from published import is_shallow, newest_published_commit  # noqa: E402  the one list of published paths
+from published import is_head, is_shallow, newest_published_commit, published_commits  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -107,7 +107,21 @@ def main(argv: list[str] | None = None) -> int:
         newest = ""
     else:
         newest = newest_published_commit(args.repo)
+    # Every push passes through one commit whose stamp has not landed yet: the commit that changed a
+    # published file is the tip, and its stamp is the next commit. Failing there made every
+    # code-commit push red on a repository that was about to be correct - CI runs on the tip, and the
+    # tip is exactly that state. So a lag of one is allowed when the newest published commit is HEAD
+    # itself and the stamp names the one before it. Any other lag still fails.
+    in_flight = False
     if newest and newest[:7] != build.get("short"):
+        history = published_commits(args.repo, 2)
+        in_flight = (len(history) == 2 and is_head(args.repo, history[0])
+                     and history[1][:7] == build.get("short"))
+        if in_flight:
+            print("note: the stamp names %s and the tip %s is the commit that changed a published "
+                  "file; its stamp lands in the next commit, which is the state every push passes "
+                  "through" % (history[1][:7], history[0][:7]))
+    if newest and newest[:7] != build.get("short") and not in_flight:
         problems.append("the stamp names build %s, but the newest commit that changed a published "
                         "file is %s: run python3 scripts/stamp_build.py" % (build.get("short"), newest[:7]))
 
