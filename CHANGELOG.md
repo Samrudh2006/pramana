@@ -16,6 +16,15 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**README figures**
+- `check_readme_row_numbers.py` dropped every single-digit number before comparing it, so a row
+  stating 9 was never checked against a source saying 9. It also dropped the row's first cell, which
+  is where every row states the figure it is about. Both are fixed: the old guard checked 38 numbers
+  on this README, the new one 69, and a one-digit drift in a row's first cell is now refused.
+- Four README rows state an event count while citing a pointer that carries the timing and not the
+  count. They cite both now.
+- `§5b`, `v1.7.7` and `utf-8` are identifiers, not figures, and are no longer read as claims.
+
 **Refusals that are true**
 - `check_commit_identity.py` returned 3 for two different situations: a clone whose next commit would
   carry someone else's name, and a clone with nothing staged whose inherited identity is the owner's.

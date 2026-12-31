@@ -56,6 +56,11 @@ def git(repo: str, *args: str) -> str:
     return result.stdout
 
 
+# A section reference ("§5b"), a version ("v1.7.7") or an encoding ("utf-8") is an identifier, not a
+# figure: it names something rather than counting it, and no result file is supposed to carry it.
+PROSE_IDENTIFIER = re.compile(r"§\s*\d+[a-z]?|\bv\d+(?:\.\d+)+|\butf-\d+\b")
+
+
 def norm(number: str) -> str:
     number = str(number).replace(",", "").rstrip(".")
     if "." in number:
@@ -281,7 +286,12 @@ def check(repo: str, ref: str = "origin/main") -> tuple[list[str], int, int]:
         if column >= len(cells):
             continue
         label = cells[0].replace("*", "").strip()
-        body = [c for i, c in enumerate(cells) if i != column and i != 0]
+        # Every cell except the source column: the row's figure lives in its FIRST cell ("| **13**
+        # SARIF results, 10 rules | ... |"), and that cell used to be dropped here - so the guard
+        # compared the numbers in the prose cells and never the numbers the row was making a claim
+        # about. A fixture that repeats its number in a prose cell cannot see that, which is why the
+        # tests were green over it.
+        body = [c for i, c in enumerate(cells) if i != column]
         # A one-digit number ("1 of 300", "0 false positives") appears in every file on the
         # page; it cannot be evidence that a row is stale or in the wrong column.
         if label.lower() in not_figures:
@@ -291,8 +301,21 @@ def check(repo: str, ref: str = "origin/main") -> tuple[list[str], int, int]:
         # "per 1,000 events" is a scale, not a measurement: 1,000 appears in every row that
         # states a rate, so it says nothing about where a number belongs.
         body = [re.sub(r"per\s+1,?000", "per thousand", cell) for cell in body]
+        # Identifiers that carry a digit are not claims: "see FACTS §5b" and "v1.7.7" put a number
+        # in a prose cell that no source file is supposed to carry. Read as claims they are STALE
+        # rows on a correct README - which is the failure that gets a guard switched off. They are
+        # scrubbed here, so the numbers left are the figures.
+        body = [PROSE_IDENTIFIER.sub("", cell) for cell in body]
+        # Zero and one are the two numbers that appear in prose about every file on the page ("0
+        # false positives", "1 of 300"), so they cannot be evidence that a row is stale or in the
+        # wrong column. The filter used to be `len(norm(n)) > 1`, which dropped EVERY one-digit
+        # number before the comparison - so a row stating 9 was never compared with a source saying
+        # 9, and a drift of 9 to 8 was accepted. A sibling lane proved it in both directions in one
+        # clone: 9 -> 8 accepted with "0 problems", 9 -> 77 caught with "1 problem", and the
+        # checked-count differed by one, which was the tell. A real drift can be one digit, so the
+        # exemption names the two numbers it is about instead of the shape of a number.
         stated = {norm(n) for cell in body for n in NUMBER.findall(cell)
-                  if len(norm(n)) > 1}
+                  if norm(n) not in ("0", "1")}
         found = SOURCE.findall(cells[column])
         matches = []
         for name, path, pointer in found:

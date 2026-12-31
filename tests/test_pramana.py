@@ -2210,8 +2210,11 @@ class TheRowGuardReadsTheCommitItIsGiven(unittest.TestCase):
     def write(self, readme_number, source_number):
         with open(os.path.join(self.repo, "README.md"), "w", encoding="utf-8") as fh:
             fh.write("# t\n\n## Measured\n\n" + self.HEAD + self.ROW.format(n=readme_number) + "\n")
+        # the row states its event count in the first cell, so the source it names has to carry it:
+        # a row that states a number its source does not is STALE under the label-column rule, and
+        # the fixture has to be sourced the way the real README's rows are
         with open(os.path.join(self.repo, "results", "measurement.json"), "w", encoding="utf-8") as fh:
-            json.dump({"load": {"milliseconds": source_number}}, fh)
+            json.dump({"load": {"milliseconds": source_number, "events": 20000}}, fh)
 
     def snapshot(self):
         tree = self.git("write-tree")
@@ -2223,6 +2226,63 @@ class TheRowGuardReadsTheCommitItIsGiven(unittest.TestCase):
                                "--repo", self.repo, "--ref", ref],
                               capture_output=True, text=True)
 
+    def test_a_one_digit_figure_is_compared(self):
+        # the exemption was `len(norm(n)) > 1`, so every one-digit figure was skipped before the
+        # comparison: 9 against a source saying 8 was accepted, 9 against 77 was caught. This
+        # repository's table count is 9 and its scenario counts are 6.
+        self.write("9", 8)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "first")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        result = self.guard(self.snapshot())
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("STALE", result.stdout)
+
+    def label_only_row(self, readme_number, source_number):
+        """A row whose figure is in its first cell and nowhere else.
+
+        The fixture above repeats its number in a prose cell, so it cannot see which cell the guard
+        reads - and the guard read neither the first cell nor the second: `body` dropped the label
+        column, which is where a row states the figure it is about. Every row in the real README puts
+        its number there, so the guard compared prose and never the claim.
+        """
+        with open(os.path.join(self.repo, "README.md"), "w", encoding="utf-8") as fh:
+            fh.write("# t\n\n## Measured\n\n" + self.HEAD +
+                     "| **%s** rules | one result per violation, no digits here | "
+                     "`results/measurement.json -> count` | `python3 measure.py` |\n" % readme_number)
+        with open(os.path.join(self.repo, "results", "measurement.json"), "w", encoding="utf-8") as fh:
+            json.dump({"count": source_number}, fh)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "first")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        return self.guard(self.snapshot())
+
+    def test_a_figure_in_the_first_cell_is_compared(self):
+        result = self.label_only_row(12, 13)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("STALE", result.stdout)
+        self.assertIn("does not carry it", result.stdout)
+
+    def test_a_value_the_source_cannot_hold_is_refused(self):
+        # preferred shape: 9999 cannot appear in a source that states a count of 13, so this case
+        # stays decisive when the corpus grows, where a +-1 mutation quietly becomes vacuous
+        result = self.label_only_row(9999, 13)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("states 9999", result.stdout)
+        self.assertIn("results/measurement.json", result.stdout)
+
+    def test_a_figure_in_the_first_cell_that_agrees_is_clean(self):
+        result = self.label_only_row(13, 13)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_one_digit_figure_that_agrees_is_clean(self):
+        self.write("9", 9)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "first")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        result = self.guard(self.snapshot())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_an_identifier_holding_digits_is_not_read_as_a_claim(self):
         # the row states one figure, 30.0, and names a field in prose: `evidence.sha256`. Read as
         # a claim, the 256 made the row STALE against a source that never carried it, and the
@@ -2233,7 +2293,7 @@ class TheRowGuardReadsTheCommitItIsGiven(unittest.TestCase):
                      "named `evidence.sha256`, at 30.0 ms per run; utf-8 and v1.7.7 are identifiers too "
                      "| `results/measurement.json -> load` | `python3 measure.py` |\n")
         with open(os.path.join(self.repo, "results", "measurement.json"), "w", encoding="utf-8") as fh:
-            json.dump({"load": {"milliseconds": 30.0}}, fh)
+            json.dump({"load": {"milliseconds": 30.0, "events": 20000}}, fh)
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "first")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")

@@ -267,7 +267,7 @@ def readme_table(document):
         f"{load.get('end_to_end', {}).get('history_runs', 0)} measurements it has been "
         f"{load.get('end_to_end', {}).get('history_min_milliseconds', 0)} to "
         f"{load.get('end_to_end', {}).get('history_max_milliseconds', 0)} ms "
-        "| `results/measurement.json -> load.end_to_end` | `python3 measure.py` |",
+        "| `results/measurement.json -> load.end_to_end`, `results/measurement.json -> load.events` | `python3 measure.py` |",
         f"| **{larger.get('milliseconds', 0)} ms** best of {larger.get('runs', 0)} runs, {larger.get('events', 0):,} events "
         f"| best of {larger.get('runs', 0)} timed runs in {larger.get('bursts', 0)} bursts, "
         f"{larger.get('fastest_milliseconds', 0)}-{larger.get('slowest_milliseconds', 0)} ms at load average "
@@ -288,7 +288,7 @@ def readme_table(document):
         f"{larger.get('end_to_end', {}).get('history_runs', 0)} measurements it has been "
         f"{larger.get('end_to_end', {}).get('history_min_milliseconds', 0)} to "
         f"{larger.get('end_to_end', {}).get('history_max_milliseconds', 0)} ms "
-        "| `results/measurement.json -> load.larger.end_to_end` | `python3 measure.py` |",
+        "| `results/measurement.json -> load.larger.end_to_end`, `results/measurement.json -> load.larger.events` | `python3 measure.py` |",
         f"| **{parse_block.get('parse_milliseconds', 0)} ms** to read {parse_block.get('events', 0):,} events "
         f"| the shipped parse, which keeps every object's pairs so a key repeated at any depth is refused. "
         f"The three readings measure different things and do not sum: plain `json.loads` over the same lines is "
@@ -303,12 +303,12 @@ def readme_table(document):
         f"| median of {report_build.get('runs', 0)} builds. The report carries a digest over every event and "
         f"its hash covers the whole body: this is what the hash covering the evidence costs, "
         f"{report_build.get('share_percent', 0)}% of a run at this size "
-        "| `results/measurement.json -> load.report_build` | `python3 measure.py` |",
+        "| `results/measurement.json -> load.report_build`, `results/measurement.json -> load.events` | `python3 measure.py` |",
         f"| **{larger_report_build.get('milliseconds', 0)} ms** to build the report for "
         f"{larger.get('events', 0):,} events "
         f"| median of {larger_report_build.get('runs', 0)} builds, the same shape five times larger: the digest "
         f"is {larger_report_build.get('share_percent', 0)}% of the run there, so its share does not grow with the trace "
-        "| `results/measurement.json -> load.larger.report_build` | `python3 measure.py` |",
+        "| `results/measurement.json -> load.larger.report_build`, `results/measurement.json -> load.larger.events` | `python3 measure.py` |",
         f"| **{load.get('growth_ratio', 0)}x** the work for five times the events "
         f"| the check pass over events already in memory costs the same per event at the larger size, so a "
         f"bend at ten times this would be in the work around the checks rather than in the checks "

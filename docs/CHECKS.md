@@ -604,14 +604,47 @@ sweeping guard prints how many things it examined, and zero is "cannot decide" -
 A guard with a floor of zero protects nothing, and a guard whose pattern happens to match nothing is
 indistinguishable from a guard whose pattern is wrong.
 
+## A guard green over the numbers it exists to check
+
+`check_readme_row_numbers.py` compared the wrong numbers, twice over, and each layer alone reads as a
+working guard.
+
+**The filter.** `stated = {... if len(norm(n)) > 1}` dropped every single-digit figure before the
+comparison, so a row stating 9 was never compared with a source saying 9. A sibling lane proved it in
+both directions in one clone: `9 -> 8` accepted with "0 problems", `9 -> 77` caught with "1 problem",
+and the checked-count differed by one, which was the tell. The exemption is now the two numbers the
+comment is about - zero and one, which appear in prose about every file on the page - instead of the
+shape of a number, because a real drift can be one digit.
+
+**The column.** Removing the filter was necessary and not sufficient. `body` dropped the row's FIRST
+cell, and that is where every row in this README states the figure it is about (`| **13** SARIF
+results, 10 rules | ... |`). So the guard compared the prose cells and never the claim. The fixture
+could not see it because it repeats its number in a prose cell too. Measured on the real README: the
+old guard checked 38 numbers, the new one 69.
+
+**What the second fix found.** Four rows state an event count in their first cell - "244.7 ms to read
+and check 20,000 events" - while citing a pointer that carries the timing and not the count. They now
+cite both pointers. That is what a guard green over the wrong column looks like from outside: four
+rows that were never checked, on a page that has been read many times.
+
+**The proof, and the trap in it.** In a clone, with the mutation committed, the row's `13` changed to
+`12`: the old guard printed "0 problems", the new one "STALE ... states 12 and
+results/measurement.json does not carry it". Two earlier attempts at the same proof - `4 -> 3` and
+`4 -> 8` - were **accepted by both guards**, and that was not the guard failing: the source's number
+set contained 3 and 8. A mutation to a value the source carries proves nothing. Check that the target
+value is absent from the source the guard reads, or pick one the source cannot hold.
+
+An identifier is not a claim either: `§5b`, `v1.7.7` and `utf-8` put digits in a prose cell that no
+result file is supposed to carry, so they are scrubbed before the numbers are read.
+
 ## The runner, and the guards it does not run
 
 A sibling lane's `check_all` discovered its guards with a glob that matched itself: the outer run
 executed `check_all` first, the inner run deleted the report and wrote its own rows, and the outer
 run kept appending to a file the inner one had replaced. The symptom was a report that started at a
-different row each run and always ended at the last guard - ten rows one run, fourteen the next,
-both only the tail of the alphabet. No guard ever failed, because there was never a wrong guard to
-find: the run was not the run it said it was.
+different row each run and always ended at the last guard, both times only the tail of the alphabet.
+No guard ever failed, because there was never a wrong guard to find: the run was not the run it said
+it was.
 
 Underneath it was the general bug: **the exclusion existed but applied only to the count line, not
 to the run.** An exclusion in the reporting is a comment; only an exclusion in the run is a decision.
@@ -642,8 +675,8 @@ that red is to re-add and re-run, which hides it.
 
 A sibling lane found its mutation harness writing a broken number into the real artefact and
 restoring in a `finally`. A `finally` covers a normal exit and an exception; it does not cover a
-kill. Measured there: killed at a twelve-second timeout, the page kept the planted number, and the
-next gate run read the tree the previous one had corrupted. The fix worth copying needs no signal
+kill. Measured there: killed mid-run, the page kept the planted number, and the next gate run read the
+tree the previous one had corrupted. The fix worth copying needs no signal
 handler at all: **mutate a scratch copy of the tree, never the tree itself.**
 
 Measured here 2026-12-31, the cheap sweep, twice: every tracked file hashed before and after a full
