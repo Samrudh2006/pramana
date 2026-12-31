@@ -1420,7 +1420,8 @@ class SessionDirectories(unittest.TestCase):
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(pramana.main(["ingest", self.root, "--out", out]), 0)
-            self.assertEqual(pramana.main(["ingest", self.root, "--out", out, "--strict"]), 2)
+            # 3, not 2: a session file that could not be read is cannot-decide, and 2 is argparse
+            self.assertEqual(pramana.main(["ingest", self.root, "--out", out, "--strict"]), 3)
         self.assertTrue(os.path.exists(out))
 
     def test_nothing_usable_is_an_error_not_a_clean_verdict(self):

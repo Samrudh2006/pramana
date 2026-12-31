@@ -2894,8 +2894,9 @@ def cmd_ingest(args):
     # evidence and nothing else, so a pipe into verify reads it
     print(json.dumps(summary), file=sys.stderr if to_stdout else sys.stdout)
     if args.strict and skipped:
+        # 3, not 2: "I could not read some of what you gave me" is cannot-decide, and 2 is argparse
         print(f"error: --strict: {len(skipped)} session file(s) could not be read as evidence", file=sys.stderr)
-        return 2
+        return 3
     return 0
 
 
@@ -3514,7 +3515,8 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--format", default="auto",
                    choices=["auto", "otel", "openai", "langsmith", "langchain"])
     i.add_argument("--out", default=None, help="write the evidence JSONL here (default: stdout)")
-    i.add_argument("--strict", action="store_true", help="exit 2 when any session file could not be read as evidence")
+    i.add_argument("--strict", action="store_true",
+                   help="exit 3 when any session file could not be read as evidence")
     i.set_defaults(func=cmd_ingest)
 
     pd = sub.add_parser("policy-diff", help="what changed between two policies, and which clause opened a gap")

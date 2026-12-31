@@ -29,7 +29,9 @@ line that does not parse, now reports "partial evidence" as its verdict instead 
   green, and "within-policy" is a claim about what this tool saw; a document it could not read in full does not get 0.
   1 keeps its meaning, a finding about the agent. `--allow-partial` accepts a partial read, `--allow-empty` an empty
   one, `--allow-parse-errors` lines that did not parse. `ingest` returns 3 rather than 2 when it finds nothing it can
-  read: 2 is argparse in this tool.
+  read, and `ingest --strict` returns 3 rather than 2 when a session file could not be read: 2 is argparse in this
+  tool, and "I could not read what you gave me" is cannot-decide. The CI workflow's own exit-code assertions were
+  updated with them - they are the tests a local suite cannot run, which is how this reached CI before it reached me.
 - The report's own `verdict` field says "partial evidence" now instead of "within-policy" beside an evidence section
   that said it was not complete: two answers to one question, and the page and the text verdict already gave the other
   one. Reports whose evidence is partial therefore change their hash.
