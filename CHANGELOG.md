@@ -17,6 +17,9 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   did not take exits 1 instead of printing that it did.
 
 **Line endings**
+- `.gitattributes` carries `* -text`, so the checkout is byte-exact on every platform and every byte
+  comparison here is a content comparison. `scripts/check_checkout_bytes.py` keeps the rule and the
+  bytes true, and runs in `check_all`.
 - `pramana_sha256` is a content hash: text line endings are normalised and a binary is hashed as it
   is. A Windows checkout holds CRLF where the commit holds LF, so the guard reported an unchanged
   verifier as a new one on that platform only.

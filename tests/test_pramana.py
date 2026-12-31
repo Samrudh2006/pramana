@@ -2356,6 +2356,65 @@ class AnExportNamesItsToolInTheConventionItUses(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class TheCheckoutIsByteExactAndAFileSaysSo(unittest.TestCase):
+    """Every byte comparison here is a content comparison only while the checkout is byte-exact.
+
+    `.gitattributes` carries `* -text` so a Windows checkout does not rewrite LF to CRLF, and this
+    guard keeps that true in both directions: the rule, and any tracked text file that carries a
+    CRLF anyway. A mutation harness copies a repository without its `.git`, so the guard reads git
+    when git can answer and walks the tree when it cannot.
+    """
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        with open(os.path.join(self.root, ".gitattributes"), "w", encoding="utf-8") as fh:
+            fh.write("# pinned\n* -text\n")
+        with open(os.path.join(self.root, "a.txt"), "w", encoding="utf-8") as fh:
+            fh.write("one\ntwo\n")
+        with open(os.path.join(self.root, "b.png"), "wb") as fh:
+            fh.write(b"\x89PNG\x00\r\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def guard(self, repo=None):
+        return subprocess.run([sys.executable, os.path.join(HERE, "scripts", "check_checkout_bytes.py"),
+                               "--repo", repo or self.root], capture_output=True, text=True)
+
+    def test_a_clean_tree_passes_without_a_repository(self):
+        # no .git here at all: the copy a harness makes
+        result = self.guard()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("none carrying a CRLF", result.stdout)
+
+    def test_the_rule_going_missing_is_named(self):
+        with open(os.path.join(self.root, ".gitattributes"), "w", encoding="utf-8") as fh:
+            fh.write("* text\n")
+        result = self.guard()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("does not carry `* -text`", result.stdout)
+
+    def test_a_text_file_carrying_a_crlf_is_named(self):
+        with open(os.path.join(self.root, "a.txt"), "wb") as fh:
+            fh.write(b"one\r\ntwo\r\n")
+        result = self.guard()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("a.txt", result.stdout)
+
+    def test_a_binary_is_not_normalised_into_a_finding(self):
+        result = self.guard()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("b.png", result.stdout)
+
+    def test_a_tree_with_no_files_cannot_decide(self):
+        empty = tempfile.mkdtemp()
+        try:
+            result = self.guard(empty)
+            self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        finally:
+            shutil.rmtree(empty, ignore_errors=True)
+
+
 class AContentComparisonIsAboutContent(unittest.TestCase):
     """A checkout on Windows holds CRLF where the commit holds LF.
 

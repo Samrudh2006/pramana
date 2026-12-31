@@ -47,6 +47,9 @@ GUARDS = [
     # a rewrite erases commits, and every pin to one then lies: a figure file naming the commit
     # it was measured at, a page naming its build, a test naming an object it expects
     ("every pinned commit still exists", ["scripts/check_pinned_commits.py"]),
+    # every byte comparison here is a content comparison only while the checkout is byte-exact:
+    # a Windows checkout with end-of-line conversion makes an unchanged file read as changed
+    ("the checkout is byte-exact", ["scripts/check_checkout_bytes.py"]),
     ("published figures are current", ["scripts/render_figures.py", "--check"]),
 ]
 

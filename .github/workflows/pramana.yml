@@ -96,6 +96,11 @@ jobs:
       - name: The page fetches the verifier this build shipped
         run: python3 scripts/check_asset_version.py
 
+      # the checkout is byte-exact on every platform: .gitattributes pins `* -text`, and no tracked
+      # text file carries a CRLF. A Windows leg is where this fails if it is going to.
+      - name: The checkout is byte-exact
+        run: python3 scripts/check_checkout_bytes.py
+
       - name: The same evidence hashes the same way twice
         run: |
           python3 pramana.py verify scenarios/policy.json scenarios/planted/ --json > first.json || true

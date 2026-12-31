@@ -604,6 +604,23 @@ sweeping guard prints how many things it examined, and zero is "cannot decide" -
 A guard with a floor of zero protects nothing, and a guard whose pattern happens to match nothing is
 indistinguishable from a guard whose pattern is wrong.
 
+## The checkout is byte-exact, and a guard keeps it so
+
+The normalising helper is one defence and it can be forgotten by the next guard someone writes. The
+other is to make the bytes the same everywhere: `.gitattributes` carries `* -text`, so a Windows
+checkout does not rewrite LF to CRLF and every byte comparison in the repository is a content
+comparison with nothing to normalise.
+
+`scripts/check_checkout_bytes.py` keeps that true in both directions - the rule must still be there,
+and no tracked text file may carry a CRLF - and it walks the tree when git cannot answer, because a
+mutation harness copies a repository without its `.git` and a guard that reads `git ls-files` there
+examines nothing and passes.
+
+Measured here 2026-12-31: 76 tracked text files, none carrying a CRLF, `.gitattributes` pinning
+`* -text`. Fired both ways: the rule changed to `* text` (named), and a CRLF appended to a text file
+(named). A file with a NUL in its first 8 KB is not judged: normalising a binary is a false pass,
+which is worse than the false red this prevents.
+
 ## A comparison between a tree and a commit is about content
 
 A checkout on Windows holds CRLF where the blob in the commit holds LF. Any check that hashes a

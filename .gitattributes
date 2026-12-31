@@ -1,0 +1,8 @@
+# Every byte comparison in this repository is a content comparison, so the checkout is byte-exact on
+# every platform: no end-of-line conversion in either direction. A Windows checkout that rewrote LF to
+# CRLF made guards compare bytes that only differed by a line ending, and the normalising helper in
+# published.py cannot be the only defence, because the next guard written may not call it.
+#
+# scripts/check_checkout_bytes.py keeps this true: it requires this line, and it requires that no
+# tracked text file carries a CRLF.
+* -text
