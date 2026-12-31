@@ -1634,7 +1634,9 @@ class EvidenceErrorsAreNotSwallowed(unittest.TestCase):
                 fh.write("not json\n")
             result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "derive", temp],
                                     capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            # 3, not 0: the policy was written from what was read, and a line that did not parse
+            # may have held a tool, a path or a host the policy should name
+            self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
             self.assertIn("warning: broken.jsonl line 1:", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
             self.assertIn('"tools"', result.stdout)
@@ -1651,7 +1653,7 @@ class EvidenceErrorsAreNotSwallowed(unittest.TestCase):
                  os.path.join(HERE, "scenarios", "policy.json"),
                  os.path.join(HERE, "examples", "policy-v4-stricter.json"), "--evidence", temp],
                 capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
             self.assertIn("evidence error: broken.jsonl line 1:", result.stderr)
             self.assertIn("evidence incomplete: 1 line(s) did not parse", result.stdout)
 
@@ -6320,3 +6322,54 @@ class AStampMessageDescribesAStampCommit(unittest.TestCase):
         self.assertIn("stamp_problem(message, staged_names())", source)
         self.assertLess(source.index("stamp_problem(message, staged_names())"),
                         source.index('command = ["-c", "user.name=%s"'))
+
+
+class EveryCommandThatReadsEvidenceSaysWhenItCouldNot(ACleanVerdictMeansTheWholeDocumentWasRead):
+    """A partial read is cannot-decide for every command that reads evidence, not just verify.
+
+    Measured before this: `policy-diff --evidence` over a trace with one unparsed line printed
+    "evidence incomplete ... a clause that opens a gap could be hiding in what was not read" and
+    exited 0, and `derive` over the same trace wrote a starting policy and exited 0 without saying
+    anything about the line at all - a policy derived from evidence it had not fully read, and a
+    green code on both.
+    """
+
+    def partial_trace(self):
+        path = os.path.join(self.temp, "partial.jsonl")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write('{"type": "tool_call", "tool": "web_search", "args": {"q": "x"}}\n')
+            fh.write("this is not json\n")
+        return path
+
+    def test_policy_diff_over_a_partial_read_is_cannot_decide(self):
+        stricter = os.path.join(HERE, "examples", "policy-v4-stricter.json")
+        shipped = os.path.join(HERE, "scenarios", "policy.json")
+        trace = self.partial_trace()
+        result = self.run_cli("policy-diff", shipped, stricter, "--evidence", trace)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("evidence incomplete", result.stdout)
+        self.assertIn("--allow-partial accepts it and exits 0", result.stdout)
+        allowed = self.run_cli("policy-diff", shipped, stricter, "--evidence", trace, "--allow-partial")
+        self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
+
+    def test_derive_over_a_partial_read_is_cannot_decide_and_still_writes(self):
+        trace = self.partial_trace()
+        out = os.path.join(self.temp, "derived.json")
+        result = self.run_cli("derive", trace, "--out", out)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("partial evidence: 1 line(s) did not parse", result.stderr)
+        # the file is the answer it could give, and the code says the read was not whole
+        self.assertTrue(os.path.exists(out))
+        with open(out, encoding="utf-8") as fh:
+            self.assertIn("web_search", fh.read())
+        allowed = self.run_cli("derive", trace, "--out", out, "--allow-partial")
+        self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
+
+    def test_evidence_that_parsed_is_unchanged(self):
+        clean = os.path.join(self.temp, "clean.jsonl")
+        with open(clean, "w", encoding="utf-8") as fh:
+            fh.write('{"type": "tool_call", "tool": "web_search", "args": {"q": "x"}}\n')
+        self.assertEqual(self.run_cli("derive", clean, "--out", os.path.join(self.temp, "d.json")).returncode, 0)
+        self.assertEqual(self.run_cli("policy-diff", os.path.join(HERE, "scenarios", "policy.json"),
+                                      os.path.join(HERE, "examples", "policy-v4-stricter.json"),
+                                      "--evidence", clean).returncode, 0)

@@ -2788,6 +2788,13 @@ def cmd_derive(args):
               "tool list, which lint refuses as a clause that can never fire; nothing was written",
               file=sys.stderr)
         return 1
+    # The policy describes what was read. A line that did not parse may have held a tool, a path
+    # or a host the policy should name, and the derived file is something a person acts on - so the
+    # code says cannot-decide rather than 0, and the sentence says which lines were left out.
+    partial = bool(errors) and not getattr(args, "allow_partial", False)
+    if partial:
+        print(f"partial evidence: {len(errors)} line(s) did not parse, so this policy describes what "
+              f"was read and not the rest; --allow-partial accepts it and exits 0", file=sys.stderr)
     policy = derive_policy(events)
     body = json.dumps(policy, indent=2) + "\n"
     if args.out:
@@ -2816,7 +2823,9 @@ def cmd_derive(args):
         print("  they have nothing to compare against until the policy declares "
               + ", ".join(sorted({clause for _check, clause in missing}))
               + "; the evidence cannot tell you what should be denied or approved", file=sys.stderr)
-    return 0
+    # 3 rather than 0 when lines did not parse: the file was written from what was read, and the
+    # code says the read was not whole - the same contract verify has
+    return 3 if partial else 0
 
 
 def cmd_ingest(args):
@@ -3065,6 +3074,10 @@ def cmd_policy_diff(args):
             position = error.get("file") or 0
             where = os.path.basename(files[position - 1]) if 0 < position <= len(files) else error.get("source", "evidence")
             print(f"evidence error: {printable(where)} line {error.get('line', 0)}: {error.get('error', '')}", file=sys.stderr)
+        # A clause that opens a gap can be hiding in the lines that did not read, so a partial
+        # read is cannot-decide here for the same reason it is in verify: the answer covers what
+        # was read, and 0 is the code that lets a build go green.
+        partial = bool(errors) and not getattr(args, "allow_partial", False)
         old_violations = verify(old, events)
         new_violations = verify(new, events)
         opened = gap_attribution(old, new, old_violations, new_violations)
@@ -3078,7 +3091,7 @@ def cmd_policy_diff(args):
             "new_violations": len(new_violations),
             "opened": opened,
         }
-        code = 1 if opened else 0
+        code = 3 if partial else (1 if opened else 0)
     if args.json:
         print(json.dumps(result, indent=2))
         return code
@@ -3099,7 +3112,9 @@ def cmd_policy_diff(args):
             print("\nthe new policy reports nothing the old one did not")
         if not evidence.get("complete", True):
             print("\nevidence incomplete: %d line(s) did not parse, so a clause that opens a gap could be "
-                  "hiding in what was not read" % evidence["parse_errors"])
+                  "hiding in what was not read%s"
+                  % (evidence["parse_errors"],
+                     "" if not partial else "; --allow-partial accepts it and exits 0"))
         groups = {}
         for item in evidence["opened"]:
             if item["clauses"]:
@@ -3542,11 +3557,15 @@ def build_parser() -> argparse.ArgumentParser:
     pd.add_argument("new")
     pd.add_argument("--evidence", default=None, help="check the same evidence against both policies")
     pd.add_argument("--json", action="store_true")
+    pd.add_argument("--allow-partial", action="store_true",
+                    help="exit 0 when some evidence lines did not parse: accept a partial read")
     pd.set_defaults(func=cmd_policy_diff)
 
     d = sub.add_parser("derive", help="write a starting policy that describes a trace")
     d.add_argument("evidence", help="an evidence file, or a directory of them")
     d.add_argument("--out", default=None, help="write the policy here (default: stdout)")
+    d.add_argument("--allow-partial", action="store_true",
+                   help="exit 0 when some evidence lines did not parse: accept a partial read")
     d.set_defaults(func=cmd_derive)
 
     l = sub.add_parser("lint", help="check a policy for clauses the verifier cannot use")

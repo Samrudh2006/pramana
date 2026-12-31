@@ -18,6 +18,13 @@ line that does not parse, now reports "partial evidence" as its verdict instead 
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**The same rule for the other commands that read evidence**
+- `policy-diff --evidence` over a trace with an unparsed line printed "evidence incomplete ... a clause that opens a
+  gap could be hiding in what was not read" and exited 0, and `derive` over the same trace wrote a starting policy and
+  exited 0 without mentioning the line at all. Both exit 3 now, and `--allow-partial` accepts the partial read on both,
+  the way it does on `verify`. `derive` still writes the policy - it is the answer the evidence supports - and the code
+  says the read was not whole.
+
 **A clean verdict means the whole document was read**
 - `verify` read LangSmith and LangChain exports as unrecognised evidence: a LangSmith file gave "partial evidence,
   0 events" and exit 1. Both are read now, through the same readers `ingest` uses, and what the reader classified as
