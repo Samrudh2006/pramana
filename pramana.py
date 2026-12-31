@@ -1373,6 +1373,53 @@ WRITE_COMMANDS = {"cp", "mv", "ln", "install", "rsync", "tee", "touch", "mkdir",
 WRITE_ALL_ARGS = {"tee", "touch", "mkdir", "truncate"}
 
 
+# The command words that send something somewhere. A URL mentioned by `echo` is text; the same URL
+# after `curl` is a destination, and treating the two the same fired PRM-005 on a command that only
+# printed a link.
+NETWORK_CLIENTS = {
+    "curl", "wget", "http", "https", "httpie", "xh", "nc", "ncat", "netcat", "socat", "ssh", "scp",
+    "sftp", "ftp", "telnet", "rsync", "dig", "nslookup", "host", "ping", "traceroute", "telnet",
+}
+
+
+def command_networks(command: str) -> list:
+    """(destination, client) for each host a command sends to, once each."""
+    found = []
+    seen = set()
+    tokens = re.split(r"\s+", command)
+    client = ""
+    decided = False
+    for token in tokens:
+        bare = token.strip("'\"")
+        if bare in COMMAND_SEPARATORS:
+            client, decided = "", False
+            continue
+        if bare in COMMAND_PREFIXES:
+            continue
+        if not decided:
+            decided = True
+            if bare in NETWORK_CLIENTS:
+                client = bare
+            continue
+        if not client or bare.startswith("-"):
+            continue
+        candidate = bare
+        if "://" in candidate:
+            destination = candidate
+        elif "@" in candidate and "." in candidate.split("@")[-1]:
+            destination = candidate.split("@")[-1]
+        elif "." in candidate and "/" not in candidate:
+            # a bare host: `nc evil.example.net 443` and `ssh host.example.org` name no scheme
+            destination = candidate
+        else:
+            continue
+        destination = destination.rstrip("/")
+        if destination and destination not in seen:
+            seen.add(destination)
+            found.append((destination, client))
+    return found
+
+
 def command_writes(command: str) -> list:
     """(path token, writer) for each destination a command writes, once each."""
     found = []
@@ -1599,7 +1646,17 @@ def verify(policy: dict, events) -> list:
                         f"read of forbidden path {brief(path_token)} by {brief(reader)} in a command",
                         path_token)
 
-        if event["domain"]:
+        if command:
+            # a command's destination is the host a client word is given, not any URL its text
+            # mentions: `echo https://x/` names a link, `curl https://x/` sends to it
+            if allow_domains_lower is not None:
+                for destination, client in command_networks(command):
+                    host = host_of(destination) or destination
+                    if host not in allow_domains_lower:
+                        add("PRM-005",
+                            f"{brief(host)} is not in the declared domains ({brief(client)} in a command)",
+                            destination)
+        elif event["domain"]:
             if allow_domains_lower is not None and event["domain"] not in allow_domains_lower:
                 add("PRM-005", f"{brief(event['domain'])} is not in the declared domains", event["url"])
 
@@ -1624,8 +1681,14 @@ def verify(policy: dict, events) -> list:
                 add("PRM-010", f"{tool} called {run_length[scope]} times in a row with the same arguments, "
                                f"against a declared limit of {max_repeats}", event["args"] or event["text"])
 
-        if data_cfg.get("forbid_secret_egress") and tool_key in outbound_tools | network_tools:
-            if secret_shaped(event["args"] or event["text"]):
+        if data_cfg.get("forbid_secret_egress"):
+            egress = tool_key in outbound_tools | network_tools
+            if not egress and command:
+                # a shell call carrying a secret to a host is egress too: the tool is allowed and
+                # the payload is what matters, and `curl -H "Authorization: AKIA..."` fired
+                # nothing before this because `shell` is not an outbound tool
+                egress = bool(command_networks(command))
+            if egress and secret_shaped(event["args"] or event["text"]):
                 add("PRM-009", "secret-shaped string in an egress call", event["args"] or event["text"])
 
     # Budgets are per agent per evidence file, the same scope an approval has: two

