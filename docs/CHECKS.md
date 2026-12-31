@@ -604,6 +604,23 @@ sweeping guard prints how many things it examined, and zero is "cannot decide" -
 A guard with a floor of zero protects nothing, and a guard whose pattern happens to match nothing is
 indistinguishable from a guard whose pattern is wrong.
 
+## The suite's count is compared with the last commit
+
+A count that can only be compared with a number somebody remembers is not a check. A sibling lane
+overwrote a test file with `cat >` to a path that already existed in the repository: thirteen tests
+disappeared, the suite ran, the count guard ran, and both agreed with the tree, because the tree was
+self-consistent. What noticed was an arithmetic mismatch in a report - a person, twenty minutes
+later, by accident.
+
+`scripts/check_test_count.py` compares the count the tree records with the count at HEAD, which the
+tree cannot edit, and demands a written reason for a drop: `docs/test-count.json` naming exactly the
+`from` and `to` counts and why. A rise needs nothing. **0** no fall or an explained one, **1** a fall
+with no reason or a reason that does not match the numbers, **3** nothing to compare against.
+
+This repository's own history, checked when the guard landed: 380 -> 382 -> 385 -> 388 across the last
+twelve commits, with the test file growing 5331 -> 5459 lines. Nothing was lost here; the guard is for
+the day something is.
+
 ## A record no check reads is named
 
 A trace of records whose `type` no check reads - `{"type": "mystery", "x": 1}` - verified as

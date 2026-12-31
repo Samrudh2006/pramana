@@ -2356,6 +2356,51 @@ class AnExportNamesItsToolInTheConventionItUses(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class TheSuiteCountIsComparedWithTheLastCommit(unittest.TestCase):
+    """A count compared with a remembered number is not a check.
+
+    A sibling lane overwrote a test file with `cat >` to a path that already existed, and thirteen
+    tests disappeared. The suite ran, the count guard ran, and both agreed with the tree, because the
+    tree was self-consistent. This compares the count with HEAD's and demands a written reason for a
+    drop, so the comparison is with something the tree cannot edit.
+    """
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_test_count
+        self.check = check_test_count
+
+    def test_a_rise_needs_no_reason(self):
+        code, sentence = self.check.judge(390, 388, None)
+        self.assertEqual(code, 0, sentence)
+
+    def test_a_drop_with_no_reason_is_refused(self):
+        code, sentence = self.check.judge(375, 388, None)
+        self.assertEqual(code, 1, sentence)
+        self.assertIn("13 test(s) fewer", sentence)
+
+    def test_a_reason_for_a_different_change_is_refused(self):
+        stale = json.dumps({"from": 380, "to": 375, "reason": "moved a class"})
+        code, sentence = self.check.judge(375, 388, stale)
+        self.assertEqual(code, 1, sentence)
+        self.assertIn("does not match", sentence)
+
+    def test_a_matching_reason_is_accepted_and_quoted(self):
+        matching = json.dumps({"from": 388, "to": 375, "reason": "moved a class into its own file"})
+        code, sentence = self.check.judge(375, 388, matching)
+        self.assertEqual(code, 0, sentence)
+        self.assertIn("moved a class into its own file", sentence)
+
+    def test_an_empty_reason_is_refused(self):
+        blank = json.dumps({"from": 388, "to": 375, "reason": "   "})
+        code, sentence = self.check.judge(375, 388, blank)
+        self.assertEqual(code, 1, sentence)
+
+    def test_nothing_to_compare_against_is_cannot_decide(self):
+        code, _ = self.check.judge(388, None, None)
+        self.assertEqual(code, 3)
+
+
 class ARecordNoCheckReadsIsNamed(unittest.TestCase):
     """A trace of records whose type no check reads reported within-policy and said nothing.
 

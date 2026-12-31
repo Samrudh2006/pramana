@@ -52,6 +52,9 @@ GUARDS = [
     ("the checkout is byte-exact", ["scripts/check_checkout_bytes.py"]),
     # the page hands a reader its verdict as a file, and that file has to be the command line's
     ("the page's report text is the command line's", ["scripts/check_report_text.py"]),
+    # a count compared with a remembered number is not a check: this compares the suite's count with
+    # the last commit's, and a drop needs a written reason
+    ("the suite's count against the last commit", ["scripts/check_test_count.py"]),
     ("published figures are current", ["scripts/render_figures.py", "--check"]),
 ]
 

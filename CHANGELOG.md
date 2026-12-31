@@ -24,6 +24,11 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   is. A Windows checkout holds CRLF where the commit holds LF, so the guard reported an unchanged
   verifier as a new one on that platform only.
 
+**The suite's count**
+- `scripts/check_test_count.py` compares the suite's recorded count with the count at HEAD and
+  requires `docs/test-count.json` to explain any drop. A count compared with a remembered number is
+  not a check.
+
 **A record no check reads**
 - A trace of records whose type no check reads verified as within-policy and said nothing about it.
   It now prints "evidence note: N event(s) carry a type no check reads (mystery x2): they count in the
