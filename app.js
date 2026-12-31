@@ -775,6 +775,13 @@
       activeId = null;
       writeStore();
       paintRail();
+      /* Measured on the live page: after Clear, the rail was empty, the pane still showed the
+         verdict of the run that had just been cleared, and Copy report JSON and Download report
+         JSON were still on offer - two controls for a report that no longer existed, and a click
+         on either did nothing and said nothing. Clearing is a statement that there is no run. */
+      resultEl.innerHTML = '<p class="idle">Nothing run yet. <b>Run verify</b> checks the policy against the trace above.</p>';
+      copyBtn.hidden = true;
+      downloadBtn.hidden = true;
       status("runs cleared");
     });
 

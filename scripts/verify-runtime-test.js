@@ -101,9 +101,12 @@ const cleanReport = {verdict: "within-policy", tool: "pramana 1.8.0", report_sha
   policy: {id: "hand-written", warnings: []},
   evidence: {parse_errors: [], events: 1, files: 1, complete: true},
   violations: [], counts: {violations: 0, events: 1, files: 1}};
+/* Clearing the rail is a statement that there is no run: the pane must not keep showing the
+   verdict of the run that was just cleared, and the two report buttons must not stay on offer for
+   a report that no longer exists. Measured on the live page: both did. */
 const report = mode === "policy-warning"
   ? Object.assign({}, cleanReport, {policy: {id: "hand-written", warnings: [warningText]}})
-  : mode === "gap-closed"
+  : mode === "gap-closed" || mode === "clear-resets"
     ? cleanReport
     : {error: "runtime test: the check is stubbed, only the order matters"};
 global.loadPyodide = () => Promise.resolve({
@@ -163,7 +166,27 @@ let secondClick = false;
   if (finished || Date.now() > deadline) {
     seen.completed = finished;
     let ok;
-    if (mode === "gap-closed") {
+    if (mode === "clear-resets") {
+      const clear = document.getElementById("clear-runs");
+      const handlersClear = (clear.__h && clear.__h.click) || [];
+      if (!handlersClear.length) {
+        seen.pane = "app.js bound no click handler to #clear-runs";
+        ok = false;
+      } else {
+        handlersClear[0]({preventDefault() {}});
+        const pane = (document.getElementById("result").innerHTML || "");
+        const railEmpty = document.getElementById("rail-empty");
+        seen.pane = [pane.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160),
+          "copyHidden=" + document.getElementById("copy-report").hidden,
+          "downloadHidden=" + document.getElementById("download-report").hidden,
+          "railEmptyVisible=" + (railEmpty ? !railEmpty.hidden : "missing")].join(" | ");
+        ok = seen.completed
+          && /Nothing run yet/.test(pane)
+          && document.getElementById("copy-report").hidden === true
+          && document.getElementById("download-report").hidden === true
+          && railEmpty && railEmpty.hidden === false;
+      }
+    } else if (mode === "gap-closed") {
       const gap = document.getElementById("gap");
       // the stub DOM keeps innerHTML as a plain property and never derives textContent from it,
       // so the assertion reads what paintGap wrote

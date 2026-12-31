@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
         print("no such file: %s" % target, file=sys.stderr)
         return 2
     seen = {}
-    for mode in ("visible", "hidden", "policy-warning", "gap-closed"):
+    for mode in ("visible", "hidden", "policy-warning", "gap-closed", "clear-resets"):
         result = subprocess.run([node, smoke, target, mode], capture_output=True, text=True)
         # the harness prints one JSON document and nothing else, so stdout is parsed whole
         try:

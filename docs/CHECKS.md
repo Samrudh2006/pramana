@@ -1234,6 +1234,16 @@ for the case where the count really did not move. The click harness gained a `ga
 one diff through app.js and asserts the rendered pane - the close named, the old sentence absent - because a text match on
 the source would pass on a page that never showed the line.
 
+## Clearing the runs clears the pane and the buttons with it
+
+Measured on the live page: after **Clear**, the rail was empty and said "No runs yet", the pane still showed the verdict of
+the run that had just been cleared, and **Copy report JSON** and **Download report JSON** were still on offer. Clicking
+either did nothing and said nothing - two controls for a report that no longer existed.
+
+Clearing is a statement that there is no run, so the pane returns to its "Nothing run yet" line and both buttons hide. The
+click harness gained a `clear-resets` mode: it runs once, clicks the real Clear handler, and requires the idle line, both
+buttons hidden and the rail's empty message visible.
+
 ## A verdict may not be stated in a form that a caveat elsewhere contradicts
 
 One rule sits under the three page fixes of 2026-12-31, and it is worth stating on its own: the verdict line and
