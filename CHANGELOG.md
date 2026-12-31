@@ -16,6 +16,13 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**The run button's busy state**
+- `Run verify` set the button disabled and the status to "running", then blocked the tab in the same
+  task, so neither was painted: at 100,000 events (8.9 MB, about 2.5 s in the tab) a click read as a
+  freeze. The run now waits a frame before the check, with a timer for a background tab, where no
+  frame is granted. `scripts/check_verify_paint.py` drives the click in both cases and runs in
+  `check_all`.
+
 **Line endings**
 - `.gitattributes` carries `* -text`, so the checkout is byte-exact on every platform and every byte
   comparison here is a content comparison. `scripts/check_checkout_bytes.py` keeps the rule and the

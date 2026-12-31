@@ -646,38 +646,56 @@
     return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
   }
 
+  /* One frame before the work, because the work is synchronous. pyodide checks the trace in a
+     single turn of the event loop, and a 100,000-event trace (8.9 MB) takes about 2.5 s there.
+     Measured in this page: the button went disabled and the status said "running" in the same
+     task that then blocked, so the browser painted neither, and the click looked like a freeze
+     for the whole run. Two frames, because the first is requested before the style is recomputed;
+     the timer is the background-tab path, where no frame is ever granted and waiting for one
+     would hold the run forever. */
+  function nextFrame() {
+    return new Promise(function (resolve) {
+      var done = false;
+      function go() { if (!done) { done = true; resolve(); } }
+      requestAnimationFrame(function () { requestAnimationFrame(go); });
+      setTimeout(go, 250);
+    });
+  }
+
   function run() {
     verifyBtn.disabled = true;
     status("running");
     bootVerifier().then(function (py) {
-      var fn = py.globals.get("_pramana_run");
-      var out;
-      try {
-        out = fn(policyInput.value, traceInput.value);
-      } catch (err) {
-        out = JSON.stringify({ error: String(err.message || err) });
-      }
-      var report = JSON.parse(out);
-      paintReport(report);
-      var entry = {
-        id: "r" + Date.now().toString(36),
-        time: stamp(),
-        policyId: report.policy ? report.policy.id : "policy",
-        policyText: policyInput.value,
-        traceText: traceInput.value,
-        report: report
-      };
-      runs.unshift(entry);
-      runs = runs.slice(0, MAX_RUNS);
-      activeId = entry.id;
-      var stored = writeStore();
-      paintRail();
-      paintGap(py);
-      syncStale();
-      /* A run that could not happen is not a run that was kept: the rail keeps the attempt so
-         the reason stays readable, but the line under the button said "ran locally, kept in the
-         rail" beside a pane that said "could not run", which is two answers to one question. */
-      status(report.error ? "could not run" : (stored || "ran locally, kept in the rail"));
+      return nextFrame().then(function () {
+        var fn = py.globals.get("_pramana_run");
+        var out;
+        try {
+          out = fn(policyInput.value, traceInput.value);
+        } catch (err) {
+          out = JSON.stringify({ error: String(err.message || err) });
+        }
+        var report = JSON.parse(out);
+        paintReport(report);
+        var entry = {
+          id: "r" + Date.now().toString(36),
+          time: stamp(),
+          policyId: report.policy ? report.policy.id : "policy",
+          policyText: policyInput.value,
+          traceText: traceInput.value,
+          report: report
+        };
+        runs.unshift(entry);
+        runs = runs.slice(0, MAX_RUNS);
+        activeId = entry.id;
+        var stored = writeStore();
+        paintRail();
+        paintGap(py);
+        syncStale();
+        /* A run that could not happen is not a run that was kept: the rail keeps the attempt so
+           the reason stays readable, but the line under the button said "ran locally, kept in the
+           rail" beside a pane that said "could not run", which is two answers to one question. */
+        status(report.error ? "could not run" : (stored || "ran locally, kept in the rail"));
+      });
     }).catch(function (err) {
       paintReport({ error: err.message || String(err) });
     }).then(function () {

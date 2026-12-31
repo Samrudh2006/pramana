@@ -32,6 +32,11 @@ jobs:
       - name: The page script, run against a stub DOM
         run: python3 scripts/check_hero_script.py
 
+      # the run button's busy state has to be painted before the check that blocks the tab: this
+      # drives a real click through app.js in a stub DOM, and again in a tab that never gets a frame
+      - name: The page paints its own run
+        run: python3 scripts/check_verify_paint.py
+
       - name: The hero sheet against the sample report
         run: python3 scripts/check_hero_sheet.py
 

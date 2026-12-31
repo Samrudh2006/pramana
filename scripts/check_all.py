@@ -37,6 +37,10 @@ GUARDS = [
     ("load spread within its recorded range", ["scripts/check_load_spread.py"]),
     ("page examples the CLI reproduces", ["scripts/check_example_hashes.py"]),
     ("the page script runs", ["scripts/check_hero_script.py"]),
+    # the second gate that runs the page instead of reading it: the check runs synchronously, so a
+    # 100,000-event trace blocks the tab for about 2.5 s, and the busy state has to be painted before
+    # that block rather than in the same task as it
+    ("the page paints its own run", ["scripts/check_verify_paint.py"]),
     # the hero is the first number a reader sees and the only one they see if the script
     # fails: it paints from results/sample-report.json once loaded, so a stale static value
     # is invisible to anyone with JavaScript and wrong for everyone without it

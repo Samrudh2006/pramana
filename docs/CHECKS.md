@@ -821,6 +821,32 @@ value is absent from the source the guard reads, or pick one the source cannot h
 An identifier is not a claim either: `§5b`, `v1.7.7` and `utf-8` put digits in a prose cell that no
 result file is supposed to carry, so they are scrubbed before the numbers are read.
 
+## The page's busy state is painted before the check that blocks it
+
+The verifier runs in the tab in one turn of the event loop. `Run verify` set the button disabled and
+the status to "running", and then, in the same task, handed an 8.9 MB trace to pyodide - about 2.5 s
+of blocking work measured in the live page on 2026-12-31 (`1 violation · 100000 events` in 2,517 ms
+click-to-verdict, 20,000 events in 538 ms, 2,000 in 73 ms). The browser never got a turn between the
+two, so it painted neither: the button stayed looking enabled and the status line stayed as it was,
+and a click at that size read as a freeze.
+
+The probe that found it was the panel itself at 100,000 events, with the DOM read while the run was
+in flight: the disabled attribute was set and the status text was `running`, and a screenshot taken
+in that window showed neither.
+
+The fix waits one frame before the work, and a timer as well: a background tab is never granted a
+frame, so waiting only on one would hold the run forever, which is a worse failure than the freeze it
+fixes. `scripts/check_verify_paint.py` drives a real click through app.js's own handler against a
+stub DOM and asserts the order a person sees - at least one frame granted before `_pramana_run` is
+called - and then runs the same click in a tab that never gets a frame and asserts the run still
+finishes. Both directions matter: a mutation that replaced the frame wait with `Promise.resolve()`
+completed the run with 0 frames and fails the gate, and a fix that waited for a frame with no timer
+would pass the first case and hang in the second.
+
+A page that is slow is not a page that is broken, and this is the difference the gate keeps: the work
+is still synchronous, and 100,000 events still take about 2.5 s in the tab. What the gate protects is
+that the page says so while it happens.
+
 ## The runner, and the guards it does not run
 
 A sibling lane's `check_all` discovered its guards with a glob that matched itself: the outer run
