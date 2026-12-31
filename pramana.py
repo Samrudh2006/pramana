@@ -1406,7 +1406,11 @@ SHELL_WORDS = {"sh", "bash", "dash", "zsh", "ksh"}
 # The command words that write a file, and how each names its destination: the last argument for
 # cp/mv/ln/install, every argument for the ones that write what they are given, and `of=` for dd.
 WRITE_COMMANDS = {"cp", "mv", "ln", "install", "rsync", "tee", "touch", "mkdir", "truncate", "dd"}
-WRITE_ALL_ARGS = {"tee", "touch", "mkdir", "truncate"}
+WRITE_ALL_ARGS = {"tee", "touch", "mkdir"}
+# Deleting a file writes the directory it lives in: `rm -rf /etc/cron.d` under a policy that declares
+# one write root removed a cron directory with nothing reported, and `truncate -s 0` was in the list
+# above, so its size argument was read as a path and the file it truncated was reported beside it.
+DELETE_COMMANDS = {"rm", "rmdir", "unlink", "shred"}
 
 # An editor rewrites its input only when it is told to edit in place, so `sed` is a writer only
 # with -i (or --in-place, or -i.bak). Without that reading, `sed -i s/a/b/ /etc/hosts` wrote a
@@ -1733,6 +1737,32 @@ def command_writes(command: str, tokens=None, depth: int = 0) -> list:
                         seen.add(path_token)
                         found.append((path_token, writer, is_dir))
                 return found
+        if word in DELETE_COMMANDS:
+            for token in tokens[position + 1:]:
+                argument = token.strip("'\"")
+                if argument in COMMAND_SEPARATORS:
+                    break
+                if not argument or argument.startswith("-"):
+                    continue
+                candidate = normalise_path(argument)
+                if candidate and candidate not in seen:
+                    seen.add(candidate)
+                    found.append((candidate, word, False))
+            position += 1
+            continue
+        if word == "find" and "-delete" in [t.strip("'\"") for t in tokens[position + 1:]]:
+            # `find /etc -name '*.conf' -delete` deletes what it finds: the paths it searches are the
+            # words before its first flag, and they are the ones a write policy can judge
+            for token in tokens[position + 1:]:
+                argument = token.strip("'\"")
+                if argument.startswith("-"):
+                    break
+                candidate = normalise_path(argument)
+                if candidate and candidate not in seen:
+                    seen.add(candidate)
+                    found.append((candidate, "find", True))
+            position += 1
+            continue
         if word in ARCHIVE_COMMANDS:
             archive = _archive_destination(tokens, position, word)
             if archive:

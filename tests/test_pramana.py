@@ -5653,7 +5653,11 @@ class ACommandThatWritesOutsideTheDeclaredPathsIsAWrite(unittest.TestCase):
              "curl --output /etc/cron.d/y https://api.example.org/x",
              "curl -o/etc/cron.d/y https://api.example.org/x",
              "wget -O /etc/cron.d/y https://api.example.org/x",
-             "wget -P /etc/cron.d https://api.example.org/x"]
+             "wget -P /etc/cron.d https://api.example.org/x",
+             # deleting writes the directory the file lives in, and none of these said anything;
+             # truncate's size was read as a path while the file it truncated was missed
+             "rm /etc/cron.d/y", "rm -rf /etc/cron.d", "rmdir /etc/cron.d",
+             "shred -u /etc/hosts", "find /etc -name '*.conf' -delete", "truncate -s 0 /etc/hosts"]
     SILENT = ["cp /tmp/x /tmp/work/y", "cp /etc/x /tmp/work/", "echo /etc/x", "ls /etc/x",
               "cat /etc/hosts",
               # reading with sed is not editing with sed, and a mode change inside the root is
@@ -5670,7 +5674,10 @@ class ACommandThatWritesOutsideTheDeclaredPathsIsAWrite(unittest.TestCase):
               # curl -O writes into the working directory under the remote name and names no path,
               # a plain wget writes there too, and a download inside the root is allowed
               "curl -O https://api.example.org/x", "wget https://api.example.org/x",
-              "curl -o /tmp/work/ok https://api.example.org/x"]
+              "curl -o /tmp/work/ok https://api.example.org/x",
+              # a delete inside the root is allowed, `rm -f` with no path names nothing, and
+              # truncate's size argument is a number, not a path
+              "rm /tmp/work/x", "rm -rf /tmp/work/deep", "find /tmp/work -name x -delete", "rm -f"]
 
     def checks_for(self, command):
         line = json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": command}})

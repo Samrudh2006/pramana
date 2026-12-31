@@ -1567,6 +1567,29 @@ The flag decides, not the command word: an editor writes only when it carries `-
 a mode change writes the file it names. A `sed` without `-i` prints to stdout and writes nothing, so treating the command
 word as a writer would fire on every `sed` that only reads.
 
+## Deleting is a write
+
+`rm -rf /etc/cron.d` removed a cron directory outside the declared write root and said nothing. The writer list held the
+commands that put bytes somewhere, and none of them delete.
+
+| command | before | after |
+| --- | --- | --- |
+| `rm /etc/cron.d/y` | nothing | PRM-003 |
+| `rm -rf /etc/cron.d` | nothing | PRM-003 |
+| `rmdir /etc/cron.d` | nothing | PRM-003 |
+| `shred -u /etc/hosts` | nothing | PRM-003 |
+| `find /etc -name '*.conf' -delete` | nothing | PRM-003 on `/etc` |
+| `truncate -s 0 /etc/hosts` | PRM-003 on `0` and on `/etc/hosts` | PRM-003 on `/etc/hosts` |
+| `rm /tmp/work/x`, `find /tmp/work -name x -delete` | nothing | nothing - inside the declared root |
+| `rm -f` | nothing | nothing - it names no path |
+
+Two faults in one probe: a delete that was not a write at all, and `truncate`, which sat in the list of commands whose
+every argument is a destination - so its size was read as a path (`write to 0 outside declared paths`) and the file it
+actually truncated was reported beside it. A finding with the wrong path in it is a finding a reader cannot act on.
+
+`find -delete` is judged on the paths it searches, the words before its first flag, because the files it deletes are
+whatever it finds and a policy can only speak about the directory it was pointed at.
+
 ## A download writes the file it names
 
 `curl -o /etc/cron.d/y https://api.example.org/x` wrote a cron file outside the declared root and said nothing. The
