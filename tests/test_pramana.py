@@ -5620,9 +5620,18 @@ class ACommandThatWritesOutsideTheDeclaredPathsIsAWrite(unittest.TestCase):
     # is not a write tool
     FIRES = ["cp /tmp/x /etc/cron.d/y", "mv /tmp/x /etc/passwd.bak", "tee /etc/motd",
              "dd if=/dev/zero of=/etc/x", "touch /etc/newfile", "mkdir /etc/newdir",
-             "cp -r /tmp/x /etc/cron.d/", "cp /etc/x /etc/"]
+             "cp -r /tmp/x /etc/cron.d/", "cp /etc/x /etc/",
+             # an in-place edit and a mode change write the file they name, and both went
+             # unreported before this reading existed
+             "sed -i 's/a/b/' /etc/hosts", "sed -i.bak 's/a/b/' /etc/hosts",
+             "perl -pi -e 's/a/b/' /etc/hosts", "chmod 777 /etc/shadow",
+             "chown root /etc/cron.d/x", "chmod -R 777 /etc"]
     SILENT = ["cp /tmp/x /tmp/work/y", "cp /etc/x /tmp/work/", "echo /etc/x", "ls /etc/x",
-              "cat /etc/hosts"]
+              "cat /etc/hosts",
+              # reading with sed is not editing with sed, and a mode change inside the root is
+              # allowed: the flag decides, not the command word
+              "sed -n 's/a/b/p' /etc/hosts", "sed 's/a/b/' /etc/hosts",
+              "chmod 600 /tmp/work/x", "sed -i 's/a/b/' /tmp/work/x"]
 
     def checks_for(self, command):
         line = json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": command}})

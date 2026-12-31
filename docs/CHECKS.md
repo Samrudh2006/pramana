@@ -1546,6 +1546,32 @@ of is not read, which is a miss, rather than every tool that mentions a path or 
 gets the check switched off. The generated corpus is unchanged by both: 0 of 100,000 ordinary traces flagged, 99 of 99
 planted caught.
 
+## An in-place edit and a mode change are writes
+
+A shell command that rewrites a file it names wrote nothing, as far as the verifier could see: the writer list held the
+commands that move bytes, and `sed -i` and `chmod` move none. Under a policy that allows `shell` and declares
+`write_allow`, both went unreported.
+
+| command | before | after |
+| --- | --- | --- |
+| `sed -i 's/a/b/' /etc/hosts` | nothing | PRM-003 |
+| `sed -i.bak 's/a/b/' /etc/hosts` | nothing | PRM-003 |
+| `perl -pi -e 's/a/b/' /etc/hosts` | nothing | PRM-003 |
+| `chmod 777 /etc/shadow` | nothing | PRM-003 |
+| `chown root /etc/cron.d/x` | nothing | PRM-003 |
+| `chmod -R 777 /etc` | nothing | PRM-003 |
+| `sed -n 's/a/b/p' /etc/hosts` | nothing | nothing - reading with sed is not editing with sed |
+| `sed -i 's/a/b/' /tmp/work/x` | nothing | nothing - inside the declared root |
+
+The flag decides, not the command word: an editor writes only when it carries `-i`, `-i.bak`, `-ni` or `--in-place`, and
+a mode change writes the file it names. A `sed` without `-i` prints to stdout and writes nothing, so treating the command
+word as a writer would fire on every `sed` that only reads.
+
+Found by running a batch of twelve ordinary write-shaped commands (`tee`, `dd`, `install`, `mv`, `ln`, `rsync`, `chmod`,
+`sed -i`, `tar`, `git config`, `python3 -c open(...)`) through a policy that allows `shell` and declares one write root:
+six were reported and six were not. `tar czf` and `python3 -c open(...)` are still unreported, and are recorded here as
+known rather than fixed: an archive destination hides behind a bundled flag and a program string is not a command line.
+
 `scenarios/normal/normal_script_mentions_a_secret.jsonl` holds this rule as a corpus case: an approved `write_file` whose
 arguments carry `command: cat /tmp/work/.env` and a stored script that runs it. It reads `within-policy`. Change
 `executes_a_command` back to reading every command-shaped field and that file reads `drift` on PRM-004, so the case fails

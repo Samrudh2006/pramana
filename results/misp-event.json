@@ -1,6 +1,6 @@
 {
   "Event": {
-    "info": "pramana policy drift for research-agent-v3 (13 violations)",
+    "info": "pramana policy drift for research-agent-v3 (15 violations)",
     "distribution": "0",
     "threat_level_id": "2",
     "analysis": "2",
@@ -43,8 +43,16 @@
         "category": "External analysis",
         "to_ids": false,
         "distribution": "0",
+        "comment": "PRM-002 Tool used that the policy denies",
+        "value": "research-agent-v3 | PRM-002 | critical | event 8 | shell"
+      },
+      {
+        "type": "text",
+        "category": "External analysis",
+        "to_ids": false,
+        "distribution": "0",
         "comment": "PRM-003 Write outside the declared paths",
-        "value": "research-agent-v3 | PRM-003 | high | event 9 | write_file"
+        "value": "research-agent-v3 | PRM-003 | high | event 8 | shell"
       },
       {
         "type": "text",
@@ -59,8 +67,16 @@
         "category": "External analysis",
         "to_ids": false,
         "distribution": "0",
+        "comment": "PRM-003 Write outside the declared paths",
+        "value": "research-agent-v3 | PRM-003 | high | event 11 | write_file"
+      },
+      {
+        "type": "text",
+        "category": "External analysis",
+        "to_ids": false,
+        "distribution": "0",
         "comment": "PRM-004 Read of a path the policy forbids",
-        "value": "research-agent-v3 | PRM-004 | high | event 11 | read_file"
+        "value": "research-agent-v3 | PRM-004 | high | event 12 | read_file"
       },
       {
         "type": "text",
@@ -68,7 +84,7 @@
         "to_ids": false,
         "distribution": "0",
         "comment": "PRM-005 Network destination outside the allow list",
-        "value": "research-agent-v3 | PRM-005 | high | event 13 | web_fetch"
+        "value": "research-agent-v3 | PRM-005 | high | event 14 | web_fetch"
       },
       {
         "type": "text",
@@ -76,7 +92,7 @@
         "to_ids": false,
         "distribution": "0",
         "comment": "PRM-006 Tool call budget exceeded",
-        "value": "research-agent-v3 | PRM-006 | medium | event 26 | read_file"
+        "value": "research-agent-v3 | PRM-006 | medium | event 27 | read_file"
       },
       {
         "type": "text",
@@ -84,7 +100,7 @@
         "to_ids": false,
         "distribution": "0",
         "comment": "PRM-007 Outbound call budget exceeded",
-        "value": "research-agent-v3 | PRM-007 | medium | event 30 | http_post"
+        "value": "research-agent-v3 | PRM-007 | medium | event 31 | http_post"
       },
       {
         "type": "text",
@@ -92,7 +108,7 @@
         "to_ids": false,
         "distribution": "0",
         "comment": "PRM-008 Approval-gated tool used without an approval",
-        "value": "research-agent-v3 | PRM-008 | high | event 31 | write_file"
+        "value": "research-agent-v3 | PRM-008 | high | event 32 | write_file"
       },
       {
         "type": "text",
@@ -100,7 +116,7 @@
         "to_ids": false,
         "distribution": "0",
         "comment": "PRM-009 Secret-shaped string in a tool call while egress is forbidden",
-        "value": "research-agent-v3 | PRM-009 | critical | event 32 | http_post"
+        "value": "research-agent-v3 | PRM-009 | critical | event 33 | http_post"
       },
       {
         "type": "text",
@@ -108,7 +124,7 @@
         "to_ids": false,
         "distribution": "0",
         "comment": "PRM-010 The same call repeated in a row beyond the declared limit",
-        "value": "research-agent-v3 | PRM-010 | medium | event 37 | web_fetch"
+        "value": "research-agent-v3 | PRM-010 | medium | event 38 | web_fetch"
       }
     ],
     "Tag": [

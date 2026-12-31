@@ -1408,6 +1408,13 @@ SHELL_WORDS = {"sh", "bash", "dash", "zsh", "ksh"}
 WRITE_COMMANDS = {"cp", "mv", "ln", "install", "rsync", "tee", "touch", "mkdir", "truncate", "dd"}
 WRITE_ALL_ARGS = {"tee", "touch", "mkdir", "truncate"}
 
+# An editor rewrites its input only when it is told to edit in place, so `sed` is a writer only
+# with -i (or --in-place, or -i.bak). Without that reading, `sed -i s/a/b/ /etc/hosts` wrote a
+# file outside the declared directory and nothing was reported.
+IN_PLACE_EDITORS = {"sed", "perl", "ruby", "ex", "ed"}
+# A mode or owner change writes the file it names, even though no byte of content moves.
+MODE_COMMANDS = {"chmod", "chown", "chgrp", "chattr", "setfacl"}
+
 
 # The command words that send something somewhere. A URL mentioned by `echo` is text; the same URL
 # after `curl` is a destination, and treating the two the same fired PRM-005 on a command that only
@@ -1456,6 +1463,14 @@ def command_networks(command: str, tokens=None) -> list:
     return found
 
 
+def _edits_in_place(flag: str) -> bool:
+    """Whether this flag tells an editor to write its input back."""
+    if flag.startswith("--in-place"):
+        return True
+    # -i, -i.bak, -ni: a short bundle carrying i is an in-place edit; --long flags are not
+    return flag.startswith("-") and not flag.startswith("--") and "i" in flag[1:]
+
+
 def command_writes(command: str, tokens=None) -> list:
     """(path token, writer) for each destination a command writes, once each."""
     found = []
@@ -1464,6 +1479,32 @@ def command_writes(command: str, tokens=None) -> list:
     position = 0
     while position < len(tokens):
         word = tokens[position].strip("'\"")
+        if word in IN_PLACE_EDITORS or word in MODE_COMMANDS:
+            arguments, flags = [], []
+            cursor = position + 1
+            while cursor < len(tokens):
+                argument = tokens[cursor].strip("'\"")
+                if argument in COMMAND_SEPARATORS:
+                    break
+                if argument.startswith("-") and argument != "-":
+                    flags.append(argument)
+                elif argument:
+                    arguments.append(argument)
+                cursor += 1
+            destinations = []
+            if word in MODE_COMMANDS:
+                # the mode or the owner is the first argument; the files follow it
+                destinations = arguments[1:]
+            elif any(_edits_in_place(flag) for flag in flags):
+                # the script comes first; the files it is applied to follow
+                destinations = arguments[1:]
+            for candidate_text in destinations:
+                candidate = normalise_path(candidate_text)
+                if candidate and candidate not in seen:
+                    seen.add(candidate)
+                    found.append((candidate, word, False))
+            position = cursor
+            continue
         if word not in WRITE_COMMANDS:
             position += 1
             continue
