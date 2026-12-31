@@ -28,6 +28,12 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
 - The README's claim that a report is ordered by time is now tested in both directions: the same
   timestamped events in either order hash the same, and without timestamps the order moves the hash.
 
+**Is the live page this checkout's page?**
+- `scripts/check_served_build.py` compares the served `index.html` with this checkout's page by
+  content: 0 identical, 1 a served page naming a commit this history does not have, 3 a deploy that
+  is behind. The stamp names the commit the page was built from, so comparing it with HEAD reports a
+  false alarm on every commit that does not touch the page.
+
 **The page**
 - "download report JSON" writes `<policy-id>-report.json`, and the page's report text is now
   byte-identical to `pramana.py verify --json`: keys sorted at every level, non-ASCII escaped the way

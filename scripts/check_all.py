@@ -71,6 +71,9 @@ EXCLUDED = {
                                    "passes origin/main",
     "check_commit_identity.py": "asserts the identity of the clone that is making the commit, which "
                                 "precommit.py checks at the moment a commit is made",
+    "check_served_build.py": "fetches the deployed page, so it needs the network and a deploy that "
+                             "has finished: run it by hand before attaching a rendered result, and "
+                             "put its answer beside the image",
 }
 
 

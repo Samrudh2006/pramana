@@ -2356,6 +2356,60 @@ class AnExportNamesItsToolInTheConventionItUses(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class TheServedPageIsComparedByContentNotByStamp(unittest.TestCase):
+    """The live build stamp names the commit the page was built from, not HEAD.
+
+    A commit that does not touch the page does not need to move the stamp, so comparing the stamp
+    with HEAD reports a problem on every such commit. The comparison that means something is the
+    page's bytes: identical is current, a served page naming a commit this history does not have is
+    wrong, and anything else is a deploy that is behind - where a screenshot would be of the last
+    build.
+    """
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_served_build
+        self.check = check_served_build
+        self.repo = tempfile.mkdtemp()
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        run = lambda *a: subprocess.run(["git", "-C", self.repo] + list(a), capture_output=True,
+                                        text=True, env=env, check=True)
+        run("init", "-q")
+        with open(os.path.join(self.repo, "a.txt"), "w", encoding="utf-8") as fh:
+            fh.write("one\n")
+        run("add", "-A")
+        run("commit", "-q", "-m", "one")
+        self.sha = run("rev-parse", "HEAD").stdout.strip()
+
+    def tearDown(self):
+        shutil.rmtree(self.repo, ignore_errors=True)
+
+    def page(self, stamp):
+        return ('<meta name="pramana-build" content="%s">\n<p>body</p>\n' % stamp).encode()
+
+    def test_identical_bytes_is_current(self):
+        page = self.page(self.sha)
+        code, sentence = self.check.judge(page, page, self.repo)
+        self.assertEqual(code, 0, sentence)
+        self.assertIn("byte for byte", sentence)
+
+    def test_a_served_commit_this_history_does_not_have_is_wrong(self):
+        code, sentence = self.check.judge(self.page("f" * 40), self.page(self.sha), self.repo)
+        self.assertEqual(code, 1, sentence)
+        self.assertIn("does not have", sentence)
+
+    def test_a_deploy_that_is_behind_is_cannot_decide(self):
+        # the stamp names a commit this history has, and the bytes still differ: the deploy has not
+        # finished, and a screenshot now would be a picture of the last build
+        served = self.page(self.sha)
+        local = served.replace(b"<p>body</p>", b"<p>body</p><p>new</p>")
+        code, sentence = self.check.judge(served, local, self.repo)
+        self.assertEqual(code, 3, sentence)
+        self.assertIn("deploy is behind", sentence)
+
+
 class TheReportIsOrderedByTimeWhenTheEvidenceHasTime(unittest.TestCase):
     """The README says "with timestamps the report is ordered by time", and nothing tested it.
 

@@ -604,6 +604,19 @@ sweeping guard prints how many things it examined, and zero is "cannot decide" -
 A guard with a floor of zero protects nothing, and a guard whose pattern happens to match nothing is
 indistinguishable from a guard whose pattern is wrong.
 
+## The live page is compared by content, not by its stamp
+
+The live build stamp names the commit the page was **built from**. A commit that did not touch the
+page does not need to move it, so comparing the stamp with HEAD reports a problem on every such
+commit - five commits after a stamp can all leave the page identical, and calling that stale is a
+false alarm every time.
+
+`scripts/check_served_build.py` compares content: it fetches the served `index.html` and hashes it.
+**0** identical, **1** the served page names a commit this repository does not have, **3** the deploy
+is behind - where a screenshot now is a picture of the last build. Run it before attaching a rendered
+result and put its answer beside the image. Measured here 2026-12-31: the live page and this
+checkout's page hash the same (`ff32326d004d`).
+
 ## The page's report file is the command line's report file
 
 The page offers the verdict as a file. The command line writes `json.dumps(report, indent=2,
