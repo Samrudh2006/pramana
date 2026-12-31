@@ -72,7 +72,11 @@ def main(argv: list[str] | None = None) -> int:
         # 75 (EX_TEMPFAIL) is a gate declining to measure rather than a failure: the timing gate
         # refuses on a box it knows is too busy to measure on. A skip is honest and is printed as
         # one; it is not a pass, and it is not a failure of the tree.
-        status = {0: "pass", 75: "skipped"}.get(result.returncode, "FAIL")
+        # 75 (EX_TEMPFAIL) is a gate declining to measure; 3 is a gate that cannot decide in this
+        # tree - a shallow clone, or a clone with no identity and nothing staged. Both are honest
+        # answers and neither is a failure of the repository, so they are printed as skipped with
+        # the gate's own sentence rather than as a red.
+        status = {0: "pass", 3: "skipped", 75: "skipped"}.get(result.returncode, "FAIL")
         print("%-32s %s (exit %d)" % (name, status, result.returncode))
         if name == "tests":
             # the suite counts itself, and results/measurement.json carries the count the
@@ -81,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
             # here - the count is read off the run that just happened, not off the file.
             found = re.search(r"^Ran (\d+) tests?", output, re.MULTILINE)
             ran = int(found.group(1)) if found else None
-        if result.returncode not in (0, 75):
+        if result.returncode not in (0, 3, 75):
             failed.append(name)
             tail = [line for line in output.strip().splitlines() if line.strip()][-6:]
             for line in tail:

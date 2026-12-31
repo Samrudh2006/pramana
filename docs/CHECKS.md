@@ -534,3 +534,19 @@ clone, the suite runs 320 tests, and `check_all` returns "every gate returned 0"
 
 A guard with two modes is only verified in the mode a reader runs: `--write` passing says nothing
 about `--check`, and `stamp_build.py --check` is run in that fresh clone for that reason.
+
+## Commit identity has three answers, not two
+
+`check_commit_identity.py` exited 1 for "no identity configured in a clone where nothing is staged",
+which a reader downstream takes as "the code is wrong" about a tree where nobody was going to commit.
+A fresh clone is exactly that tree.
+
+Now: **0** when every answer is the owner's; **1** when a commit would carry someone else's identity
+or HEAD already does; **3** when this clone cannot say - no identity configured and nothing staged,
+or a shallow clone whose history cannot be read. The message names the inherited identity, because
+"a commit made here would use 'Instinct Agent <agent@instinct.com>'" is the hazard the guard exists
+for. `check_all` prints 3 as skipped, like 75, and neither is a failure of the repository.
+
+Proved in fresh clones at `--repo`, one branch each: no identity and nothing staged -> 3, shallow
+clone with the owner's identity -> 3, wrong identity on a staged commit -> 1. No count is printed in
+any of them: a formatted number that can be zero or missing is a number nobody can act on.

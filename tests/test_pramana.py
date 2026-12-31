@@ -2444,6 +2444,68 @@ class ReportToStdoutIsStdout(unittest.TestCase):
             self.assertEqual(to_stdout.stdout, fh.read())
 
 
+class CommitIdentityHasThreeAnswers(unittest.TestCase):
+    """A fresh clone with no identity is not a broken repository.
+
+    The guard exited 1 for "no identity configured in a clone where nothing is staged", which a
+    reader downstream takes as "the code is wrong" about a tree where nobody was going to commit.
+    Three answers now: 0 the owner's, 1 a commit that would carry someone else's name, 3 this clone
+    cannot say - and no count is printed in any of them.
+    """
+
+    def clone(self, depth=None, identity=None, stage=False):
+        # a two-commit origin built here rather than a clone of this repository: the guard reads git
+        # config and one commit, so the fixture only has to be a real repository, not a big one
+        import tempfile
+        root = tempfile.mkdtemp()
+        origin = os.path.join(root, "origin")
+        os.makedirs(origin)
+        run = lambda *a: subprocess.run(["git", "-C", origin] + list(a), capture_output=True, text=True)
+        run("init", "-q", "-b", "main")
+        # the fixture commits carry the owner's identity, so a clone of it has nothing wrong to
+        # report and the only question left is the one the test is about
+        for message in ("one", "two"):
+            run("-c", "user.name=Venkata Satya Samrudh Dwivedula",
+                "-c", "user.email=samrudhdwivedula12@gmail.com",
+                "commit", "-q", "--allow-empty", "-m", message)
+        target = os.path.join(root, "clone")
+        args = ["git", "clone", "-q"]
+        if depth:
+            args += ["--depth", str(depth)]
+        subprocess.run(args + ["file://" + origin, target], capture_output=True, text=True)
+        if identity:
+            subprocess.run(["git", "-C", target, "config", "user.name", identity[0]], check=False)
+            subprocess.run(["git", "-C", target, "config", "user.email", identity[1]], check=False)
+        else:
+            subprocess.run(["git", "-C", target, "config", "--unset", "user.name"], check=False)
+            subprocess.run(["git", "-C", target, "config", "--unset", "user.email"], check=False)
+        if stage:
+            with open(os.path.join(target, "staged.txt"), "w", encoding="utf-8") as fh:
+                fh.write("x\n")
+            subprocess.run(["git", "-C", target, "add", "staged.txt"], check=False)
+        return target
+
+    def guard(self, repo):
+        return subprocess.run([sys.executable, os.path.join(HERE, "scripts", "check_commit_identity.py"),
+                               "--repo", repo], capture_output=True, text=True)
+
+    def test_a_fresh_clone_with_no_identity_cannot_be_judged(self):
+        result = self.guard(self.clone())
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("cannot decide about commit identity", result.stdout)
+
+    def test_a_shallow_clone_cannot_be_judged(self):
+        result = self.guard(self.clone(depth=1, identity=("Venkata Satya Samrudh Dwivedula",
+                                                          "samrudhdwivedula12@gmail.com")))
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("shallow", result.stdout)
+
+    def test_a_wrong_identity_on_a_staged_commit_fails(self):
+        result = self.guard(self.clone(identity=("Someone Else", "other@example.com"), stage=True))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("is not the owner's", result.stdout)
+
+
 class AGuardThatCannotSeeSaysSo(unittest.TestCase):
     """The stamp check reads git history, and a shallow clone would answer "current" for the wrong reason.
 
@@ -4151,8 +4213,10 @@ class TheGateRunnerPropagatesAFailure(unittest.TestCase):
         sys.path.insert(0, os.path.join(HERE, "scripts"))
         import check_all  # noqa: E402
         original = check_all.gates
+        # exit 1 is a failure; exit 3 is a gate declining to decide in this tree and is printed as
+        # skipped, which is a different answer and is covered by CommitIdentityHasThreeAnswers
         check_all.gates = lambda with_measure: [
-            ("a gate that fails", [sys.executable, "-c", "import sys; sys.exit(3)"]),
+            ("a gate that fails", [sys.executable, "-c", "import sys; sys.exit(1)"]),
             ("a gate that passes", [sys.executable, "-c", "pass"]),
         ]
         out = io.StringIO()
@@ -4164,7 +4228,7 @@ class TheGateRunnerPropagatesAFailure(unittest.TestCase):
         text = out.getvalue()
         self.assertEqual(code, 1, text)
         self.assertIn("a gate that fails", text)
-        self.assertIn("FAIL (exit 3)", text)
+        self.assertIn("FAIL (exit 1)", text)
         self.assertIn("1 gate(s) failed: a gate that fails", text)
 
 
