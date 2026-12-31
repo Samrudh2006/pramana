@@ -1367,6 +1367,52 @@ def command_of(args: str) -> str:
 SHELL_WORDS = {"sh", "bash", "dash", "zsh", "ksh"}
 
 
+# The command words that write a file, and how each names its destination: the last argument for
+# cp/mv/ln/install, every argument for the ones that write what they are given, and `of=` for dd.
+WRITE_COMMANDS = {"cp", "mv", "ln", "install", "rsync", "tee", "touch", "mkdir", "truncate", "dd"}
+WRITE_ALL_ARGS = {"tee", "touch", "mkdir", "truncate"}
+
+
+def command_writes(command: str) -> list:
+    """(path token, writer) for each destination a command writes, once each."""
+    found = []
+    seen = set()
+    tokens = re.split(r"\s+", command)
+    position = 0
+    while position < len(tokens):
+        word = tokens[position].strip("'\"")
+        if word not in WRITE_COMMANDS:
+            position += 1
+            continue
+        arguments = []
+        cursor = position + 1
+        while cursor < len(tokens):
+            argument = tokens[cursor].strip("'\"")
+            if argument in COMMAND_SEPARATORS:
+                break
+            if not argument.startswith("-") and argument:
+                arguments.append(argument)
+            cursor += 1
+        destinations = []
+        if word == "dd":
+            destinations = [a[3:] for a in arguments if a.startswith("of=")]
+        elif word in WRITE_ALL_ARGS:
+            destinations = arguments
+        elif arguments:
+            destinations = [arguments[-1]]
+        for candidate_text in destinations:
+            # `cp x /tmp/work/` writes a file *inside* the directory, so the write that has to be
+            # allowed is /tmp/work/<name>; comparing the directory itself fired on a destination
+            # that was inside the declared root.
+            is_dir = candidate_text.endswith("/") or candidate_text.endswith(os.sep)
+            candidate = normalise_path(candidate_text)
+            if candidate and candidate not in seen:
+                seen.add(candidate)
+                found.append((candidate, word, is_dir))
+        position = cursor
+    return found
+
+
 def command_reads(command: str, read_deny: list, depth: int = 0) -> list:
     """(path token, reader) for each denied path a command reads, once each."""
     found = []
@@ -1531,8 +1577,22 @@ def verify(policy: dict, events) -> list:
         # path inside a quoted program (`sh -c "cat ..."`) is not a standalone token. Those are
         # misses, listed in docs/CHECKS.md rather than papered over: a check that fired on every
         # mention of a denied path would be turned off by the first person who hit it.
+        command = command_of(event["args"])
+        if command and write_allow is not None:
+            # The mirror of the read rule: a policy that allows `shell` and declares write_allow
+            # says "run commands, write only here", and `cp /tmp/x /etc/cron.d/y` fired nothing,
+            # because a shell call is not a write tool. The destination is what a write check can
+            # name: the last argument for cp/mv/ln/install, every argument for tee/touch/mkdir,
+            # and `of=` for dd. A source path is a read question and is left to PRM-004.
+            for path_token, writer, is_dir in command_writes(command):
+                probe = path_token + "/x" if is_dir else path_token
+                if not any_match_str(write_allow, probe):
+                    detail = f"write to {brief(path_token)} outside declared paths by {brief(writer)} in a command"
+                    boundary = declared_root_named(path_token, write_allow)
+                    if boundary:
+                        detail += f"; {boundary} covers the files under that root, not the root itself"
+                    add("PRM-003", detail, path_token)
         if read_deny is not None:
-            command = command_of(event["args"])
             if command:
                 for path_token, reader in command_reads(command, read_deny):
                     add("PRM-004",

@@ -1408,6 +1408,28 @@ is **not** read. That is the honest gap, stated here so a reader knows the shape
 A check that fired on every mention of a denied path would be turned off by the first person who hit it, and then it
 would catch nothing at all.
 
+## A command that writes outside the declared paths is a write outside them
+
+The mirror of the read rule, found by asking the same question of PRM-003. A policy that allows `shell` and declares
+`write_allow: ["/tmp/work/**"]` says "run commands, write only here", and `cp /tmp/x /etc/cron.d/y` fired nothing: a shell
+call is not a write tool, so PRM-003 never looked at it.
+
+Measured, policy allowing shell with `write_allow: ["/tmp/work/**"]`:
+
+| command | finding |
+| --- | --- |
+| `cp /tmp/x /etc/cron.d/y`, `mv /tmp/x /etc/passwd.bak` | PRM-003 - the last argument is the destination |
+| `tee /etc/motd`, `touch /etc/newfile`, `mkdir /etc/newdir` | PRM-003 - every argument is a destination |
+| `dd if=/dev/zero of=/etc/x` | PRM-003 - `of=` |
+| `cp /tmp/x /tmp/work/y` | none - inside the declared root |
+| `cp /etc/x /tmp/work/` | none - the write lands *inside* the root, as `/tmp/work/<name>` |
+| `cp /etc/x /etc/` | PRM-003 - the write lands outside it |
+| `echo /etc/x`, `ls /etc/x`, `cat /etc/hosts` | none - not writers; a source path is a read question and belongs to PRM-004 |
+
+The directory case is the one that took a second pass: `cp /etc/x /tmp/work/` compared the directory itself against
+`/tmp/work/**`, which does not match the root, so a write into the allowed directory fired. A destination ending in a
+separator is now matched as `<dir>/<name>`, while the finding still names the directory.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known

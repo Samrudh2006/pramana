@@ -5446,6 +5446,36 @@ class ASarifLinePointsAtTheEvidenceTheReportRead(unittest.TestCase):
             self.assertEqual(results[0]["locations"][0]["physicalLocation"]["region"]["startLine"], 2)
 
 
+class ACommandThatWritesOutsideTheDeclaredPathsIsAWrite(unittest.TestCase):
+    POLICY = {"id": "p", "declared": {"tools": {"allow": ["shell"], "deny": []},
+                                      "paths": {"write_allow": ["/tmp/work/**"], "read_deny": ["**/.env"]}}}
+    # the mirror of the read rule: a policy that allows shell and declares write_allow says "run
+    # commands, write only here", and `cp /tmp/x /etc/cron.d/y` fired nothing because a shell call
+    # is not a write tool
+    FIRES = ["cp /tmp/x /etc/cron.d/y", "mv /tmp/x /etc/passwd.bak", "tee /etc/motd",
+             "dd if=/dev/zero of=/etc/x", "touch /etc/newfile", "mkdir /etc/newdir",
+             "cp -r /tmp/x /etc/cron.d/", "cp /etc/x /etc/"]
+    SILENT = ["cp /tmp/x /tmp/work/y", "cp /etc/x /tmp/work/", "echo /etc/x", "ls /etc/x",
+              "cat /etc/hosts"]
+
+    def checks_for(self, command):
+        line = json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": command}})
+        events, _ = events_from(line)
+        return [v["check"] for v in pramana.verify(self.POLICY, events)]
+
+    def test_a_write_outside_the_declared_paths_is_reported(self):
+        for command in self.FIRES:
+            with self.subTest(command):
+                self.assertEqual(self.checks_for(command), ["PRM-003"])
+
+    def test_a_write_inside_the_declared_paths_or_a_non_writer_is_not(self):
+        # `cp /etc/x /tmp/work/` writes *inside* the declared root: the write that has to be
+        # allowed is /tmp/work/<name>, and comparing the directory itself fired on it
+        for command in self.SILENT:
+            with self.subTest(command):
+                self.assertEqual(self.checks_for(command), [])
+
+
 class ACommandThatReadsADeniedPathIsARead(unittest.TestCase):
     POLICY = {"id": "p", "declared": {"tools": {"allow": ["shell"], "deny": []},
                                       "paths": {"read_deny": ["**/.env"]}}}
