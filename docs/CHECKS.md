@@ -1737,6 +1737,26 @@ arguments carry `command: cat /tmp/work/.env` and a stored script that runs it. 
 `executes_a_command` back to reading every command-shaped field and that file reads `drift` on PRM-004, so the case fails
 when the rule is undone rather than only when it is present.
 
+## One parse per command, not four
+
+Every check that reads a shell command asked the same questions of the same string: tokenise it, drop the heredoc bodies,
+find the substitutions, mask the quoted text. With four checks reading commands, that was four passes, and a repeated
+command paid for them again on every event.
+
+The answers are cached per command string now (`_tokens_for`, `_stripped_for`, `_substitutions_for`, `_masked_for`,
+4096 entries), so one pass serves all four checks.
+
+Measured on a 20,000-event trace of shell calls against the policy that allows `shell`:
+
+| trace | before | after |
+| --- | --- | --- |
+| 10 distinct commands repeated (2,000 events each) | 730 ms | 590 ms |
+| 20,000 distinct commands | 702 ms (best of 3) | 686 ms (best of 3) |
+
+The repeated-command trace is where the cache earns its place, and that is the honest shape of the result: a trace of
+distinct commands is unchanged within the noise of this box. Agents repeat commands - the same `ls`, the same `git
+status`, the same `cat` of the same file - so the first row is the one a real run looks like more often than the second.
+
 ## Landing through the gate, not past it
 
 `scripts/check_all.py` was read as prose: run it, read the table, push. The table is a report, and a report read by a

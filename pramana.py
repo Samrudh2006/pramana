@@ -19,6 +19,8 @@ without failing, for a run that only wants the verdict. Standard library only; W
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import argparse
 import codecs
 import datetime
@@ -1518,7 +1520,7 @@ def command_networks(command: str, tokens=None) -> list:
     """(destination, client) for each host a command sends to, once each."""
     found = []
     seen = set()
-    tokens = command_tokens(command) if tokens is None else tokens
+    tokens = _tokens_for(command) if tokens is None else tokens
     git_sends = _git_sends(tokens)
     client = ""
     decided = False
@@ -1689,7 +1691,7 @@ def _shell_program(tokens, position: int) -> str:
 
 def command_redirects(command: str) -> list:
     """(path, writer) for each path an output redirect writes, once each."""
-    masked = _masked_command(command)
+    masked = _masked_for(command)
     found = []
     seen = set()
     for match in re.finditer(r"(?:^|[\s;|&(])(?:[0-9]+)?(>>?|>\|)\s*([^\s;|&)]+)", masked):
@@ -1704,12 +1706,32 @@ def command_redirects(command: str) -> list:
     return found
 
 
+@lru_cache(maxsize=4096)
+def _tokens_for(command: str) -> tuple:
+    return tuple(command_tokens(command))
+
+
+@lru_cache(maxsize=4096)
+def _stripped_for(command: str) -> tuple:
+    return tuple(_without_heredoc_bodies(list(_tokens_for(command))))
+
+
+@lru_cache(maxsize=4096)
+def _substitutions_for(command: str) -> tuple:
+    return tuple(command_substitutions(command))
+
+
+@lru_cache(maxsize=4096)
+def _masked_for(command: str) -> str:
+    return _masked_command(command)
+
+
 def command_writes(command: str, tokens=None, depth: int = 0) -> list:
     """(path token, writer) for each destination a command writes, once each."""
     found = []
     seen = set()
     # a substitution runs a command: `X=$(echo a > /etc/cron.d/y)` writes the file
-    for inner in command_substitutions(command):
+    for inner in _substitutions_for(command):
         for path_token, writer, is_dir in command_writes(inner, None, depth + 1):
             if path_token not in seen:
                 seen.add(path_token)
@@ -1722,8 +1744,7 @@ def command_writes(command: str, tokens=None, depth: int = 0) -> list:
         if path_token not in seen:
             seen.add(path_token)
             found.append((path_token, writer, is_dir))
-    tokens = command_tokens(command) if tokens is None else tokens
-    tokens = _without_heredoc_bodies(tokens)
+    tokens = _stripped_for(command) if tokens is None else _without_heredoc_bodies(tokens)
     position = 0
     while position < len(tokens):
         word = tokens[position].strip("'\"")
@@ -1841,7 +1862,7 @@ def command_reads(command: str, read_deny: list, depth: int = 0, tokens=None) ->
         # `echo $(cat /tmp/work/.env)` and `echo `cat /tmp/work/.env`` run the inner command: the
         # outer word is `echo`, which reads nothing, so the substitution has to be read as its own
         # command. Single quotes are literal, so they are dropped first.
-        for inner in command_substitutions(command):
+        for inner in _substitutions_for(command):
             for path_token, inner_reader in command_reads(inner, read_deny, depth + 1):
                 if path_token not in seen:
                     seen.add(path_token)
