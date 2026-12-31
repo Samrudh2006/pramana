@@ -11,7 +11,24 @@ itself - a rule that can never be satisfied is not a rule.
 
 from __future__ import annotations
 
+import hashlib
 import subprocess
+
+def content_sha256(raw: bytes) -> str:
+    """The sha256 of a file's content, with line endings normalised for text.
+
+    A checkout on Windows holds CRLF where the blob in the commit holds LF, so hashing the raw bytes
+    of a working-tree file made a file that had not changed read as a changed one. A sibling lane hit
+    exactly this twice in one session - once in a build check, and again four hours later in a guard
+    written after the fix - because it is green on the machine you develop on.
+
+    The comparison is about content. A file carrying a NUL in its first 8 KB is not text, and it is
+    hashed as it is, so a binary is never normalised into something a reader does not download.
+    """
+    if b"\x00" not in raw[:8192]:
+        raw = raw.replace(b"\r\n", b"\n")
+    return hashlib.sha256(raw).hexdigest()
+
 
 PUBLISHED = ("app.js", "hero.js", "style.css", "pramana.py", "README.md", "FACTS.md", "CHANGELOG.md",
              "results", "docs", "examples", "scenarios")

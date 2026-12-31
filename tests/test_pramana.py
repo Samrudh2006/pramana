@@ -2291,6 +2291,72 @@ class TheVerifierRecordIsCheckedAgainstTheCommitItNames(unittest.TestCase):
         self.assertIn("cannot be read", result.stdout)
 
 
+class AContentComparisonIsAboutContent(unittest.TestCase):
+    """A checkout on Windows holds CRLF where the commit holds LF.
+
+    A guard that hashes the working tree's raw bytes and compares them with a blob's made an unchanged
+    file read as changed - green on the machine you develop on, red on the leg you do not run. The
+    comparison normalises line endings for text and leaves a binary alone.
+    """
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+
+    def test_crlf_and_lf_are_the_same_content(self):
+        from published import content_sha256
+        self.assertEqual(content_sha256(b"a\r\nb\r\n"), content_sha256(b"a\nb\n"))
+
+    def test_a_real_difference_is_still_a_difference(self):
+        from published import content_sha256
+        self.assertNotEqual(content_sha256(b"a\nb\n"), content_sha256(b"a\nc\n"))
+
+    def test_a_binary_is_hashed_as_it_is(self):
+        from published import content_sha256
+        self.assertNotEqual(content_sha256(b"\x00a\r\n"), content_sha256(b"\x00a\n"))
+
+    def test_a_windows_checkout_is_not_reported_as_a_new_verifier(self):
+        root = tempfile.mkdtemp()
+        try:
+            sys.path.insert(0, os.path.join(HERE, "scripts"))
+            import check_asset_version
+            from published import content_sha256
+            env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                       GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
+                       GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+            git = lambda *a: subprocess.run(["git", "-C", root] + list(a), capture_output=True,
+                                            text=True, env=env, check=True).stdout.strip()
+            git("init", "-q")
+            body = b'VERSION = "1.0.0"\n'
+            with open(os.path.join(root, "pramana.py"), "wb") as fh:
+                fh.write(body)
+            os.makedirs(os.path.join(root, "results"))
+            with open(os.path.join(root, "results", "measurement.json"), "w", encoding="utf-8") as fh:
+                json.dump({"tool": {"version": "1.0.0"}}, fh)
+            git("add", "-A")
+            git("commit", "-q", "-m", "code")
+            sha = git("rev-parse", "HEAD")
+            short = sha[:7]
+            with open(os.path.join(root, "index.html"), "w", encoding="utf-8") as fh:
+                fh.write('<script src="app.js?v=1.0.0-%s"></script>\n'
+                         '<link rel="stylesheet" href="style.css?v=1.0.0-%s">\n'
+                         '<meta name="pramana-build" content="%s">\n'
+                         '<span id="version">1.0.0</span>\n' % (short, short, sha))
+            with open(os.path.join(root, "build.json"), "w", encoding="utf-8") as fh:
+                json.dump({"generated_from_commit": sha, "generated_from_commit_short": short,
+                           "commit": sha, "short": short,
+                           "pramana_sha256": content_sha256(body)}, fh)
+            # the same file after a Windows checkout: CRLF in the working tree, LF in the commit
+            with open(os.path.join(root, "pramana.py"), "wb") as fh:
+                fh.write(body.replace(b"\n", b"\r\n"))
+            result = subprocess.run([sys.executable,
+                                     os.path.join(HERE, "scripts", "check_asset_version.py"),
+                                     "--repo", root], capture_output=True, text=True, env=env)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("names the new bytes", result.stdout)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 class AToolCallIsACallWhateverWordTheTraceUses(unittest.TestCase):
     """A denied tool slipped past every check because the record's type word was unfamiliar.
 

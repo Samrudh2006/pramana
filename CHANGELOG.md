@@ -16,6 +16,11 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**Line endings**
+- `pramana_sha256` is a content hash: text line endings are normalised and a binary is hashed as it
+  is. A Windows checkout holds CRLF where the commit holds LF, so the guard reported an unchanged
+  verifier as a new one on that platform only.
+
 **The verifier record**
 - `check_asset_version.py` compared `build.json`'s `pramana_sha256` with the working tree, so the
   first change to `pramana.py` after the record was added could not pass the gate: the record names

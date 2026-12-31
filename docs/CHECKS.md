@@ -604,6 +604,21 @@ sweeping guard prints how many things it examined, and zero is "cannot decide" -
 A guard with a floor of zero protects nothing, and a guard whose pattern happens to match nothing is
 indistinguishable from a guard whose pattern is wrong.
 
+## A comparison between a tree and a commit is about content
+
+A checkout on Windows holds CRLF where the blob in the commit holds LF. Any check that hashes a
+working-tree file's raw bytes and compares them with a record taken from a commit therefore reads an
+unchanged file as changed - and it is green on the machine it was written on. A sibling lane hit this
+twice in one session: once in a build check, and again four hours later in a guard written after the
+first fix.
+
+`published.content_sha256` normalises line endings for text and leaves a file with a NUL in its first
+8 KB alone, so a binary is never normalised into something a reader does not download. Both the record
+`stamp_build.py` writes and the comparison `check_asset_version.py` makes go through it. Three tests
+hold it: CRLF against LF is the same content, a real difference is still a difference, and a binary's
+bytes are compared as they are. A fourth runs the guard over a fixture whose working tree is a Windows
+checkout and asserts it reports nothing.
+
 ## The verifier record is checked against the commit it names
 
 `build.json` records the sha256 of the `pramana.py` the page was built from, and the check compared

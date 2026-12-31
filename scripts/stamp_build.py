@@ -35,7 +35,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from published import newest_published_commit  # noqa: E402  the one list of published paths
+from published import content_sha256, newest_published_commit  # noqa: E402  the one list of published paths
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(HERE, "index.html")
@@ -185,7 +185,7 @@ def main(argv: list[str]) -> int:
         # the verifier the page fetches, by its bytes: the key names a build, and a reader can check
         # that the pramana.py the page loads is the one this build recorded - a key that resolves to
         # a 200 can still serve a different bundle
-        "pramana_sha256": hashlib.sha256(io.open(os.path.join(HERE, "pramana.py"), "rb").read()).hexdigest(),
+        "pramana_sha256": content_sha256(io.open(os.path.join(HERE, "pramana.py"), "rb").read()),
         "note": ("the pages were generated from generated_from_commit; the commit that carries this "
                  "record is the one after it, which is what a stamp is"),
     }

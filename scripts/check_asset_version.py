@@ -34,7 +34,8 @@ FOOTER = re.compile(r'<span id="version">([^<]*)</span>')
 VERSION = re.compile(r'^VERSION = "([^"]+)"', re.M)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from published import is_head, is_shallow, newest_published_commit, published_commits  # noqa: E402
+from published import (content_sha256, is_head, is_shallow, newest_published_commit,  # noqa: E402
+                       published_commits)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -136,9 +137,8 @@ def main(argv: list[str] | None = None) -> int:
     # the sha256 of the verifier this build shipped, and this compares the file the page would fetch.
     recorded = build.get("pramana_sha256")
     if recorded:
-        import hashlib
         source = io.open(os.path.join(args.repo, "pramana.py"), "rb").read()
-        actual = hashlib.sha256(source).hexdigest()
+        actual = content_sha256(source)
         # The record is compared with the verifier at the commit it names, not with the working
         # tree. The deployed page is the committed tree, and the guarantee is that the bytes the
         # key resolves to are the bytes the named build shipped. Comparing the working tree made
@@ -160,10 +160,10 @@ def main(argv: list[str] | None = None) -> int:
             problems.append("build.json names %s, whose pramana.py cannot be read here: the record "
                             "cannot be checked against the build it claims"
                             % (named_commit[:7] or "(no commit)"))
-        elif hashlib.sha256(shipped).hexdigest() != recorded:
+        elif content_sha256(shipped) != recorded:
             problems.append("build.json records pramana.py as %s but %s ships %s: the page would "
                             "fetch a verifier that is not the one this build shipped"
-                            % (recorded[:12], named_commit[:7], hashlib.sha256(shipped).hexdigest()[:12]))
+                            % (recorded[:12], named_commit[:7], content_sha256(shipped)[:12]))
         elif actual != recorded:
             # the tree holds a verifier the stamp has not named yet: the next stamp names it, and
             # until then the deployed page still serves the recorded one
