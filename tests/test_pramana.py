@@ -2242,6 +2242,42 @@ class TheVerifierRecordIsCheckedAgainstTheCommitItNames(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("the stamp after this commit names the new bytes", result.stdout)
 
+    def test_a_shallow_clone_says_it_cannot_read_the_named_commit(self):
+        # CI's verify job checked out one commit deep and the guard reported a record it could not
+        # read as a wrong record: the message named a fault in build.json when the fault was the
+        # clone. A question that cannot be asked is 3, and the job fetches full history now.
+        origin = os.path.join(self.root, "origin")
+        os.makedirs(origin)
+        run = lambda *a: subprocess.run(["git", "-C", origin] + list(a), capture_output=True,
+                                        text=True, env=self.env, check=True)
+        run("init", "-q", "-b", "main")
+        with open(os.path.join(origin, "pramana.py"), "w", encoding="utf-8") as fh:
+            fh.write('VERSION = "1.0.0"\n')
+        run("add", "-A")
+        run("commit", "-q", "-m", "code")
+        named = run("rev-parse", "HEAD").stdout.strip()
+        import hashlib
+        with open(os.path.join(origin, "pramana.py"), "rb") as fh:
+            recorded = hashlib.sha256(fh.read()).hexdigest()
+        short = named[:7]
+        with open(os.path.join(origin, "index.html"), "w", encoding="utf-8") as fh:
+            fh.write('<script src="app.js?v=1.0.0-%s"></script>\n'
+                     '<link rel="stylesheet" href="style.css?v=1.0.0-%s">\n'
+                     '<meta name="pramana-build" content="%s">\n'
+                     '<span id="version">1.0.0</span>\n' % (short, short, named))
+        with open(os.path.join(origin, "build.json"), "w", encoding="utf-8") as fh:
+            json.dump({"generated_from_commit": named, "generated_from_commit_short": short,
+                       "commit": named, "short": short, "pramana_sha256": recorded}, fh)
+        run("add", "-A")
+        run("commit", "-q", "-m", "stamp")
+        shallow = os.path.join(self.root, "shallow")
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + origin, shallow],
+                       capture_output=True, text=True, env=self.env, check=True)
+        result = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "check_asset_version.py"),
+                                 "--repo", shallow], capture_output=True, text=True, env=self.env)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("shallow", result.stdout)
+
     def test_a_record_that_disagrees_with_the_named_commit_is_refused(self):
         self.record("0" * 64, self.commit_sha)
         result = self.check()

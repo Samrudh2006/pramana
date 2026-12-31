@@ -21,6 +21,8 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   first change to `pramana.py` after the record was added could not pass the gate: the record names
   the previous commit's bytes by construction. It compares with the verifier at the commit the
   record names now, and a newer verifier in the tree is a note.
+- In a shallow clone that commit cannot be read, which is cannot-decide (exit 3) rather than a wrong
+  record; the CI job fetches full history so the question is answerable there.
 
 **A tool call is a call whatever word the trace uses**
 - A record naming a tool under an unfamiliar type word (`call`, `invoke`, `tool_use`,

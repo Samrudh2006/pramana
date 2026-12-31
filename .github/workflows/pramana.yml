@@ -70,7 +70,11 @@ jobs:
       matrix:
         python-version: ["3.8", "3.10", "3.12"]
     steps:
+      # full history: build.json names the commit whose pramana.py the page serves, and the guard
+      # reads that commit's file - a depth-1 clone cannot answer and says so (exit 3)
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}

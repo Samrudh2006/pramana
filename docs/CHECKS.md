@@ -615,7 +615,12 @@ change.
 The comparison is now against `git show <generated_from_commit>:pramana.py` - the verifier the
 deployed page actually serves - and a tree holding a newer `pramana.py` prints a note naming both
 bytes, because the stamp after the commit names them. Two faults still fail: a record that disagrees
-with the commit it names, and a record naming a commit that cannot be read.
+with the commit it names, and a record naming a commit that cannot be read in a clone that has it.
+
+A shallow clone cannot read the named commit at all, and that is a third answer: exit 3, with the
+sentence saying so. It reported it as a wrong record first - CI's `verify` job checked out one commit
+deep, and the guard named a fault in `build.json` when the fault was the clone. The job fetches full
+history now, so the question is answerable where it is asked.
 
 ## A tool call is a call whatever word the trace uses
 

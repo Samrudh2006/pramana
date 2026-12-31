@@ -149,6 +149,14 @@ def main(argv: list[str] | None = None) -> int:
         shipped = subprocess.run(["git", "-C", args.repo, "show", "%s:pramana.py" % named_commit],
                                  capture_output=True).stdout if named_commit else b""
         if not shipped:
+            if is_shallow(args.repo):
+                # the commit the record names is not in this clone, so the question cannot be
+                # asked: that is cannot-decide, not a wrong record. CI fetches full history for
+                # this job, which is where the question is answerable.
+                print("note: this clone is shallow, so the verifier build.json names (%s) cannot be "
+                      "read; fetch full history to check the record against it"
+                      % (named_commit[:7] or "(no commit)"))
+                return 3
             problems.append("build.json names %s, whose pramana.py cannot be read here: the record "
                             "cannot be checked against the build it claims"
                             % (named_commit[:7] or "(no commit)"))
