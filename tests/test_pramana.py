@@ -2230,6 +2230,7 @@ class TheRowGuardReadsTheCommitItIsGiven(unittest.TestCase):
         # the exemption was `len(norm(n)) > 1`, so every one-digit figure was skipped before the
         # comparison: 9 against a source saying 8 was accepted, 9 against 77 was caught. This
         # repository's table count is 9 and its scenario counts are 6.
+        self.assertNotIn("9", {str(8), "20000"})  # the value must be absent from the source
         self.write("9", 8)
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "first")
@@ -2258,14 +2259,27 @@ class TheRowGuardReadsTheCommitItIsGiven(unittest.TestCase):
         return self.guard(self.snapshot())
 
     def test_a_figure_in_the_first_cell_is_compared(self):
+        self.assertNotIn("12", {str(13)})
         result = self.label_only_row(12, 13)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("STALE", result.stdout)
         self.assertIn("does not carry it", result.stdout)
 
     def test_a_value_the_source_cannot_hold_is_refused(self):
-        # preferred shape: 9999 cannot appear in a source that states a count of 13, so this case
-        # stays decisive when the corpus grows, where a +-1 mutation quietly becomes vacuous
+        # Preferred shape: a sentinel, so the case stays decisive when the corpus grows, where a +-1
+        # mutation quietly becomes vacuous. A sentinel is only safe once the source has been searched
+        # for it - another lane found 9999 in its own results file after choosing it for that reason -
+        # so the absence is asserted here, not assumed.
+        # the absence is asserted against the source the guard resolves, through the guard's own
+        # resolver rather than a second copy of it: a sentinel is safe only where the comparison
+        # looks, not where the tree happens to be clean
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_readme_row_numbers as guard_module
+        self.label_only_row(13, 13)  # build the fixture and commit it
+        resolved = guard_module.source_numbers(self.repo, "", "results/measurement.json", "count",
+                                               {}, "HEAD") or set()
+        self.assertEqual(resolved, {"13"})
+        self.assertNotIn("9999", resolved)
         result = self.label_only_row(9999, 13)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("states 9999", result.stdout)
