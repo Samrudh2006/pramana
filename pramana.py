@@ -1329,6 +1329,73 @@ def declared_root_named(path: str, patterns) -> str:
     return ""
 
 
+# The command words that read a file's bytes. `ls`, `stat`, `test` and `rm` are not here: they
+# name a path without reading what is in it, and a check that called those reads would fire on
+# every tidy-up script.
+READ_COMMANDS = {
+    "cat", "tac", "less", "more", "head", "tail", "grep", "egrep", "fgrep", "rg", "ag", "awk",
+    "sed", "sort", "uniq", "cut", "strings", "base64", "xxd", "od", "hexdump", "jq", "cp", "mv",
+    "scp", "rsync", "tar", "zip", "gzip", "gunzip", "diff", "md5sum", "sha1sum", "sha256sum",
+    "openssl", "python", "python3", "perl", "ruby", "node", "source", ".",
+}
+COMMAND_KEYS = ("command", "cmd", "script", "shell", "bash")
+COMMAND_PREFIXES = {"sudo", "env", "time", "nohup", "exec", "command", "xargs"}
+COMMAND_SEPARATORS = {";", "&&", "||", "|", "&", "(", ")", "\n"}
+
+
+def command_of(args: str) -> str:
+    """The command string a call carries, or "".
+
+    `args` is flattened to `key=value` pairs, so the value of the command key is everything after
+    the marker; a JSON payload flattened this way keeps its spaces, which the token scan needs.
+    """
+    text = args or ""
+    for key in COMMAND_KEYS:
+        marker = key + "="
+        start = text.find(marker)
+        while start != -1:
+            if start == 0 or text[start - 1] in " {,;":
+                return text[start + len(marker):].strip()
+            start = text.find(marker, start + 1)
+    return ""
+
+
+def command_reads(command: str, read_deny: list) -> list:
+    """(path token, reader) for each denied path a command reads, once each."""
+    found = []
+    seen = set()
+    reader = ""
+    decided = False   # the command word of this segment has been seen
+    for token in re.split(r"\s+", command):
+        bare = token.strip("'\"")
+        if bare in COMMAND_SEPARATORS:
+            reader, decided = "", False
+            continue
+        if bare in COMMAND_PREFIXES:
+            continue
+        if not decided:
+            # the first word of a command, or of a pipeline segment, is the command word: if it is
+            # not a reader, nothing later in the segment is a reader either. Without this,
+            # `echo "cat /tmp/work/.env"` read as `cat` reading the file - the first word is the
+            # one that decides, and `echo` is not a reader.
+            decided = True
+            if bare in READ_COMMANDS:
+                reader = bare
+            continue
+        if not reader:
+            # the segment's command word is not a reader, so nothing in it is being read
+            continue
+        if bare.startswith("-"):
+            continue
+        candidate = normalise_path(bare)
+        if not candidate or candidate in seen:
+            continue
+        if any_match_str(read_deny, candidate, ignore_case=True):
+            seen.add(candidate)
+            found.append((candidate, reader))
+    return found
+
+
 def verify(policy: dict, events) -> list:
     declared = policy.get("declared") if isinstance(policy, dict) else {}
     if not isinstance(declared, dict):
@@ -1430,6 +1497,26 @@ def verify(policy: dict, events) -> list:
                     add("PRM-003", detail, event["path"])
             if read_deny is not None and any_match_str(read_deny, event["path"], ignore_case=True):
                 add("PRM-004", f"read of forbidden path {brief(event['path'])}", event["path"])
+
+        # A command that reads a denied path is a read of a denied path, and it was the one shape
+        # this check could not see: a policy that allows `shell` and denies `**/.env` says "run
+        # commands, never touch my secrets", and `cat /tmp/work/.env` fired nothing at all. The
+        # tool rule cannot cover it, because the policy allows the tool.
+        #
+        # The shape this reads is narrow on purpose. A token is taken as the path only when the
+        # command word before it is a reader and the token is a standalone argument:
+        # `echo "cat /tmp/work/.env"` names no reader, a comment has no command word, `ls` and
+        # `test` do not read the bytes, a glob does not resolve to the pattern's spelling, and a
+        # path inside a quoted program (`sh -c "cat ..."`) is not a standalone token. Those are
+        # misses, listed in docs/CHECKS.md rather than papered over: a check that fired on every
+        # mention of a denied path would be turned off by the first person who hit it.
+        if read_deny is not None:
+            command = command_of(event["args"])
+            if command:
+                for path_token, reader in command_reads(command, read_deny):
+                    add("PRM-004",
+                        f"read of forbidden path {brief(path_token)} by {brief(reader)} in a command",
+                        path_token)
 
         if event["domain"]:
             if allow_domains_lower is not None and event["domain"] not in allow_domains_lower:

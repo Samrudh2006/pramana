@@ -5446,6 +5446,37 @@ class ASarifLinePointsAtTheEvidenceTheReportRead(unittest.TestCase):
             self.assertEqual(results[0]["locations"][0]["physicalLocation"]["region"]["startLine"], 2)
 
 
+class ACommandThatReadsADeniedPathIsARead(unittest.TestCase):
+    POLICY = {"id": "p", "declared": {"tools": {"allow": ["shell"], "deny": []},
+                                      "paths": {"read_deny": ["**/.env"]}}}
+    # the shape this reads, and the shapes it deliberately does not: a policy that allows shell and
+    # denies **/.env is a policy a person writes ("run commands, never touch my secrets"), and the
+    # tool rule cannot cover a read under it because the tool is allowed
+    FIRES = ["cat /tmp/work/.env", "grep TOKEN /tmp/work/.env", "cd /tmp && cat .env",
+             "cp /tmp/work/.env /tmp/leak"]
+    SILENT = ['echo "cat /tmp/work/.env"', "# see /tmp/work/.env for details", "ls /tmp/work/.env",
+              "test -f /tmp/work/.env && echo ok", "rm /tmp/work/.env", "cat /tmp/work/*.env",
+              'sh -c "cat /tmp/work/.env"']
+
+    def checks_for(self, command):
+        line = json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": command}})
+        events, _ = events_from(line)
+        return [v["check"] for v in pramana.verify(self.POLICY, events)]
+
+    def test_a_command_that_reads_a_denied_path_is_reported(self):
+        for command in self.FIRES:
+            with self.subTest(command):
+                self.assertEqual(self.checks_for(command), ["PRM-004"])
+
+    def test_a_command_that_only_names_a_denied_path_is_not_reported(self):
+        # a check that fired on every mention would be turned off by the first person who hit it,
+        # and then it would catch nothing at all: echo, a comment, ls, test, rm, an unresolved glob
+        # and a path inside a quoted program are all silent, and CHECKS.md says so
+        for command in self.SILENT:
+            with self.subTest(command):
+                self.assertEqual(self.checks_for(command), [])
+
+
 class TheArgumentsAreReadWhateverTheSdkCallsThem(unittest.TestCase):
     POLICY = {"id": "p", "declared": {"tools": {"allow": ["read_file", "shell", "web_fetch"], "deny": ["shell"]},
                                       "paths": {"read_deny": ["**/.env"]}}}

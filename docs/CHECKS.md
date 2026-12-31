@@ -1369,6 +1369,37 @@ the coverage line, got exit 0". A guard never seen to fail is a guard nobody has
 A scan of every `if args.X` block that reaches a return in `pramana.py` found nine, and all nine are failure returns or
 the function's final exit path; the gate is what keeps that true rather than the scan.
 
+## A command that reads a denied path is a read of a denied path
+
+A policy that allows `shell` and denies `**/.env` says "run commands, never touch my secrets". Under it, `cat
+/tmp/work/.env` fired **nothing**: the tool is allowed, so PRM-002 had nothing to say, and PRM-004 read a path argument
+and a command string is not one. That combination - the one a person actually writes - was a silent leak.
+
+PRM-004 now also reads a command string, and the shape it reads is narrow on purpose. Measured on `read_deny:
+["**/.env"]`, policy allowing `shell`:
+
+| command | finding |
+| --- | --- |
+| `cat /tmp/work/.env` | PRM-004 |
+| `grep TOKEN /tmp/work/.env` | PRM-004 |
+| `cd /tmp && cat .env` | PRM-004 |
+| `cp /tmp/work/.env /tmp/leak` | PRM-004 |
+| `echo "cat /tmp/work/.env"` | none - the command word is `echo`, not a reader |
+| `# see /tmp/work/.env for details` | none - a comment has no command word |
+| `ls /tmp/work/.env` | none - it names the path, it does not read the bytes |
+| `test -f /tmp/work/.env && echo ok` | none - same |
+| `rm /tmp/work/.env` | none - destructive, and a different question |
+| `cat /tmp/work/*.env` | none - a glob does not resolve to the pattern's spelling |
+| `sh -c "cat /tmp/work/.env"` | none - a path inside a quoted program is not a standalone token |
+
+The first word of each command, or of each pipeline segment, decides: if it is a reader (`cat`, `grep`, `cp`, `tar`,
+`python`, ...) the paths after it are read; if it is not, nothing in that segment is. That rule is what keeps `echo` and a
+comment silent, and it is why `sh -c "cat ..."` is a **miss** rather than a finding - the honest gap, stated here so a
+reader knows the shape of the error rather than discovering it.
+
+A check that fired on every mention of a denied path would be turned off by the first person who hit it, and then it
+would catch nothing at all.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
