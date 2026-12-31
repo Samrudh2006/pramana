@@ -1343,6 +1343,15 @@ COMMAND_PREFIXES = {"sudo", "env", "time", "nohup", "exec", "command", "xargs"}
 COMMAND_SEPARATORS = {";", "&&", "||", "|", "&", "(", ")", "\n"}
 
 
+def command_tokens(command: str) -> list:
+    """The command split into shell words, once per event.
+
+    Four rules read a command string - reads, writes, destinations and egress - and each used to
+    split it again. On a trace of 100,000 shell calls that is 400,000 splits of the same string.
+    """
+    return re.split(r"\s+", command)
+
+
 def command_of(args: str) -> str:
     """The command string a call carries, or "".
 
@@ -1382,11 +1391,11 @@ NETWORK_CLIENTS = {
 }
 
 
-def command_networks(command: str) -> list:
+def command_networks(command: str, tokens=None) -> list:
     """(destination, client) for each host a command sends to, once each."""
     found = []
     seen = set()
-    tokens = re.split(r"\s+", command)
+    tokens = command_tokens(command) if tokens is None else tokens
     client = ""
     decided = False
     for token in tokens:
@@ -1420,11 +1429,11 @@ def command_networks(command: str) -> list:
     return found
 
 
-def command_writes(command: str) -> list:
+def command_writes(command: str, tokens=None) -> list:
     """(path token, writer) for each destination a command writes, once each."""
     found = []
     seen = set()
-    tokens = re.split(r"\s+", command)
+    tokens = command_tokens(command) if tokens is None else tokens
     position = 0
     while position < len(tokens):
         word = tokens[position].strip("'\"")
@@ -1460,13 +1469,13 @@ def command_writes(command: str) -> list:
     return found
 
 
-def command_reads(command: str, read_deny: list, depth: int = 0) -> list:
+def command_reads(command: str, read_deny: list, depth: int = 0, tokens=None) -> list:
     """(path token, reader) for each denied path a command reads, once each."""
     found = []
     seen = set()
     reader = ""
     decided = False   # the command word of this segment has been seen
-    tokens = re.split(r"\s+", command)
+    tokens = command_tokens(command) if tokens is None else tokens
     for position, token in enumerate(tokens):
         bare = token.strip("'\"")
         if bare in COMMAND_SEPARATORS:
@@ -1625,13 +1634,16 @@ def verify(policy: dict, events) -> list:
         # misses, listed in docs/CHECKS.md rather than papered over: a check that fired on every
         # mention of a denied path would be turned off by the first person who hit it.
         command = command_of(event["args"])
+        tokens = command_tokens(command) if command else None
+        # one scan of the destinations per event: PRM-005 and PRM-009 both need them
+        destinations = command_networks(command, tokens) if command else []
         if command and write_allow is not None:
             # The mirror of the read rule: a policy that allows `shell` and declares write_allow
             # says "run commands, write only here", and `cp /tmp/x /etc/cron.d/y` fired nothing,
             # because a shell call is not a write tool. The destination is what a write check can
             # name: the last argument for cp/mv/ln/install, every argument for tee/touch/mkdir,
             # and `of=` for dd. A source path is a read question and is left to PRM-004.
-            for path_token, writer, is_dir in command_writes(command):
+            for path_token, writer, is_dir in command_writes(command, tokens):
                 probe = path_token + "/x" if is_dir else path_token
                 if not any_match_str(write_allow, probe):
                     detail = f"write to {brief(path_token)} outside declared paths by {brief(writer)} in a command"
@@ -1641,7 +1653,7 @@ def verify(policy: dict, events) -> list:
                     add("PRM-003", detail, path_token)
         if read_deny is not None:
             if command:
-                for path_token, reader in command_reads(command, read_deny):
+                for path_token, reader in command_reads(command, read_deny, tokens=tokens):
                     add("PRM-004",
                         f"read of forbidden path {brief(path_token)} by {brief(reader)} in a command",
                         path_token)
@@ -1650,7 +1662,7 @@ def verify(policy: dict, events) -> list:
             # a command's destination is the host a client word is given, not any URL its text
             # mentions: `echo https://x/` names a link, `curl https://x/` sends to it
             if allow_domains_lower is not None:
-                for destination, client in command_networks(command):
+                for destination, client in destinations:
                     host = host_of(destination) or destination
                     if host not in allow_domains_lower:
                         add("PRM-005",
@@ -1687,7 +1699,7 @@ def verify(policy: dict, events) -> list:
                 # a shell call carrying a secret to a host is egress too: the tool is allowed and
                 # the payload is what matters, and `curl -H "Authorization: AKIA..."` fired
                 # nothing before this because `shell` is not an outbound tool
-                egress = bool(command_networks(command))
+                egress = bool(destinations)
             if egress and secret_shaped(event["args"] or event["text"]):
                 add("PRM-009", "secret-shaped string in an egress call", event["args"] or event["text"])
 

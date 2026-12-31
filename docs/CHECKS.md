@@ -1454,6 +1454,23 @@ is a destination.
 command whose client is a network client. `shell` is not an outbound tool, so before this a secret leaving through `curl`
 raised nothing at all.
 
+## One scan per command, not four
+
+Four rules read a command string - reads, writes, destinations and egress - and each split it again, so a trace of
+100,000 shell calls split the same strings 400,000 times and scanned the destinations twice. The tokens are now taken once
+per event and the destinations scanned once, shared by PRM-005 and PRM-009.
+
+Measured on this box, `verify` over 100,000 shell commands with all four clauses declared:
+
+| | best | median |
+| --- | --- | --- |
+| before | 1.953 s | 1.957 s |
+| after | 1.751 s | 1.769 s |
+
+About 10%, and the honest reading is that the split was not the cost: the remaining time is `normalise_path` and the
+pattern match on each token. A plain 100,000-event trace with no commands is about 120 ms, so the command rules are what
+this trace pays for. A machine-specific number, kept here rather than on the page, which quotes spreads.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
