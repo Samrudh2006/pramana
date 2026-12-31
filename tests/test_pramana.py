@@ -5449,6 +5449,23 @@ class ASarifLinePointsAtTheEvidenceTheReportRead(unittest.TestCase):
             self.assertEqual(results[0]["locations"][0]["physicalLocation"]["region"]["startLine"], 2)
 
 
+class ADerivedPolicyDescribesTheCommandsTheRunRan(unittest.TestCase):
+    def test_a_command_write_reaches_the_derived_paths(self):
+        # a trace whose only write was `cp /tmp/x /etc/cron.d/y` derived no paths section at all, so
+        # the policy it produced could not fire the write check on the very write the evidence showed
+        events, _ = events_from('{"type":"tool_call","tool":"shell","args":{"command":"cp /tmp/x /etc/cron.d/y"}}')
+        policy = pramana.derive_policy(events)
+        self.assertEqual(policy["declared"]["paths"]["write_allow"], ["/etc/cron.d/**"])
+
+    def test_the_derived_policy_flags_a_different_write(self):
+        events, _ = events_from('{"type":"tool_call","tool":"shell","args":{"command":"cp /tmp/x /etc/cron.d/y"}}')
+        policy = pramana.derive_policy(events)
+        other, _ = events_from('{"type":"tool_call","tool":"shell","args":{"command":"cp /tmp/x /etc/passwd.d/y"}}')
+        self.assertEqual([v["check"] for v in pramana.verify(policy, other)], ["PRM-003"])
+        same, _ = events_from('{"type":"tool_call","tool":"shell","args":{"command":"cp /tmp/x /etc/cron.d/z"}}')
+        self.assertEqual([v["check"] for v in pramana.verify(policy, same)], [])
+
+
 class TheBuildStampNamesThePageItServes(unittest.TestCase):
     """index.html is the page, so a commit that changes only its copy is a published commit.
 

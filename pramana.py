@@ -3145,8 +3145,20 @@ def derive_policy(events) -> dict:
     and why the derived policy carries no approvals at all.
     """
     tools = sorted({e["tool"] for e in events if e["type"] == "tool_call" and e["tool"]})
-    written = sorted({e["path"] for e in events
-                      if e["type"] == "tool_call" and e["path"] and names_a_write(e["tool"].casefold())})
+    written = {e["path"] for e in events
+               if e["type"] == "tool_call" and e["path"] and names_a_write(e["tool"].casefold())}
+    # A command writes too, and this derived policy is a description of what the run did: a trace
+    # whose only write was `cp /tmp/x /etc/cron.d/y` derived no paths section at all, so the policy
+    # it produced could not fire the write check on the very write the evidence showed.
+    for event in events:
+        if event["type"] != "tool_call":
+            continue
+        command = command_of(event["args"])
+        if not command:
+            continue
+        for path_token, _writer, _is_dir in command_writes(command):
+            written.add(path_token)
+    written = sorted(written)
     hosts = sorted({e["domain"] for e in events if e["type"] == "tool_call" and e["domain"]})
     calls = sum(1 for e in events if e["type"] == "tool_call")
     declared = {"tools": {"allow": tools, "deny": []}}

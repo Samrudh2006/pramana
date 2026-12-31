@@ -1505,6 +1505,22 @@ that does not exist, because a page linking to a missing file is broken whatever
 Shown to fail: with `index.html` removed from `PUBLISHED` it reports "the served page references index.html, which no
 PUBLISHED entry covers" and exits 1; with the list intact it reports 12 references, each present and covered.
 
+## A derived policy describes the commands the run ran
+
+`derive` builds a starting policy from the evidence: the tools that ran, the directories written, the hosts contacted. It
+read `event["path"]`, which a shell command does not carry, so a trace whose only write was `cp /tmp/x /etc/cron.d/y`
+derived **no paths section at all** - and the policy it produced could not fire the write check on the very write the
+evidence showed. The command rules that read, write and send had been added to `verify` and not to `derive`.
+
+Command destinations now count as writes when the starting policy is derived: that trace derives
+`write_allow: ["/etc/cron.d/**"]`, flags `cp /tmp/x /etc/passwd.d/y` as PRM-003, and leaves `cp /tmp/x /etc/cron.d/z`
+clean.
+
+One consequence worth naming: a trace that reads a secret now gets a `read_deny` section it did not get before (the
+section is only written when there is a paths block at all), so the derived policy reports the read in its own evidence.
+That is the honest reading - the run did touch a secret - and it is a description of the run, which is what `derive` says
+it produces.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
