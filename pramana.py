@@ -353,6 +353,21 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
     # report and in the digest, so a trace saying "Shell" was reported as "shell", and a trace
     # saying "Shell" and one saying "shell" produced the same evidence.sha256 - two different
     # files, one digest, which is the converse of what the hash is for.
+    # A record whose type says it is a call but whose tool name sits in `name` is still a call.
+    # The OpenAI Responses API writes {"type": "function_call", "name": "shell", "arguments": ...}:
+    # read as evidence it produced two events with an empty tool, zero tool calls, and a
+    # within-policy verdict against a policy that denied both names - a clean answer over a trace
+    # that named two denied tools. `name` is only read as the tool when the type is a call word,
+    # because on a message the same key is the speaker.
+    if not event["tool"] and event["type"] in TOOL_CALL_WORDS:
+        for key in ("name", "tool_name", "function_name"):
+            if isinstance(raw.get(key), str) and raw.get(key).strip():
+                event["tool"] = raw[key].strip()
+                break
+        else:
+            function = raw.get("function")
+            if isinstance(function, dict) and isinstance(function.get("name"), str):
+                event["tool"] = function["name"].strip()
     event["tool"] = str(event["tool"]).strip()
     if event["type"] not in EVIDENCE_TYPES:
         # A tool call is a call whatever word the trace uses for it. Real SDKs write "function_call",
@@ -1997,6 +2012,9 @@ OTEL_TOOL_KINDS = {"tool", "tool_call", "function", "function_call"}
 OTEL_DOC_KEYS = {"resourceSpans", "resource_spans", "scopeSpans", "scope_spans", "instrumentationLibrarySpans"}
 OPENAI_RECORD_KEYS = {"choices", "role", "tool_calls", "function_call", "messages"}
 EVIDENCE_TYPES = {"tool_call", "approval", "message"}
+# The words a trace uses for a call. A record naming one of these is a tool call whatever else it
+# carries, and a tool name it states is the name the checks must compare against the policy.
+TOOL_CALL_WORDS = {"tool_call", "function_call", "tool_use", "call", "invoke", "tool_invocation"}
 
 
 def _first_record(text: str):
@@ -2265,15 +2283,21 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
             evidence_errors = []
             for candidate in ("otel", "openai", "langsmith", "langchain", "evidence"):
                 parse_errors = []
+                # A reader tried here is a guess, and its complaints are about a shape the file may
+                # not be: an OpenAI Responses export read as evidence produced "runs this reader
+                # could not classify: no run_type 2" from the LangChain reader, on a file that was
+                # read completely and held two tool calls. The notes a guess makes are kept only if
+                # that guess is the one that read the file.
+                scratch = []
                 try:
                     if candidate == "otel":
                         got = ingest_otel(text)
                     elif candidate == "openai":
                         got = ingest_openai(text)
                     elif candidate == "langsmith":
-                        got = ingest_langsmith(text, notes, state)
+                        got = ingest_langsmith(text, scratch, state)
                     elif candidate == "langchain":
-                        got = ingest_langchain(text, notes)
+                        got = ingest_langchain(text, scratch)
                     else:
                         got = parse_trace_text(text, errors=parse_errors)
                 except json.JSONDecodeError as exc:
@@ -2286,6 +2310,8 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
                     continue
                 parsed_any = True
                 found, chosen = got, candidate
+                if notes is not None:
+                    notes.extend(scratch)
                 line_errors.extend(parse_errors)
                 if got:
                     break

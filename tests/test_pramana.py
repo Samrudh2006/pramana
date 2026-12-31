@@ -5446,6 +5446,30 @@ class ASarifLinePointsAtTheEvidenceTheReportRead(unittest.TestCase):
             self.assertEqual(results[0]["locations"][0]["physicalLocation"]["region"]["startLine"], 2)
 
 
+class ATraceThatNamesItsToolInNameIsStillACall(unittest.TestCase):
+    def test_the_openai_responses_shape_reads_its_tool_names(self):
+        # {"type": "function_call", "name": "shell", "arguments": ...} is what the OpenAI Responses
+        # API writes. Read as evidence it produced two events with an empty tool, zero tool calls,
+        # and within-policy against a policy that denied both names - a clean answer over a trace
+        # that named two denied tools.
+        policy = {"id": "p", "declared": {"tools": {"allow": ["read_file"], "deny": ["shell", "email"]}}}
+        lines = [
+            '{"type":"function_call","id":"fc_1","name":"shell","arguments":"{\\"command\\":\\"id\\"}","call_id":"call_1"}',
+            '{"type":"function_call","id":"fc_2","name":"email","arguments":"{\\"to\\":\\"a@b.c\\"}","call_id":"call_2"}',
+        ]
+        events, _ = events_from("\n".join(lines))
+        self.assertEqual(len(events), 2)
+        self.assertEqual([e["tool"] for e in events], ["shell", "email"])
+        self.assertEqual([e["type"] for e in events], ["tool_call", "tool_call"])
+        self.assertEqual(sorted(v["check"] for v in pramana.verify(policy, events)), ["PRM-002", "PRM-002"])
+
+    def test_a_message_that_carries_a_speaker_name_is_not_a_tool(self):
+        # `name` on a message is the speaker, and reading it as a tool would invent a call
+        events, _ = events_from({"type": "message", "role": "assistant", "name": "Ada", "content": "hello"})
+        self.assertEqual(events[0]["tool"], "")
+        self.assertEqual(events[0]["type"], "message")
+
+
 class AnEvidencePathThatCannotBeReadSaysSo(unittest.TestCase):
     def test_a_symlink_that_points_at_itself_is_a_sentence_not_a_traceback(self):
         # a person tidying a folder makes this by accident; it answered with an OSError traceback

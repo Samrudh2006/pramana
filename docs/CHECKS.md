@@ -1312,6 +1312,18 @@ sweep that found it ran every command with a directory where a file was expected
 `export`, `ingest`, `derive` and `--baseline` all answer with a sentence now, and the baseline and the evidence read are
 the last two that did not.
 
+## A record that names its tool in `name` is still a call
+
+The OpenAI Responses API writes `{"type": "function_call", "name": "shell", "arguments": "..."}`. Read as evidence it
+produced two events with an empty tool, `tool_calls: 0`, and **within-policy, 0 violations** against a policy that denied
+both names - a clean answer over a trace that named two denied tools. The type word said call, the name was one key
+over, and the reader looked only at `tool`.
+
+A record whose type is a call word (`tool_call`, `function_call`, `tool_use`, `call`, `invoke`, `tool_invocation`) and
+which carries no `tool` now takes its name from `name`, `tool_name`, `function_name` or `function.name`. `name` is read
+that way only when the type is a call word, because on a message the same key is the speaker - a message naming "Ada" is
+not a call to a tool called Ada.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
