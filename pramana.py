@@ -1417,6 +1417,8 @@ MODE_COMMANDS = {"chmod", "chown", "chgrp", "chattr", "setfacl"}
 # An archive command writes the archive it names, which in tar hides behind a bundled flag
 # (`czf`): the flag decides both that it writes and where.
 ARCHIVE_COMMANDS = {"tar", "zip"}
+# a redirect to one of these opens a device, not a file
+DISCARDED_DESTINATIONS = {"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/stdin"}
 TAR_LETTERS = set("czjJvfrutxphmS")
 
 
@@ -1549,14 +1551,98 @@ def _edits_in_place(flag: str) -> bool:
     return flag.startswith("-") and not flag.startswith("--") and "i" in flag[1:]
 
 
-def command_writes(command: str, tokens=None) -> list:
+def _masked_command(command: str) -> str:
+    """The command with quoted text and heredoc bodies overwritten by X, length preserved.
+
+    A redirect is found by looking at the command as the shell sees it: `echo "a > b"` is text and
+    `echo 'x > /etc/cron.d/y'` is text, while `echo x > /etc/cron.d/y` writes a file. Overwriting
+    rather than deleting keeps every offset, so a path found in the masked command can be read out
+    of the original at the same place.
+    """
+    out = list(command)
+    quote = ""
+    for index, char in enumerate(command):
+        if quote:
+            if char == quote:
+                quote = ""
+            else:
+                out[index] = "X"
+        elif char in ("'", '"'):
+            quote = char
+    masked = "".join(out)
+    for match in re.finditer(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1", masked):
+        delimiter = match.group(2)
+        # the body starts on the line after the operator: `cat <<EOF > /etc/cron.d/y` writes the
+        # file on the same line the heredoc opens, and that redirect is not part of the body
+        newline = masked.find("\n", match.end())
+        body_start = len(masked) if newline == -1 else newline + 1
+        body_end = len(masked)
+        for line_match in re.finditer(r"(?m)^[ \t]*" + re.escape(delimiter) + r"[ \t]*$", masked[body_start:]):
+            body_end = body_start + line_match.start()
+            break
+        masked = masked[:body_start] + "X" * (body_end - body_start) + masked[body_end:]
+    return masked
+
+
+def _shell_program(tokens, position: int) -> str:
+    """The program string a shell runs, from the tokens after `sh -c` (or `-lc`, `-ec`)."""
+    index = position + 1
+    while index < len(tokens):
+        bare = tokens[index].strip("'\"")
+        if bare.startswith("-") and "c" in bare and not bare.startswith("--"):
+            return " ".join(tokens[index + 1:]).strip().strip("'\"")
+        if not bare.startswith("-"):
+            break
+        index += 1
+    return ""
+
+
+def command_redirects(command: str) -> list:
+    """(path, writer) for each path an output redirect writes, once each."""
+    masked = _masked_command(command)
+    found = []
+    seen = set()
+    for match in re.finditer(r"(?:^|[\s;|&(])(?:[0-9]+)?(>>?|>\|)\s*([^\s;|&)]+)", masked):
+        start, end = match.span(2)
+        destination = command[start:end].strip()
+        if not destination or destination.startswith("&"):
+            continue
+        candidate = normalise_path(destination)
+        if candidate and candidate not in DISCARDED_DESTINATIONS and candidate not in seen:
+            seen.add(candidate)
+            found.append((candidate, "redirect", False))
+    return found
+
+
+def command_writes(command: str, tokens=None, depth: int = 0) -> list:
     """(path token, writer) for each destination a command writes, once each."""
     found = []
     seen = set()
+    # a substitution runs a command: `X=$(echo a > /etc/cron.d/y)` writes the file
+    for inner in command_substitutions(command):
+        for path_token, writer, is_dir in command_writes(inner, None, depth + 1):
+            if path_token not in seen:
+                seen.add(path_token)
+                found.append((path_token, writer, is_dir))
+    for path_token, writer, is_dir in command_redirects(command):
+        if path_token not in seen:
+            seen.add(path_token)
+            found.append((path_token, writer, is_dir))
     tokens = command_tokens(command) if tokens is None else tokens
+    tokens = _without_heredoc_bodies(tokens)
     position = 0
     while position < len(tokens):
         word = tokens[position].strip("'\"")
+        # an output redirect writes the path it names, whatever command is in front of it
+        # a shell runs the program string that follows -c, and that program is where the write is
+        if word in SHELL_WORDS and depth == 0:
+            program = _shell_program(tokens, position)
+            if program:
+                for path_token, writer, is_dir in command_writes(program, None, depth + 1):
+                    if path_token not in seen:
+                        seen.add(path_token)
+                        found.append((path_token, writer, is_dir))
+                return found
         if word in ARCHIVE_COMMANDS:
             archive = _archive_destination(tokens, position, word)
             if archive:

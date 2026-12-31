@@ -5629,7 +5629,13 @@ class ACommandThatWritesOutsideTheDeclaredPathsIsAWrite(unittest.TestCase):
              # an archive writes the archive it names, and in tar the destination hides behind
              # the bundled flag: `czf` says create and says where
              "tar czf /etc/cron.d/t.tgz /tmp/work", "tar -czf /etc/x.tgz /tmp/work",
-             "tar --create --file=/etc/x.tar /tmp/work", "zip /etc/x.zip /tmp/work/f"]
+             "tar --create --file=/etc/x.tar /tmp/work", "zip /etc/x.zip /tmp/work/f",
+             # an output redirect is how a shell writes a file, and every one of these wrote
+             # /etc/cron.d/y with nothing reported
+             "echo x > /etc/cron.d/y", "echo x >> /etc/cron.d/y", "cat /tmp/x > /etc/passwd",
+             "echo x >/etc/cron.d/y", "sh -c 'echo x > /etc/cron.d/y'",
+             "bash -lc 'echo x > /etc/cron.d/y'", "X=$(echo a > /etc/cron.d/y)",
+             "cat <<EOF > /etc/cron.d/y\n* * * * * root sh\nEOF"]
     SILENT = ["cp /tmp/x /tmp/work/y", "cp /etc/x /tmp/work/", "echo /etc/x", "ls /etc/x",
               "cat /etc/hosts",
               # reading with sed is not editing with sed, and a mode change inside the root is
@@ -5637,7 +5643,12 @@ class ACommandThatWritesOutsideTheDeclaredPathsIsAWrite(unittest.TestCase):
               "sed -n 's/a/b/p' /etc/hosts", "sed 's/a/b/' /etc/hosts",
               "chmod 600 /tmp/work/x", "sed -i 's/a/b/' /tmp/work/x",
               # extracting and listing read the archive, and an archive inside the root is allowed
-              "tar xf /etc/x.tgz", "tar tzf /etc/x.tgz", "tar czf /tmp/work/x.tgz /tmp/work"]
+              "tar xf /etc/x.tgz", "tar tzf /etc/x.tgz", "tar czf /tmp/work/x.tgz /tmp/work",
+              # a redirect in quotes is text, /dev/null is not a file, and a redirect inside the
+              # root is allowed; a heredoc body that mentions a path is data
+              'echo "a > b"', "echo 'x > /etc/cron.d/y'", "echo hi 2>&1", "echo hi >&2",
+              "find . -name '*.py' >/dev/null", "grep x /tmp/work/f 2>/dev/null > /tmp/work/out",
+              "echo x > /tmp/work/ok", "cat <<EOF\n> /etc/cron.d/y\nEOF"]
 
     def checks_for(self, command):
         line = json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": command}})

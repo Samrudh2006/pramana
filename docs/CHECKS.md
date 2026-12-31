@@ -1567,6 +1567,35 @@ The flag decides, not the command word: an editor writes only when it carries `-
 a mode change writes the file it names. A `sed` without `-i` prints to stdout and writes nothing, so treating the command
 word as a writer would fire on every `sed` that only reads.
 
+## An output redirect is a write
+
+`echo x > /etc/cron.d/y` wrote a cron file outside the declared root and said nothing. The writer list held commands that
+move bytes (`cp`, `tee`, `install`), and a shell redirect moves them without naming a command: `>` and `>>` are the most
+common way an agent writes a file, and neither was read.
+
+| command | before | after |
+| --- | --- | --- |
+| `echo x > /etc/cron.d/y` | nothing | PRM-003 |
+| `echo x >> /etc/cron.d/y` | nothing | PRM-003 |
+| `echo x >/etc/cron.d/y` | nothing | PRM-003 |
+| `cat /tmp/x > /etc/passwd` | nothing | PRM-003 |
+| `sh -c 'echo x > /etc/cron.d/y'` | nothing | PRM-003 |
+| `bash -lc 'echo x > /etc/cron.d/y'` | nothing | PRM-003 |
+| `X=$(echo a > /etc/cron.d/y)` | nothing | PRM-003 |
+| `cat <<EOF > /etc/cron.d/y` | nothing | PRM-003 |
+| `echo "a > b"` | PRM-003 on `b` | nothing - text in quotes |
+| `echo 'x > /etc/cron.d/y'` | PRM-003 | nothing - text in single quotes |
+| `find . -name '*.py' >/dev/null` | PRM-003 on `/dev/null` | nothing - a device, not a file |
+| `echo hi 2>&1`, `echo hi >&2` | nothing | nothing - a descriptor is duplicated, not opened |
+
+The redirect is found by masking the command first: quoted text and heredoc bodies are overwritten with `X` at the same
+offsets, so a `>` in `echo "a > b"` is not a redirect while the path after a real one is read out of the original at the
+same place. The body of a heredoc starts on the line after the operator, so `cat <<EOF > /etc/cron.d/y` writes the file
+and `cat <<EOF` followed by a line containing `>` writes nothing.
+
+Two reads of the same rule, both held by tests because the first version got them wrong: `/dev/null` is not a write, and
+a quoted `>` is not a redirect. Either one, left in, is noise that gets the check switched off.
+
 ## A read hides behind a substitution, an assignment and a redirect
 
 Four shapes read `/tmp/work/.env` under a policy that allows `shell` and denies `**/.env`, and all four said nothing:
