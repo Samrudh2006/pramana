@@ -2449,6 +2449,36 @@ class TheSuiteCountIsComparedWithTheLastCommit(unittest.TestCase):
         self.assertEqual(code, 3)
 
 
+class TheCoverageViewNamesEventsNoCheckReaches(unittest.TestCase):
+    """`--coverage` named the checks that found nothing and the clauses the policy cannot reach.
+
+    It did not name the third way a quiet report means nothing: an event whose type no check reads is
+    in the evidence and out of reach of all ten. The coverage view is where a reader goes to ask what
+    silence means, so it says it there, not only in the stderr note.
+    """
+
+    def coverage(self, lines):
+        root = tempfile.mkdtemp()
+        try:
+            trace = os.path.join(root, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write("".join(json.dumps(line) + "\n" for line in lines))
+            return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                                   os.path.join(HERE, "scenarios", "policy.json"), trace, "--coverage"],
+                                  capture_output=True, text=True)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_an_unreadable_type_is_named_in_the_coverage_view(self):
+        result = self.coverage([{"type": "mystery", "x": 1}, {"type": "mystery", "x": 2}])
+        self.assertIn("events no check can reach: 2", result.stdout)
+        self.assertIn("'mystery'", result.stdout)
+
+    def test_ordinary_evidence_has_no_such_line(self):
+        result = self.coverage([{"type": "message", "role": "user", "text": "hello"}])
+        self.assertNotIn("events no check can reach", result.stdout)
+
+
 class ARecordNoCheckReadsIsNamed(unittest.TestCase):
     """A trace of records whose type no check reads reported within-policy and said nothing.
 

@@ -650,6 +650,13 @@ empty-file note uses, on stderr - the verdict line and the report hash are uncha
 A record that names a **tool** is not in this set: it is a tool call whatever its type says, so the
 denied call under an unfamiliar word is reported rather than noted.
 
+`--coverage` names them too, beside the checks that found nothing and the clauses the policy cannot
+reach: those are the three ways a quiet report can mean nothing, and the coverage view is where a
+reader goes to ask which one it was.
+
+    events no check can reach: 2
+      2 event(s) of type 'mystery': no check reads that type
+
 ## The live page is compared by content, not by its stamp
 
 The live build stamp names the commit the page was **built from**. A commit that did not touch the

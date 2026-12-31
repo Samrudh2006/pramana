@@ -34,6 +34,8 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   not a check.
 
 **A record no check reads**
+- `verify --coverage` names the events no check can reach, beside the checks that found nothing and
+  the clauses the policy cannot reach.
 - A trace of records whose type no check reads verified as within-policy and said nothing about it.
   It now prints "evidence note: N event(s) carry a type no check reads (mystery x2): they count in the
   evidence, and no check reaches them". The verdict and the report hash are unchanged.

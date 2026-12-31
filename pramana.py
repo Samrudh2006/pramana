@@ -2231,6 +2231,17 @@ def cmd_verify(args):
                 print(f"checks this policy cannot reach: {len(missing)} of {len(CHECKS)}", file=text)
                 for check, clause in missing:
                     print(f"  {check} has nothing to check: {clause} is not declared", file=text)
+            # The other half of coverage: checks that the evidence cannot reach. An event whose type
+            # no check reads is in the evidence and out of reach of every check, so a quiet report
+            # over it says nothing about the agent - the same reason the empty-file note exists.
+            unread = {}
+            for event in events:
+                if event["type"] not in EVIDENCE_TYPES:
+                    unread[event["type"]] = unread.get(event["type"], 0) + 1
+            if unread:
+                print(f"events no check can reach: {sum(unread.values())}", file=text)
+                for name, count in sorted(unread.items()):
+                    print(f"  {count} event(s) of type {name!r}: no check reads that type", file=text)
 
     if errors and not args.allow_parse_errors:
         return 1
