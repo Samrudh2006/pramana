@@ -1349,6 +1349,26 @@ Not covered, and worth saying: a shell *command* that names a denied path (`cat 
 denied-tool finding. The path rules read a path argument, and a command string is not one; whether they should parse one
 out of a command is a new check, not a repair.
 
+## Two flags at once both take effect
+
+A flag that returns early can switch off another flag, and the person passing both never learns which one ran. The
+defect, found in another tree the same night: `if args.check_states: ... return` ran one check and returned before the
+other, so a planted-fault case went from catching the fault to passing it - not because the guard weakened but because a
+flag silently disabled another, and nobody had ever passed both.
+
+Gate 19, `check_flags_additive.py`, passes two flags at once and requires **both effects in the output**, not the exit
+code alone: an exit code can be right for the wrong reason. Five pairs: `--coverage --json` (the report parses and the
+coverage reading is in it), `--baseline --coverage` (both lines print), `--allow-partial --fail-on none` (0, both
+applied), `--report --json` (the file and stdout hold the same hash), `ingest --strict` (the summary prints and 3 is
+returned).
+
+It takes a copy of `pramana.py` as an argument so it can be shown to fail. With the baseline line made conditional on
+`--coverage` - the exact shape of the defect - it reports "verify --baseline --coverage: expected the baseline line and
+the coverage line, got exit 0". A guard never seen to fail is a guard nobody has tested.
+
+A scan of every `if args.X` block that reaches a return in `pramana.py` found nine, and all nine are failure returns or
+the function's final exit path; the gate is what keeps that true rather than the scan.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known

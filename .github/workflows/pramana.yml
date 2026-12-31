@@ -138,6 +138,11 @@ jobs:
       - name: A workflow step that names a skip actually skips
         run: python3 scripts/check_workflow_skips.py
 
+      # a flag that returns early can switch off another flag, and the person passing both never
+      # learns which one ran: this passes two at once and requires both effects in the output
+      - name: Two flags at once both take effect
+        run: python3 scripts/check_flags_additive.py
+
       - name: The same evidence hashes the same way twice
         run: |
           python3 pramana.py verify scenarios/policy.json scenarios/planted/ --json > first.json || true

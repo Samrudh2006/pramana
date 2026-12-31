@@ -68,6 +68,9 @@ GUARDS = [
     # step, so the lines that read the code are dead and a busy runner turns the job red for the
     # reason the comment said it would not. This gate runs each such step with a stub python3.
     ("a workflow step that names a skip actually skips", ["scripts/check_workflow_skips.py"]),
+    # A flag that returns early can switch off another flag, and the person passing both never
+    # learns which one ran. This gate passes two at once and requires both effects in the output.
+    ("two flags at once both take effect", ["scripts/check_flags_additive.py"]),
 ]
 
 # The guards in `scripts/check_*.py` this runner does not run, each with where it runs instead.
