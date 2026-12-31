@@ -85,7 +85,18 @@ global.requestAnimationFrame = (fn) => {
 };
 global.cancelAnimationFrame = () => {};
 
-const report = {error: "runtime test: the check is stubbed, only the order matters"};
+/* The verdict line and the policy warnings are one statement to a reader, so this mode paints a
+   report whose verdict is within-policy while a warning says a deny clause denied nothing, and
+   asserts what the pane says: the variant line, not the plain one, with the warning beside it. */
+const plainVerdict = "Nothing in this evidence breaks a declared clause.";
+const variantVerdict = "Within policy on the clauses this tool could read.";
+const warningText = 'declared.tools.deny entry 1 is {"tool": "shell"}, not a tool name';
+const report = mode === "policy-warning"
+  ? {verdict: "within-policy", tool: "pramana 1.8.0", report_sha256: "0".repeat(64),
+     policy: {id: "hand-written", warnings: [warningText]},
+     evidence: {parse_errors: [], events: 1, files: 1, complete: true},
+     violations: [], counts: {violations: 0, events: 1, files: 1}}
+  : {error: "runtime test: the check is stubbed, only the order matters"};
 global.loadPyodide = () => Promise.resolve({
   FS: {writeFile() {}},
   runPython() {},
@@ -126,7 +137,15 @@ handlers[0]({preventDefault() {}});
   const finished = seen.runCalls > 0 && button.disabled === false;
   if (finished || Date.now() > deadline) {
     seen.completed = finished;
-    const ok = seen.completed && (mode === "hidden" ? seen.framesAtRun === 0 : seen.framesAtRun >= 1);
+    let ok;
+    if (mode === "policy-warning") {
+      const html = document.getElementById("result").innerHTML || "";
+      seen.pane = html.slice(0, 4000);
+      ok = seen.completed && html.indexOf(variantVerdict) !== -1
+        && html.indexOf(plainVerdict) === -1 && html.indexOf("policy warning") !== -1;
+    } else {
+      ok = seen.completed && (mode === "hidden" ? seen.framesAtRun === 0 : seen.framesAtRun >= 1);
+    }
     console.log(JSON.stringify(Object.assign({mode: mode, ok: ok}, seen)));
     process.exit(ok ? 0 : 1);
   }

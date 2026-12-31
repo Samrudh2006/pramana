@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
         print("no such file: %s" % target, file=sys.stderr)
         return 2
     seen = {}
-    for mode in ("visible", "hidden"):
+    for mode in ("visible", "hidden", "policy-warning"):
         result = subprocess.run([node, smoke, target, mode], capture_output=True, text=True)
         # the harness prints one JSON document and nothing else, so stdout is parsed whole
         try:
@@ -59,6 +59,8 @@ def main(argv: list[str] | None = None) -> int:
                   "finished %s, status %r"
                   % (mode, report.get("framesAtRun"), report.get("runCalls"),
                      report.get("completed"), report.get("status")))
+            if mode == "policy-warning":
+                print("the pane said: %s" % (report.get("pane") or "")[:600], file=sys.stderr)
             return 1
     visible = seen["visible"]
     hidden = seen["hidden"]

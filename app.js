@@ -534,7 +534,18 @@
         (unreadable === 1 ? " line of evidence could not be read" : " lines of evidence could not be read") +
         ", so this is not a clean run: the command line exits 3 here, cannot decide, and --allow-parse-errors is how a run accepts the lines it could not read.</p>";
     } else {
-      html += '<p class="idle"><b>Within policy.</b> Nothing in this evidence breaks a declared clause.</p>';
+      var pw = (report.policy && report.policy.warnings) ? report.policy.warnings.length : 0;
+      if (pw) {
+        /* A verdict that is only true when the reader also reads the note above it is not a
+           verdict. Measured in the live page: a policy whose deny entry was an object showed
+           "Within policy. Nothing in this evidence breaks a declared clause." directly under a
+           warning saying that entry denied nothing, and the pair read as a clean pass. */
+        html += '<p class="idle"><b>Within policy on the clauses this tool could read.</b> ' + pw +
+          (pw === 1 ? " policy warning is" : " policy warnings are") + " listed above: a clause this " +
+          "policy declares checks less than it says, so a finding it would have raised is not in this pane.</p>";
+      } else {
+        html += '<p class="idle"><b>Within policy.</b> Nothing in this evidence breaks a declared clause.</p>';
+      }
     }
 
     html += coverage;
