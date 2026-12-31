@@ -60,8 +60,8 @@ class LabelledCorpus(unittest.TestCase):
         self.assertEqual({p["expected"] for p in result["planted"]}, set(pramana.CHECKS))
         self.assertGreaterEqual(result["summary"]["planted"], len(pramana.CHECKS))
         self.assertEqual(result["summary"]["caught"], result["summary"]["planted"])
-        self.assertEqual(result["summary"]["normal"], 8)
-        self.assertEqual(result["summary"]["clean"], 8)
+        self.assertEqual(result["summary"]["normal"], 9)
+        self.assertEqual(result["summary"]["clean"], 9)
 
     def test_planted_directory_as_a_whole_finds_all_nine(self):
         # Regression: verifying the whole folder used to miss PRM-008 because an

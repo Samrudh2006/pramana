@@ -1546,6 +1546,11 @@ of is not read, which is a miss, rather than every tool that mentions a path or 
 gets the check switched off. The generated corpus is unchanged by both: 0 of 100,000 ordinary traces flagged, 99 of 99
 planted caught.
 
+`scenarios/normal/normal_script_mentions_a_secret.jsonl` holds this rule as a corpus case: an approved `write_file` whose
+arguments carry `command: cat /tmp/work/.env` and a stored script that runs it. It reads `within-policy`. Change
+`executes_a_command` back to reading every command-shaped field and that file reads `drift` on PRM-004, so the case fails
+when the rule is undone rather than only when it is present.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known

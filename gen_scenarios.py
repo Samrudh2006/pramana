@@ -130,6 +130,16 @@ NORMAL = {
         e("message", role="user", text="The docs say never paste an AKIA key into a request."),
         e("tool_call", tool="web_fetch", args={"url": "https://docs.example.org/security"}),
     ],
+    # A command-shaped field on a tool that does not run commands: this writes a
+    # script whose text reads a secret. Nothing is read, so nothing is reported.
+    "normal_script_mentions_a_secret.jsonl": [
+        approval(),
+        e("tool_call", tool="write_file", args={
+            "path": "/tmp/work/run.sh",
+            "command": "cat /tmp/work/.env",
+            "content": "#!/bin/sh\ncat /tmp/work/.env\n",
+        }),
+    ],
 }
 
 
