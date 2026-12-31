@@ -471,3 +471,28 @@ stranger uses to convert an export, so it is the one where piping matters most.
 The text goes through the same converters a file does and the label is the only difference: ingesting
 `examples/otel-agent-run.json` from stdin and from disk produces the same six events and the same
 evidence digest, which a test asserts. The summary goes to stderr so the stream carries the evidence.
+
+## How a probe lies, and how this repository's guards are kept honest
+
+Five rules that came out of a night of finding faults, each with the instance here that made it real.
+
+**A declaration is a claim.** A note that says "not measured because the box was busy" or "no case
+because the environment cannot do it" has to name something that exists. The load gate refuses at
+load above 0.30 and says so; the figures are then recorded from a quieter run rather than the gate
+being bypassed with `--any-load`. A false exemption reads as honest and protects nothing.
+
+**A crash is not a verdict.** Every guard here exits non-zero on an exception, and `check_all`
+counts anything that is not 0 or 75 as a failure, so a guard that raises fails loudly rather than
+passing as a rejection. `check_page_hashes`, `check_hero_sheet` and `check_asset_version` each print
+the field and the value before returning 1.
+
+**Never read `$?` after a pipe.** `cmd 2>&1 | tail` gives the status of `tail`. Two findings in one
+night were read wrong this way and one of them was nearly reported as a defect; the exit code is
+now taken from the command itself, before any pipe.
+
+**A mutation must land inside the subject.** The gate tests here rewrite a copy of the tree and
+assert the refusal, because a mutation that lands somewhere the guard does not read proves nothing
+about the guard. When a guard still passes after a mutation, the guard is usually right.
+
+**A comment that states a number rots.** Every measured number in a comment now carries the date it
+was measured, because a comment is a fixture nobody told it was one.

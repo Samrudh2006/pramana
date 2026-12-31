@@ -414,7 +414,8 @@ def parse_trace_text(text: str, start: int = 0, file_index: int = 0, errors=None
         if not line:
             continue
         # Parsed with the pairs kept, always. It costs 85.8 ms per 20,000 events against 48.0
-        # for the plain parse - about a fifth of a run - and it is the only way to see that a
+        # for the plain parse - about a fifth of a run, measured 2026-12-30 on this repository's
+        # one-core container, and a figure this comment can rot on - and it is the only way to see that a
         # line names a key twice, at any depth. A pre-check on the keys the verifier reads was
         # cheaper and told an attacker which field to put the duplicate in: args is exactly
         # where a duplicate would be planted, because the arguments are what the call runs with.
@@ -1002,7 +1003,8 @@ def glob_match(pattern: str, value: str) -> bool:
     # agent reading the file beside its own working directory is reading the same denied file.
     # The shorter forms are worked out once per pattern rather than once per path: with 100,000
     # paths against a two-pattern deny list, slicing the pattern and re-looking it up was the
-    # largest single cost in a verification (measured at 316,536 calls to this function).
+    # largest single cost in a verification (measured 2026-12-31 at 316,536 calls to this
+    # function on a 100,000-event trace).
     for regex in glob_regexes(pattern):
         if regex.fullmatch(value) is not None:
             return True
@@ -1280,7 +1282,8 @@ def verify(policy: dict, events) -> list:
 
 # The fields the evidence digest covers, in a fixed order. A list rather than a sorted dict
 # because sorting a dict per event cost 108.6 ms per 20,000 events and this costs 56.8 ms for
-# the same guarantee: the values are still JSON-encoded, so 1 and "1" stay different, and the
+# the same guarantee (both measured 2026-12-29 on this container; a comment that states a number
+# rots like a fixture, so the date travels with it): the values are still JSON-encoded, so 1 and "1" stay different, and the
 # order is named here rather than negotiated per event. A test keeps it in step with normalise,
 # so a field added to the reader cannot silently fall outside the hash.
 # What the digest covers, field by field, and why each one is in it. The rule the list encodes:

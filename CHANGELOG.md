@@ -31,6 +31,13 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
 - Glob matching is compiled once per pattern instead of cached per pattern-and-path: 35.6% faster
   on a 100,000-event trace with 49,956 violations, 9.4% on the generated corpus, same verdict.
 
+**Keeping the guards honest**
+- Every measured number in a comment now carries the date it was measured: a comment that states a
+  number rots like a fixture, and a count the set changes is a fixture nobody told it was one.
+- `docs/CHECKS.md` records how a probe lies - a declaration with no check behind it, a crash read as
+  a verdict, an exit code taken after a pipe, a mutation that lands outside the guard, a comment
+  that states a number - each with the instance in this repository that made it real.
+
 **The page**
 - The hero sheet's heading says "shipped example", because the hero and the verdict pane are two
   report-shaped blocks on one screen and the hero does not move when you run something.
