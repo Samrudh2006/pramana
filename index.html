@@ -208,7 +208,9 @@
         egress - read the command string a call carries, not only the arguments an SDK names. The first word of each
         command, or of each pipeline segment, decides what is read, written or sent, so <code>cat /tmp/work/.env</code> is
         a read of that path while <code>echo /tmp/work/.env</code> is not, and <code>sh -c "..."</code> is read as the
-        command it runs.</p>
+        command it runs. What it cannot see is a path that is not a word of its own: inside a program's argument, as in
+        <code>python3 -c "open('/tmp/work/.env').read()"</code>, the path is text to this reader, and that limit is
+        stated rather than left to be discovered.</p>
     </div>
     <figure class="chart" id="severity-figure">
       <figcaption class="chart-head">
