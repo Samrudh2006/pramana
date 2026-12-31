@@ -97,9 +97,9 @@ def main(argv: list[str] | None = None) -> int:
     # reader gets, while the stamp still named the build before it - found 2026-12-31 when two
     # docs-only commits left the live meta tag two commits behind the file it links to.
     newest = newest_published_commit(args.repo)
-    if newest and newest != build.get("short"):
+    if newest and newest[:7] != build.get("short"):
         problems.append("the stamp names build %s, but the newest commit that changed a published "
-                        "file is %s: run python3 scripts/stamp_build.py" % (build.get("short"), newest))
+                        "file is %s: run python3 scripts/stamp_build.py" % (build.get("short"), newest[:7]))
 
     footer = FOOTER.search(page)
     if not footer:

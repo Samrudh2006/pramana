@@ -18,13 +18,13 @@ PUBLISHED = ("app.js", "hero.js", "style.css", "pramana.py", "README.md", "FACTS
 
 
 def newest_published_commit(repo: str) -> str:
-    """The newest commit that changed a published file, or "" when git cannot answer.
+    """The full sha of the newest commit that changed a published file, or "" when git cannot answer.
 
     "" for a tree that is not a clone (a temporary directory in the tests), so a guard built on this
     never fails for a reason that has nothing to do with the stamp.
     """
     try:
-        out = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%h", "--"] + list(PUBLISHED),
+        out = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%H", "--"] + list(PUBLISHED),
                              capture_output=True, text=True)
     except OSError:
         return ""
