@@ -604,6 +604,54 @@ sweeping guard prints how many things it examined, and zero is "cannot decide" -
 A guard with a floor of zero protects nothing, and a guard whose pattern happens to match nothing is
 indistinguishable from a guard whose pattern is wrong.
 
+## The runner, and the guards it does not run
+
+A sibling lane's `check_all` discovered its guards with a glob that matched itself: the outer run
+executed `check_all` first, the inner run deleted the report and wrote its own rows, and the outer
+run kept appending to a file the inner one had replaced. The symptom was a report that started at a
+different row each run and always ended at the last guard - ten rows one run, fourteen the next,
+both only the tail of the alphabet. No guard ever failed, because there was never a wrong guard to
+find: the run was not the run it said it was.
+
+Underneath it was the general bug: **the exclusion existed but applied only to the count line, not
+to the run.** An exclusion in the reporting is a comment; only an exclusion in the run is a decision.
+
+This repository's `check_all` has an explicit list, so it cannot run itself - and that gives it the
+mirror-image hole. Five `scripts/check_*.py` were on disk and in no list, and a sixth added later
+would have been run by nothing, silently, because nothing compared the directory to the list. Both
+shapes are now closed:
+
+- `GUARDS` is the run; `EXCLUDED` is every guard that does not run here, each with the reason and
+  the place it does run instead (precommit.py at the staged snapshot, or CI).
+- `unaccounted()` compares the directory to both lists. A guard in neither fails the run, and so does
+  an exclusion naming a guard that is no longer on disk - a reason that outlived its guard is how a
+  deleted guard hides.
+- The exclusions are printed before the rows, so a reader who sees twelve green rows also sees the
+  five that did not run here.
+
+The same shape was in the mark: `gate_marker.write(HERE, gates=len(ORDER) if "ORDER" in dir() else 0)`
+wrote **0 on every run**, because there is no `ORDER` in that module, and nothing read the field back.
+A field nothing reads is a comment. The count is now the number of gates the run executed, and
+`gate_marker.problem()` refuses a mark that records none.
+
+## A gate that writes during a check
+
+A check that mutates the tree it is checking is not idempotent: two runs on the same commit can
+disagree, and the second run's green says nothing about the first run's red. The natural reaction to
+that red is to re-add and re-run, which hides it.
+
+A sibling lane found its mutation harness writing a broken number into the real artefact and
+restoring in a `finally`. A `finally` covers a normal exit and an exception; it does not cover a
+kill. Measured there: killed at a twelve-second timeout, the page kept the planted number, and the
+next gate run read the tree the previous one had corrupted. The fix worth copying needs no signal
+handler at all: **mutate a scratch copy of the tree, never the tree itself.**
+
+Measured here 2026-12-31, the cheap sweep, twice: every tracked file hashed before and after a full
+`check_all` run, on a clean tree and again with an edit staged. 84 tracked files, nothing changed
+either time, no untracked file appeared. The one writer in the gate set is `render_figures.py`, and
+it runs as `--check`, which computes the document and compares it rather than writing it; the only
+paths that write are the explicit `--write` ones.
+
 ## Exit codes: 0 verified, 1 wrong, 2 argparse, 3 cannot decide
 
 - **0** the question was asked and the answer is good.
@@ -621,6 +669,10 @@ A caller that retries tests 3 specifically, not "anything that is not 0 or 1".
 
 This was the third place in one day the same distinction had to be made - the guard, the caller, the
 aggregate - which is why it lives here beside the four codes rather than in anyone's head.
+
+The consequence is deliberate: an undecided gate writes no mark, so a commit cannot be made from a
+tree where a gate could not answer. In a shallow clone that means `git fetch --unshallow` before
+committing, rather than a green that means "I did not look".
 
 Corrected here 2026-12-31: `check_hero_script.py` returned 2 for a missing node and
 `ab_verify.py` returned 2 for a ref it could not read - both cannot-decide, both now 3 - and

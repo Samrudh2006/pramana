@@ -394,8 +394,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         problems, rows, checked = check(repo, args.ref)
     except SystemExit as exc:
+        # cannot decide is not a pass: this printed "skip" and returned 0, so a ref it could not
+        # read - a missing README, a ref that does not exist - read as a clean sweep
         print("skip  %s: %s" % (name, exc))
-        return 0
+        print("  cannot decide: %s, so this run is not a pass" % name)
+        return 3
     # A unit note is not a defect: the row states the right number in the unit a reader wants,
     # and the file stores it in another. It is worth printing and not worth failing.
     notes = [p for p in problems if p.startswith("NOTE")]

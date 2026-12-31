@@ -8,6 +8,16 @@ known before anyone concludes their evidence changed.
 
 Fixes and controls landed after 1.8.0. None of them changes a published hash.
 
+**The gate runner**
+- A guard in `scripts/check_*.py` that `check_all` neither ran nor excluded now fails the run. Five
+  guards were in that state: each ran in `precommit.py` or CI, and nothing compared the directory to
+  the list, so a sixth would have been run by nothing at all.
+- The gate marker recorded `0` gates on every run - the count came from a name that does not exist in
+  that module - and nothing read it back. It now records the number of gates the run executed, and a
+  marker recording none is refused at commit time.
+- `check_readme_row_numbers.py` returned 0 when it could not read its ref, so a missing README read
+  like a clean sweep. It returns 3.
+
 **Evidence reading**
 - `ingest` warns when the file it writes lands in the folder it just read: that folder then holds
   every event twice, and verifying the folder reports findings the agent never made twice over.

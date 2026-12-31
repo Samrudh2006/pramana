@@ -26,34 +26,81 @@ import sys
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+# What this runner runs. A name, and the arguments after the interpreter, so the same declaration
+# can be read by a test without running anything.
+GUARDS = [
+    ("tests", ["-m", "unittest", "discover", "-s", "tests"]),
+    ("labelled corpus", ["pramana.py", "scenarios"]),
+    ("shipped policy lints", ["pramana.py", "lint", "scenarios/policy.json"]),
+    ("corpus matches its generator", ["scripts/check_scenarios_reproduce.py"]),
+    ("asset key names this build", ["scripts/check_asset_version.py"]),
+    ("load spread within its recorded range", ["scripts/check_load_spread.py"]),
+    ("page examples the CLI reproduces", ["scripts/check_example_hashes.py"]),
+    ("the page script runs", ["scripts/check_hero_script.py"]),
+    # the hero is the first number a reader sees and the only one they see if the script
+    # fails: it paints from results/sample-report.json once loaded, so a stale static value
+    # is invisible to anyone with JavaScript and wrong for everyone without it
+    ("the hero sheet matches the sample report", ["scripts/check_hero_sheet.py"]),
+    # the hash class: three numbers on this page were found stale in one night, each one a
+    # value the script overwrites at load, each found by grepping the page after a release
+    ("every hash in the page comes from the record", ["scripts/check_page_hashes.py"]),
+    # a rewrite erases commits, and every pin to one then lies: a figure file naming the commit
+    # it was measured at, a page naming its build, a test naming an object it expects
+    ("every pinned commit still exists", ["scripts/check_pinned_commits.py"]),
+    ("published figures are current", ["scripts/render_figures.py", "--check"]),
+]
+
+# The guards in `scripts/check_*.py` this runner does not run, each with where it runs instead.
+# This dict exists because of a bug in a sibling lane: its runner discovered its guards with a glob
+# that matched the runner itself, so the inner run replaced the outer run's report and only the tail
+# of the alphabet survived - ten rows one run, fourteen the next, no guard ever failing. An explicit
+# list cannot run itself, but it has the mirror-image hole: a guard added to the directory and to
+# neither this list nor this dict is run by nothing, silently. main() fails on one.
+EXCLUDED = {
+    "check_all.py": "the runner itself: a guard that discovers its own glob runs itself",
+    "check_staged.py": "compares the index against the working tree, which means something in "
+                       "precommit.py, where a commit is about to be made",
+    "check_svg_claims.py": "reads HEAD by design, so precommit.py builds it a worktree at the staged "
+                           "snapshot; in a working tree with uncommitted edits it would fail on the edit",
+    "check_readme_row_numbers.py": "reads a git ref; precommit.py hands it the staged snapshot and CI "
+                                   "passes origin/main",
+    "check_commit_identity.py": "asserts the identity of the clone that is making the commit, which "
+                                "precommit.py checks at the moment a commit is made",
+}
+
+
 def gates(with_measure: bool) -> list[tuple[str, list[str]]]:
     py = sys.executable
-    found = [
-        ("tests", [py, "-m", "unittest", "discover", "-s", "tests"]),
-        ("labelled corpus", [py, "pramana.py", "scenarios"]),
-        ("shipped policy lints", [py, "pramana.py", "lint", "scenarios/policy.json"]),
-        ("corpus matches its generator", [py, "scripts/check_scenarios_reproduce.py"]),
-        ("asset key names this build", [py, "scripts/check_asset_version.py"]),
-        ("load spread within its recorded range", [py, "scripts/check_load_spread.py"]),
-        ("page examples the CLI reproduces", [py, "scripts/check_example_hashes.py"]),
-        ("the page script runs", [py, "scripts/check_hero_script.py"]),
-        # the hero is the first number a reader sees and the only one they see if the script
-        # fails: it paints from results/sample-report.json once loaded, so a stale static value
-        # is invisible to anyone with JavaScript and wrong for everyone without it
-        ("the hero sheet matches the sample report", [py, "scripts/check_hero_sheet.py"]),
-        # the hash class: three numbers on this page were found stale in one night, each one a
-        # value the script overwrites at load, each found by grepping the page after a release
-        ("every hash in the page comes from the record", [py, "scripts/check_page_hashes.py"]),
-        # a rewrite erases commits, and every pin to one then lies: a figure file naming the commit
-        # it was measured at, a page naming its build, a test naming an object it expects
-        ("every pinned commit still exists", [py, "scripts/check_pinned_commits.py"]),
-        ("published figures are current", [py, "scripts/render_figures.py", "--check"]),
-    ]
+    found = [(name, [py] + args) for name, args in GUARDS]
     if with_measure:
         # this one writes results/measurement.json, so it is opt-in: running it before
         # the figures check would make that check fail on a clean tree
         found.append(("measure", [py, "measure.py"]))
     return found
+
+
+def guard_files_run() -> set[str]:
+    """The `scripts/check_*.py` files this runner runs, by basename."""
+    return {os.path.basename(args[0]) for _, args in GUARDS
+            if args and args[0].startswith("scripts/check_")}
+
+
+def unaccounted() -> list[str]:
+    """Guard scripts on disk that this runner neither runs nor excludes, and stale exclusions.
+
+    Both directions matter. A guard on disk that appears in neither list is checked by nothing; an
+    exclusion naming a file that is no longer on disk is a reason for a decision that no longer
+    exists, and it hides the day the guard it named was quietly deleted instead of run.
+    """
+    try:
+        disk = sorted(name for name in os.listdir(os.path.join(HERE, "scripts"))
+                      if name.startswith("check_") and name.endswith(".py"))
+    except OSError:
+        return []
+    run = guard_files_run()
+    missing = [name for name in disk if name not in run and name not in EXCLUDED]
+    stale = sorted(name for name in EXCLUDED if name not in disk)
+    return missing + ["%s (excluded, but no such guard)" % name for name in stale]
 
 
 def recorded_test_count():
@@ -71,7 +118,15 @@ def main(argv: list[str] | None = None) -> int:
     failed = []
     undecided = []
     ran = None
-    for name, command in gates(with_measure):
+    guards = gates(with_measure)
+    # what is not run is printed before what is: a reader who sees twelve rows and no word about the
+    # five guards that did not run here has been told the sweep was complete when it was not
+    for name in sorted(EXCLUDED):
+        print("%-32s not run here: %s" % (name, EXCLUDED[name]))
+    for name in unaccounted():
+        print("%-32s FAIL (a guard in scripts/ that this runner neither runs nor excludes)" % name)
+        failed.append(name)
+    for name, command in guards:
         result = subprocess.run(command, cwd=HERE, capture_output=True, text=True)
         output = (result.stdout or "") + (result.stderr or "")
         # 75 (EX_TEMPFAIL) is a gate declining to measure rather than a failure: the timing gate
@@ -119,8 +174,11 @@ def main(argv: list[str] | None = None) -> int:
     # The mark commit.py requires: written after the last gate returns 0, for this exact tree.
     sys.path.insert(0, os.path.join(HERE, "scripts"))
     import gate_marker  # noqa: E402
-    path = gate_marker.write(HERE, gates=len(ORDER) if "ORDER" in dir() else 0)
-    print("\nevery gate returned 0")
+    # the count is recorded and read back: `len(ORDER) if "ORDER" in dir() else 0` was a declaration
+    # that verified nothing, and it wrote 0 on every run because there is no ORDER in this module
+    path = gate_marker.write(HERE, gates=len(guards))
+    print("\nevery gate returned 0 (%d gates ran, %d not run here and named above)"
+          % (len(guards), len(EXCLUDED)))
     print("gate marker written: %s" % path)
     return 0
 

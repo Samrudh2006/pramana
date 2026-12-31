@@ -2478,6 +2478,104 @@ class TheAggregateInheritsTheUndecidedCode(unittest.TestCase):
         self.assertIn("could not decide", text)
 
 
+class EveryGuardIsRunOrExcludedWithAReason(unittest.TestCase):
+    """A guard in scripts/ that the aggregate neither runs nor names is checked by nothing.
+
+    A sibling lane's runner discovered its guards with a glob that matched the runner itself, so the
+    inner run replaced the outer run's report and only the tail of the alphabet survived. This
+    repository has the mirror-image hole: an explicit list cannot run itself, and a guard added to
+    the directory and to neither list is run by no path at all - silently, because nothing compared
+    the directory to the list. A declaration that is not read back is the same bug in both shapes.
+    """
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_all
+        self.check_all = check_all
+
+    def test_no_guard_on_disk_is_unaccounted(self):
+        self.assertEqual(self.check_all.unaccounted(), [])
+
+    def test_every_exclusion_names_a_real_guard_and_gives_a_reason(self):
+        disk = set(os.listdir(os.path.join(HERE, "scripts")))
+        for name, reason in self.check_all.EXCLUDED.items():
+            self.assertIn(name, disk, "%s is excluded but is not a guard on disk" % name)
+            self.assertGreater(len(reason.strip()), 20,
+                               "%s is excluded with no reason a reader could check" % name)
+
+    def test_the_runner_does_not_run_itself(self):
+        for name, args in self.check_all.gates(False):
+            self.assertNotIn("check_all.py", " ".join(args), name)
+
+    def test_a_guard_added_to_the_directory_and_no_list_fails_the_run(self):
+        scripts = os.path.join(HERE, "scripts")
+        added = os.path.join(scripts, "check_zz_unaccounted_probe.py")
+        with open(added, "w", encoding="utf-8") as fh:
+            fh.write("raise SystemExit(0)\n")
+        try:
+            self.assertEqual(self.check_all.unaccounted(), ["check_zz_unaccounted_probe.py"])
+        finally:
+            os.unlink(added)
+        self.assertEqual(self.check_all.unaccounted(), [])
+
+    def test_an_exclusion_for_a_guard_that_no_longer_exists_is_named(self):
+        original = dict(self.check_all.EXCLUDED)
+        self.check_all.EXCLUDED["check_gone_guard.py"] = "a reason that outlived its guard, which " \
+                                                          "is how a deleted guard hides"
+        try:
+            self.assertTrue(any("check_gone_guard.py" in name
+                                for name in self.check_all.unaccounted()))
+        finally:
+            self.check_all.EXCLUDED.clear()
+            self.check_all.EXCLUDED.update(original)
+
+
+class TheMarkerRecordsHowManyGatesRan(unittest.TestCase):
+    """`len(ORDER) if "ORDER" in dir() else 0` wrote zero on every run, and nothing read it back.
+
+    A field nothing checks is a comment. The count is now the number of gates the run actually
+    executed, and a marker that records no gate is refused at commit time.
+    """
+
+    def test_the_aggregate_passes_the_real_count_to_the_marker(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import check_all
+        import gate_marker
+        seen = {}
+        original_gates, original_write = check_all.gates, gate_marker.write
+        check_all.gates = lambda with_measure: [("a", [sys.executable, "-c", "pass"]),
+                                                ("b", [sys.executable, "-c", "pass"])]
+        gate_marker.write = lambda repo, gates=0: seen.setdefault("gates", gates) or "/dev/null"
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(check_all.main([]), 0, out.getvalue())
+        finally:
+            check_all.gates, gate_marker.write = original_gates, original_write
+        self.assertEqual(seen.get("gates"), 2)
+
+    def test_a_marker_with_no_gate_count_is_refused(self):
+        import gate_marker
+        root = tempfile.mkdtemp()
+        try:
+            env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                       GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
+                       GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+            subprocess.run(["git", "init", "-q"], cwd=root, env=env, check=True,
+                           capture_output=True)
+            with open(os.path.join(root, "a.txt"), "w", encoding="utf-8") as fh:
+                fh.write("one\n")
+            subprocess.run(["git", "add", "-A"], cwd=root, env=env, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-q", "-m", "first"], cwd=root, env=env, check=True,
+                           capture_output=True)
+            gate_marker.write(root, gates=0)
+            self.assertIn("records no gates", gate_marker.problem(root))
+            gate_marker.write(root, gates=12)
+            self.assertEqual(gate_marker.problem(root), "")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 class AGuardThatExaminedNothingIsNotAPass(unittest.TestCase):
     """A sweep whose pattern matches nothing looks exactly like a sweep whose pattern is wrong.
 
@@ -2537,6 +2635,35 @@ class TheUnreadableObjectTestIsNotAListOfMessages(unittest.TestCase):
         # the two original literals must no longer be the test
         self.assertNotIn('if "inflate: data stream error" in result.stderr', source)
         self.assertIn("any(marker in message for marker in not_in_ref)", source)
+
+
+class AGuardThatCannotReadItsInputIsNotACleanSweep(unittest.TestCase):
+    """`check_readme_row_numbers.py` printed "skip" and returned 0 for a ref it could not read.
+
+    So a missing README, or a ref that does not exist, read exactly like a README with no stale
+    number in it. A guard that could not look is not a guard that looked and found nothing.
+    """
+
+    def test_an_unreadable_ref_is_cannot_decide(self):
+        root = tempfile.mkdtemp()
+        try:
+            env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                       GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
+                       GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+            subprocess.run(["git", "init", "-q"], cwd=root, env=env, check=True, capture_output=True)
+            with open(os.path.join(root, "a.txt"), "w", encoding="utf-8") as fh:
+                fh.write("one\n")
+            subprocess.run(["git", "add", "-A"], cwd=root, env=env, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-q", "-m", "first"], cwd=root, env=env, check=True,
+                           capture_output=True)
+            result = subprocess.run([sys.executable,
+                                     os.path.join(HERE, "scripts", "check_readme_row_numbers.py"),
+                                     "--repo", root, "--ref", "HEAD"],
+                                    capture_output=True, text=True, env=env)
+            self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+            self.assertIn("cannot decide", result.stdout)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
 
 
 class APinnedCommitThatDoesNotExistFails(unittest.TestCase):

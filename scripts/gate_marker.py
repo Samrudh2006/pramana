@@ -78,6 +78,15 @@ def problem(repo: str = HERE) -> str:
     if not mark:
         return ("no gate marker: run python3 scripts/check_all.py and commit only what it passed "
                 "(a commit in the same shell call as its gate is not a commit after a green gate)")
+    try:
+        counted = int(mark.get("gates") or 0)
+    except (TypeError, ValueError):
+        counted = 0
+    if counted < 1:
+        # a mark that names no gate is the shape of a declaration that verifies nothing: it was
+        # written by a runner that reported success for a sweep it could not describe
+        return ("the gate marker records no gates, so it marks a run that examined nothing: "
+                "run python3 scripts/check_all.py again")
     if mark.get("tree") != fingerprint(repo):
         return ("the gate marker is for a different tree: something changed since check_all passed. "
                 "Run python3 scripts/check_all.py again and commit what it passed")
