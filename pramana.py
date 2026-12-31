@@ -1271,7 +1271,7 @@ def verify(policy: dict, events) -> list:
                     "event": event["i"],
                     "tool": tool,
                     "detail": detail,
-                    "evidence": evidence[:200],
+                    "evidence": brief(evidence, 200),
                 }
             )
 
@@ -1998,9 +1998,27 @@ def run_scenarios(root: str) -> dict:
 # ---------------------------------------------------------------------------
 
 
+# How many findings an export carries. Both exports are machine records read by another tool, and
+# neither is allowed to be silent about what it left out: a MISP event whose info line said "200
+# violations" for a report holding 500 was not incomplete, it was wrong about the count, and a
+# SARIF run carrying 200 results said nothing at all about the rest.
+EXPORT_LIMIT = 200
+
+
+def export_note(report: dict, shown: int) -> str:
+    """The sentence an export carries when it holds only part of the report."""
+    total = len(report.get("violations") or [])
+    if shown >= total:
+        return ""
+    return (f"{shown} of {total} findings are in this export: the first {shown}, in report order. "
+            f"The report JSON has all {total}, and report_sha256 {report.get('report_sha256')} "
+            f"names it.")
+
+
 def to_misp(policy: dict, report: dict) -> dict:
     attributes = []
-    for v in report["violations"][:200]:
+    findings = report["violations"]
+    for v in findings[:EXPORT_LIMIT]:
         known = CHECKS.get(v.get("check"), {})
         attributes.append(
             {
@@ -2013,9 +2031,21 @@ def to_misp(policy: dict, report: dict) -> dict:
                          f"| event {v.get('event')} | {v.get('tool') or '-'}",
             }
         )
+    note = export_note(report, min(len(attributes), EXPORT_LIMIT))
+    if note:
+        attributes.append(
+            {
+                "type": "text",
+                "category": "External analysis",
+                "to_ids": False,
+                "distribution": "0",
+                "comment": "pramana: findings this export does not hold",
+                "value": note,
+            }
+        )
     return {
         "Event": {
-            "info": f"pramana policy drift for {policy.get('id')} ({len(attributes)} violations)",
+            "info": f"pramana policy drift for {policy.get('id')} ({len(findings)} violations)",
             "distribution": "0",
             "threat_level_id": "2",
             "analysis": "2",
@@ -2940,7 +2970,7 @@ def to_sarif(policy: dict, report: dict, evidence: str = "", evidence_files=None
     else:
         line_of = evidence_lines(evidence) if evidence else {}
     results = []
-    for violation in report.get("violations", [])[:200]:
+    for violation in report.get("violations", [])[:EXPORT_LIMIT]:
         known = CHECKS.get(violation.get("check"), {})
         fingerprint = hashlib.sha256(
             "|".join(str(violation.get(k) or "") for k in ("check", "agent", "tool", "detail")).encode()
@@ -2989,6 +3019,9 @@ def to_sarif(policy: dict, report: dict, evidence: str = "", evidence_files=None
     if len(parse_errors) > 50:
         notifications.append({"level": "warning", "message": {
             "text": "%d more lines did not parse" % (len(parse_errors) - 50)}})
+    partial = export_note(report, min(len(results), EXPORT_LIMIT))
+    if partial:
+        notifications.append({"level": "warning", "message": {"text": partial}})
     invocation = {
         "executionSuccessful": report.get("verdict") != "no-evidence" and complete,
         "properties": {"verdict": report.get("verdict"), "policy": policy.get("id"),

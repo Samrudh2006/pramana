@@ -16,6 +16,15 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**An export says what it left out**
+- A MISP export's `info` line reported the capped count, not the report's: a report with 250
+  findings produced an event saying "200 violations". Both exports stop at 200 findings, and
+  neither said so. The MISP event now counts the report and carries one extra attribute naming
+  what it does not hold; the SARIF run carries the same sentence as a tool-execution notification,
+  the way its parse-error cap already did.
+- A finding's `evidence` field cut at 200 characters without saying so. It carries the length now,
+  the same way the sentence in `detail` does.
+
 **A tool name keeps the spelling the evidence gave it**
 - `normalise()` lowercased the tool name, and that value is what the report carried and what the
   evidence digest covers. A trace saying `"Shell"` was reported as `shell`, and a trace saying

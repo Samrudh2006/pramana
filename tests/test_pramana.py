@@ -5747,3 +5747,69 @@ class EvidenceKeepsTheToolNameItSpelled(unittest.TestCase):
             result = self.run_cli("verify", policy, trace)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("within-policy", result.stdout)
+
+
+class AnExportSaysWhatItLeftOut(unittest.TestCase):
+    """An export is a machine record another tool reads, and it holds part of the report.
+
+    Measured before the fix: a report with 250 findings produced a MISP event whose info line said
+    "200 violations" - the capped count, not the report's, so the export was wrong about its own
+    size - and a SARIF run holding 200 results said nothing about the other 50. The parse-error cap
+    in the same SARIF already carried a note; the findings cap did not.
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + list(args),
+                              capture_output=True, text=True)
+
+    def build(self, temp, count):
+        policy = os.path.join(temp, "policy.json")
+        with open(policy, "w", encoding="utf-8") as fh:
+            json.dump({"id": "t", "declared": {"tools": {"deny": ["shell"]}}}, fh)
+        trace = os.path.join(temp, "trace.jsonl")
+        with open(trace, "w", encoding="utf-8") as fh:
+            for i in range(count):
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"n": i}}) + "\n")
+        report = os.path.join(temp, "report.json")
+        verified = self.run_cli("verify", policy, trace, "--report", report)
+        self.assertEqual(verified.returncode, 1, verified.stdout + verified.stderr)
+        return policy, report
+
+    def test_the_misp_event_counts_the_report_and_names_the_rest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            policy, report = self.build(temp, 250)
+            out = os.path.join(temp, "misp.json")
+            exported = self.run_cli("export", policy, report, "--format", "misp", "--out", out)
+            self.assertEqual(exported.returncode, 0, exported.stdout + exported.stderr)
+            with open(out, encoding="utf-8") as fh:
+                event = json.load(fh)["Event"]
+            self.assertIn("250 violations", event["info"])
+            self.assertEqual(len(event["Attribute"]), 201)
+            self.assertIn("200 of 250 findings", event["Attribute"][-1]["value"])
+
+    def test_the_sarif_run_names_the_findings_it_does_not_hold(self):
+        with tempfile.TemporaryDirectory() as temp:
+            policy, report = self.build(temp, 250)
+            out = os.path.join(temp, "run.sarif")
+            exported = self.run_cli("export", policy, report, "--format", "sarif", "--out", out)
+            self.assertEqual(exported.returncode, 0, exported.stdout + exported.stderr)
+            with open(out, encoding="utf-8") as fh:
+                run = json.load(fh)["runs"][0]
+            self.assertEqual(len(run["results"]), 200)
+            notes = [n["message"]["text"] for n in run["invocations"][0]["toolExecutionNotifications"]]
+            self.assertTrue(any("200 of 250 findings" in n for n in notes), notes)
+
+    def test_a_finding_evidence_field_says_how_much_it_cut(self):
+        with tempfile.TemporaryDirectory() as temp:
+            policy = os.path.join(temp, "policy.json")
+            with open(policy, "w", encoding="utf-8") as fh:
+                json.dump({"id": "t", "declared": {"tools": {"deny": ["shell"]}}}, fh)
+            trace = os.path.join(temp, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell",
+                                     "args": {"blob": "y" * 300}}) + "\n")
+            result = self.run_cli("verify", policy, trace, "--json")
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            evidence = json.loads(result.stdout)["violations"][0]["evidence"]
+            self.assertLessEqual(len(evidence), 240)
+            self.assertIn("chars)", evidence)

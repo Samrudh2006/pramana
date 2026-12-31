@@ -847,6 +847,25 @@ A page that is slow is not a page that is broken, and this is the difference the
 is still synchronous, and 100,000 events still take about 2.5 s in the tab. What the gate protects is
 that the page says so while it happens.
 
+## An export says what it left out
+
+Both exports stop at 200 findings, and neither said so. Measured before the fix: a report holding
+250 findings produced a MISP event whose `info` line read "pramana policy drift for t (200
+violations)" - the length of the capped list, so the export was not merely incomplete, it was wrong
+about the size of the thing it describes - and a SARIF run carrying 200 results carried no word
+about the other 50. A code scanner reading that SARIF shows 200 alerts and its reader believes
+that is what the run found.
+
+The probe was a trace of 250 denied calls, exported both ways and the two files read back with jq:
+`(.runs[0].results|length)` gave 200 with no notification, and `.Event.info` gave 200.
+
+`export_note()` builds one sentence - how many are in the export, how many the report holds, and
+the `report_sha256` that names the whole record - and both exports carry it: MISP as one extra
+attribute, SARIF as a tool-execution notification beside the parse-error note that already worked
+this way. The MISP `info` line counts the report, not the export. A finding's `evidence` field had
+the same fault one layer down, cutting at 200 characters without a marker; it goes through
+`brief()` now and says how long the value was.
+
 ## A tool name keeps the spelling the evidence gave it, and the checks casefold it
 
 The report and the evidence digest are supposed to say what the evidence said. `normalise()`
