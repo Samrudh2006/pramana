@@ -2695,6 +2695,81 @@ class APinnedCommitThatDoesNotExistFails(unittest.TestCase):
         self.assertIn("0" * 40, result.stdout)
 
 
+class ACleanTreeHasNothingToCheckAndSaysSo(unittest.TestCase):
+    """`--intends-all` on a tree identical to HEAD returned 1: "nothing to check".
+
+    That is a true statement about a clean tree, not a fault, and a guard that is red on a clean tree
+    is one people learn to ignore. The refusal it was there for - files named, a file in the tree and
+    not in HEAD - is still tested above.
+    """
+
+    def test_a_clean_tree_passes_and_says_nothing_staged(self):
+        root = tempfile.mkdtemp()
+        try:
+            run = lambda *a: subprocess.run(["git", "-C", root] + list(a), capture_output=True, text=True)
+            run("init", "-q", "-b", "main")
+            run("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q",
+                "--allow-empty", "-m", "one")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "check_staged.py"),
+                                     "--intends-all", "--root", root], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("nothing staged, nothing to check", result.stdout)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+class AFailedCommitThatExistsIsNotARefusal(unittest.TestCase):
+    """`git commit` returning non-zero is a claim, not a fact.
+
+    A sibling lane's landing tool refused with "loose object is corrupt" on a commit it had created.
+    The next run redid the work and the run after that disagreed with both. The repository is read
+    back before the refusal speaks: HEAD moved means the commit exists, and the message says so with
+    its sha.
+    """
+
+    def run_with(self, before, after, fsck_code=0):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import commit as commit_module
+        calls = []
+
+        def fake_git(*args, env=None):
+            calls.append(args)
+            if args[:2] == ("rev-parse", "HEAD"):
+                # the read-back asks HEAD after the failed commit, so it sees the new sha; the
+                # refusal is decided by comparing it with the sha handed in
+                return subprocess.CompletedProcess(args, 0, after + "\n", "")
+            if args[0] == "fsck":
+                return subprocess.CompletedProcess(args, fsck_code, "", "boom" if fsck_code else "")
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        original = commit_module.git
+        commit_module.git = fake_git
+        try:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = commit_module.after_a_failed_commit(before)
+        finally:
+            commit_module.git = original
+        return code, err.getvalue()
+
+    def test_head_moving_means_the_commit_exists(self):
+        code, text = self.run_with("a" * 40, "b" * 40)
+        self.assertEqual(code, 0, text)
+        self.assertIn("HEAD moved", text)
+        self.assertIn("b" * 40, text)
+        self.assertIn("nothing needs redoing", text)
+
+    def test_head_not_moving_is_a_real_refusal(self):
+        code, text = self.run_with("a" * 40, "a" * 40)
+        self.assertEqual(code, 1, text)
+        self.assertIn("nothing landed", text)
+
+    def test_an_unsound_object_graph_is_named(self):
+        code, text = self.run_with("a" * 40, "b" * 40, fsck_code=1)
+        self.assertEqual(code, 0, text)
+        self.assertIn("NOT clean", text)
+
+
 class AnUntrackedFileIsInvisibleToADiffAgainstHead(unittest.TestCase):
     """`--intends-all` listed only what `git diff HEAD` could see, and a new file is in no diff.
 

@@ -8,6 +8,14 @@ known before anyone concludes their evidence changed.
 
 Fixes and controls landed after 1.8.0. None of them changes a published hash.
 
+**Refusals that are true**
+- `commit.py` said "git commit failed; nothing landed" on any non-zero exit, without reading the
+  repository. It now reads HEAD back first: a commit that exists is reported with its sha and
+  `git fsck --connectivity-only`, because a refusal that is not true makes the next run do the work
+  twice.
+- `check_staged.py --intends-all` on a tree identical to HEAD returns 0 with "nothing staged, nothing
+  to check". It returned 1, and a guard that is red on a clean tree is one people learn to ignore.
+
 **The gate runner**
 - A guard in `scripts/check_*.py` that `check_all` neither ran nor excluded now fails the run. Five
   guards were in that state: each ran in `precommit.py` or CI, and nothing compared the directory to

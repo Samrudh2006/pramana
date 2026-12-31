@@ -652,6 +652,24 @@ either time, no untracked file appeared. The one writer in the gate set is `rend
 it runs as `--check`, which computes the document and compares it rather than writing it; the only
 paths that write are the explicit `--write` ones.
 
+## A refusal reads the state back before it speaks
+
+A sibling lane's landing tool reported `inflate: data stream error ... loose object is corrupt` and
+refused - but the commit had been created. The next run redid the work, and the run after that
+disagreed with both. **A refusal that is not true is worse than a pass**, because the work is now in
+two places and the history says one.
+
+So a non-zero exit from `git commit` is a claim, not a fact. `commit.py` reads the repository back
+before it says anything: if HEAD moved, the message is "git reported a failure, but HEAD moved:
+commit `<sha>` exists, nothing needs redoing", with `git fsck --connectivity-only` beside it. If HEAD
+did not move, then nothing landed, and now that sentence has been checked.
+
+The same rule applies to the guard that refuses nothing: `check_staged.py --intends-all` on a tree
+identical to HEAD returned 1 - "named no files, so there is nothing to check". That is a true
+statement about a clean tree, not a fault, and a guard that is red on a clean tree is a guard people
+learn to ignore. It prints "nothing staged, nothing to check" and returns 0. The refusal it exists
+for - files named, a file in the tree and not in HEAD - is unchanged.
+
 ## Exit codes: 0 verified, 1 wrong, 2 argparse, 3 cannot decide
 
 - **0** the question was asked and the answer is good.

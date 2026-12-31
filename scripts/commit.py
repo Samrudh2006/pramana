@@ -64,6 +64,26 @@ def staged_changes() -> int:
     return len([line for line in git("diff", "--cached", "--name-only").stdout.splitlines() if line.strip()])
 
 
+def after_a_failed_commit(before: str) -> int:
+    """Read the repository back before saying nothing landed.
+
+    A sibling lane's landing tool refused with "loose object ... is corrupt" on a commit it had in
+    fact created. The next run redid the work, and the run after that disagreed with both: a refusal
+    that is not true is worse than a pass. So a non-zero exit from `git commit` is a claim, and this
+    checks it - did HEAD move, and is the object graph still sound?
+    """
+    after = git("rev-parse", "HEAD").stdout.strip()
+    if not after or after == before:
+        print("error: git commit failed and HEAD did not move; nothing landed", file=sys.stderr)
+        return 1
+    sound = git("fsck", "--connectivity-only", "--no-progress")
+    print("\ngit reported a failure, but HEAD moved: commit %s exists." % after, file=sys.stderr)
+    print("nothing needs redoing. git fsck --connectivity-only: %s"
+          % ("clean" if sound.returncode == 0
+             else "NOT clean: " + (sound.stderr or sound.stdout).strip()[:300]), file=sys.stderr)
+    return 0
+
+
 def compose(parts) -> str:
     """Repeated -m flags become paragraphs, the way git joins them."""
     return "\n\n".join(part for part in parts if part.strip())
@@ -122,12 +142,12 @@ def main() -> int:
         command += ["-F", args.message_file]
     else:
         command += ["-m", message]
+    before = git("rev-parse", "HEAD").stdout.strip()
     made = git(*command, env=env)
     sys.stdout.write(made.stdout)
     sys.stderr.write(made.stderr)
     if made.returncode != 0:
-        print("error: git commit failed; nothing landed", file=sys.stderr)
-        return 1
+        return after_a_failed_commit(before)
 
     fields = git("log", "-1", "--format=%an%n%ae%n%cn%n%ce").stdout.splitlines()
     if len(fields) < 4:

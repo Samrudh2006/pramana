@@ -184,11 +184,13 @@ def main(argv: list[str] | None = None) -> int:
         print("%d tracked file(s) examined, each identical to its index blob" % len(tracked))
         return 0
     if not intended:
-        # --intends-all with an empty list: the tree is identical to HEAD, so there is nothing to
-        # commit. Say so and fail, because a hook that passes here is a hook that never ran.
-        print("STAGING: --intends-all named no files: the tree matches HEAD, so there is nothing "
-              "to check and nothing to commit", file=sys.stderr)
-        return 1
+        # --intends-all with an empty list: the tree is identical to HEAD. That is a true statement
+        # about a clean tree, not a fault, and a guard that is red on a clean tree is a guard people
+        # learn to ignore. This returned 1 - "a hook that passes here is a hook that never ran" - and
+        # the refusal it was there for (files named, a file in the tree and not in HEAD) is kept
+        # below, where it belongs.
+        print("nothing staged, nothing to check: the tree matches HEAD")
+        return 0
 
     # core.checkStat=false is the setting that makes this environment dangerous: git stops
     # comparing file sizes when it looks at the stat cache, so a same-size edit is invisible to
