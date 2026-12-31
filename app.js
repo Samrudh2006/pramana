@@ -640,7 +640,18 @@
         }).join("") + "</ul></div>";
       }).join("");
     } else if (result.changes.length) {
-      html += '<p class="idle">That edit changed no finding on this evidence.</p>';
+      /* Measured on the live page: an edit that dropped a denial took the findings from 1 to 0,
+         and the line under the "1 -> 0 findings" head still said "that edit changed no finding".
+         No finding was opened, which is what the branch tests, but a finding closed - and the
+         head said so two lines above. A sentence that contradicts the number beside it is the
+         same fault as a verdict that contradicts its warnings. */
+      var closed = result.old_violations - result.new_violations;
+      if (closed > 0) {
+        html += '<p class="idle">That edit closed ' + closed + (closed === 1 ? " finding" : " findings") +
+          " on this evidence and opened none.</p>";
+      } else {
+        html += '<p class="idle">That edit changed no finding on this evidence.</p>';
+      }
     }
     gapEl.innerHTML = html;
     gapEl.hidden = false;

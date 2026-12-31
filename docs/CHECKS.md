@@ -1222,6 +1222,18 @@ that names no skip at all makes it exit 3, because a gate that found nothing to 
 
 The fix in the workflow is `code=0` then `python3 ... || code=$?`, which `set -e` cannot swallow.
 
+## A sentence may not contradict the number beside it
+
+The policy-edit pane prints a head - "1 clause edited, 1 -> 0 findings on the same evidence" - and a line under it. The
+line said "that edit changed no finding on this evidence", because the branch tested whether any finding was **opened**,
+and a closed finding is not an opened one. Measured on the live page: dropping a denial took the findings from 1 to 0 and
+the pane said nothing had changed, two lines under a number that said it had.
+
+The line now names the close: "that edit closed 1 finding on this evidence and opened none", and keeps the old sentence
+for the case where the count really did not move. The click harness gained a `gap-closed` mode that drives two runs and
+one diff through app.js and asserts the rendered pane - the close named, the old sentence absent - because a text match on
+the source would pass on a page that never showed the line.
+
 ## A verdict may not be stated in a form that a caveat elsewhere contradicts
 
 One rule sits under the three page fixes of 2026-12-31, and it is worth stating on its own: the verdict line and

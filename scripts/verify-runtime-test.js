@@ -91,12 +91,21 @@ global.cancelAnimationFrame = () => {};
 const plainVerdict = "Nothing in this evidence breaks a declared clause.";
 const variantVerdict = "Within policy on the clauses this tool could read.";
 const warningText = 'declared.tools.deny entry 1 is {"tool": "shell"}, not a tool name';
+/* The gap line under a policy edit: the pane printed "that edit changed no finding" under a head
+   that said the findings went 1 -> 0, because the branch tested whether any finding was opened
+   and a closed finding is not an opened one. This mode drives two runs and one diff and asserts
+   what the pane says about the close. */
+const gapDiff = JSON.stringify({changes: [{clause: "declared.tools.deny", change: "changed", detail: "dropped email"}],
+  opened: [], old_violations: 1, new_violations: 0});
+const cleanReport = {verdict: "within-policy", tool: "pramana 1.8.0", report_sha256: "0".repeat(64),
+  policy: {id: "hand-written", warnings: []},
+  evidence: {parse_errors: [], events: 1, files: 1, complete: true},
+  violations: [], counts: {violations: 0, events: 1, files: 1}};
 const report = mode === "policy-warning"
-  ? {verdict: "within-policy", tool: "pramana 1.8.0", report_sha256: "0".repeat(64),
-     policy: {id: "hand-written", warnings: [warningText]},
-     evidence: {parse_errors: [], events: 1, files: 1, complete: true},
-     violations: [], counts: {violations: 0, events: 1, files: 1}}
-  : {error: "runtime test: the check is stubbed, only the order matters"};
+  ? Object.assign({}, cleanReport, {policy: {id: "hand-written", warnings: [warningText]}})
+  : mode === "gap-closed"
+    ? cleanReport
+    : {error: "runtime test: the check is stubbed, only the order matters"};
 global.loadPyodide = () => Promise.resolve({
   FS: {writeFile() {}},
   runPython() {},
@@ -108,6 +117,9 @@ global.loadPyodide = () => Promise.resolve({
           if (seen.framesAtRun === null) seen.framesAtRun = seen.frames;
           return JSON.stringify(report);
         };
+      }
+      if (name === "_pramana_policy_diff" && mode === "gap-closed") {
+        return function () { return gapDiff; };
       }
       return function () { return "{}"; };
     }
@@ -130,15 +142,38 @@ if (!handlers.length) {
 }
 
 const deadline = Date.now() + 5000;
+document.getElementById("policy-input").value = mode === "gap-closed" ? "{\"id\": \"original\"}" : "";
 handlers[0]({preventDefault() {}});
+let secondClick = false;
 
 (function poll() {
   seen.status = document.getElementById("status").textContent;
   const finished = seen.runCalls > 0 && button.disabled === false;
+  if (finished && mode === "gap-closed" && !secondClick) {
+    // a second run with the edited policy: the pane compares it against the first
+    secondClick = true;
+    seen.runCalls = 0;
+    // the diff is between two runs of the same evidence under different policies
+    setTimeout(() => {
+      document.getElementById("policy-input").value = "{\"id\": \"edited\"}";
+      handlers[0]({preventDefault() {}});
+    }, 20);
+    return setTimeout(poll, 10);
+  }
   if (finished || Date.now() > deadline) {
     seen.completed = finished;
     let ok;
-    if (mode === "policy-warning") {
+    if (mode === "gap-closed") {
+      const gap = document.getElementById("gap");
+      // the stub DOM keeps innerHTML as a plain property and never derives textContent from it,
+      // so the assertion reads what paintGap wrote
+      const text = (gap.innerHTML || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+      seen.pane = text.slice(0, 600);
+      seen.gapHidden = gap.hidden;
+      seen.runs = (document.getElementById("rail") || {}).children ? document.getElementById("rail").children.length : null;
+      ok = seen.completed && gap.hidden === false && /closed 1 finding/.test(text)
+        && !/changed no finding/.test(text);
+    } else if (mode === "policy-warning") {
       const html = document.getElementById("result").innerHTML || "";
       seen.pane = html.slice(0, 4000);
       ok = seen.completed && html.indexOf(variantVerdict) !== -1
