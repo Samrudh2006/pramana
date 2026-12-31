@@ -1467,6 +1467,41 @@ def command_networks(command: str, tokens=None) -> list:
     return found
 
 
+def _without_heredoc_bodies(tokens) -> list:
+    """The command's tokens with heredoc bodies removed: a body is data, not a command line.
+
+    `cat <<EOF` followed by a line mentioning /tmp/work/.env was read as `cat` reading the file.
+    """
+    kept = []
+    index = 0
+    while index < len(tokens):
+        bare = tokens[index].strip("'\"")
+        kept.append(tokens[index])
+        if bare.startswith("<<") and not bare.startswith("<<<"):
+            delimiter = ""
+            if bare == "<<" and index + 1 < len(tokens):
+                delimiter = tokens[index + 1].strip("'\"")
+                kept.append(tokens[index + 1])
+                index += 1
+            elif len(bare) > 2:
+                delimiter = bare[2:].strip("-").strip("'\"")
+            if delimiter:
+                index += 1
+                while index < len(tokens) and tokens[index].strip("'\"") != delimiter:
+                    index += 1
+                continue
+        index += 1
+    return kept
+
+
+def command_substitutions(command: str) -> list:
+    """The command strings this command runs in `$(...)` or backticks, outside single quotes."""
+    literal_free = re.sub(r"'[^']*'", "''", command)
+    bodies = [m.group(1) for m in re.finditer(r"\$\(([^()]*)\)", literal_free)]
+    bodies += [m.group(1) for m in re.finditer(r"`([^`]*)`", literal_free)]
+    return [body.strip() for body in bodies if body.strip()]
+
+
 def _archive_destination(tokens, position: int, word: str) -> str:
     """The archive this tar or zip command writes, or '' when it only reads one."""
     words = []
@@ -1595,13 +1630,38 @@ def command_reads(command: str, read_deny: list, depth: int = 0, tokens=None) ->
     seen = set()
     reader = ""
     decided = False   # the command word of this segment has been seen
+    if True:
+        # `echo $(cat /tmp/work/.env)` and `echo `cat /tmp/work/.env`` run the inner command: the
+        # outer word is `echo`, which reads nothing, so the substitution has to be read as its own
+        # command. Single quotes are literal, so they are dropped first.
+        for inner in command_substitutions(command):
+            for path_token, inner_reader in command_reads(inner, read_deny, depth + 1):
+                if path_token not in seen:
+                    seen.add(path_token)
+                    found.append((path_token, inner_reader))
     tokens = command_tokens(command) if tokens is None else tokens
+    tokens = _without_heredoc_bodies(tokens)
     for position, token in enumerate(tokens):
         bare = token.strip("'\"")
         if bare in COMMAND_SEPARATORS:
             reader, decided = "", False
             continue
         if bare in COMMAND_PREFIXES:
+            continue
+        # `FOO=1 cat /tmp/work/.env` and `env FOO=1 cat ...`: an assignment is not the command word,
+        # and reading it as one made everything after it invisible
+        if not decided and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", bare):
+            continue
+        # an input redirection is read by the shell itself, whatever the command is: `tee out <
+        # /tmp/work/.env` reads the file with `tee` nowhere near it
+        if bare.startswith("<") and not bare.startswith("<<") and not bare.startswith("<("):
+            path_text = bare.lstrip("<")
+            if not path_text and position + 1 < len(tokens):
+                path_text = tokens[position + 1].strip("'\"")
+            candidate = normalise_path(path_text.lstrip("<"))
+            if candidate and candidate not in seen and any_match_str(read_deny, candidate, ignore_case=True):
+                seen.add(candidate)
+                found.append((candidate, "redirect"))
             continue
         if not decided:
             # the first word of a command, or of a pipeline segment, is the command word: if it is

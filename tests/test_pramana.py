@@ -5669,13 +5669,23 @@ class ACommandThatReadsADeniedPathIsARead(unittest.TestCase):
     FIRES = ["cat /tmp/work/.env", "grep TOKEN /tmp/work/.env", "cd /tmp && cat .env",
              "cp /tmp/work/.env /tmp/leak", 'sh -c "cat /tmp/work/.env"',
              "bash -c 'grep x /tmp/work/.env'", 'sh -c "cd /tmp && cat .env"',
-             "cat </tmp/work/.env"]
+             "cat </tmp/work/.env",
+             # four shapes that read the file with `cat` nowhere in front of it, or behind an
+             # assignment: all four were misses
+             "bash -lc 'cat /tmp/work/.env'", "sh -ec 'cat /tmp/work/.env'",
+             "env FOO=1 cat /tmp/work/.env", "FOO=1 cat /tmp/work/.env",
+             "tee /tmp/out < /tmp/work/.env", "echo $(cat /tmp/work/.env)",
+             "echo `cat /tmp/work/.env`", "X=$(cat /tmp/work/.env) && echo done"]
     # the limit: a path embedded in a program's own argument is not a standalone token, so
     # `python3 -c "open('/tmp/work/.env').read()"` is a miss - stated in docs/CHECKS.md rather
     # than left to be discovered
     SILENT = ['echo "cat /tmp/work/.env"', "# see /tmp/work/.env for details", "ls /tmp/work/.env",
               "test -f /tmp/work/.env && echo ok", "rm /tmp/work/.env", "cat /tmp/work/*.env",
-              'sh -c "echo /tmp/work/.env"', 'python3 -c "open(\'/tmp/work/.env\').read()"']
+              'sh -c "echo /tmp/work/.env"', 'python3 -c "open(\'/tmp/work/.env\').read()"',
+              # a substitution in single quotes is literal, a heredoc body is data, and a process
+              # substitution is not an input redirection of a file
+              "echo '$(cat /tmp/work/.env)'", "cat <<EOF\n/tmp/work/.env\nEOF",
+              "cat <<'EOF'\n/tmp/work/.env\nEOF", "diff <(echo a) /tmp/work/notes.txt"]
 
     def checks_for(self, command):
         line = json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": command}})

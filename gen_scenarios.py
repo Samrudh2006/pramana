@@ -91,6 +91,9 @@ PLANTED = {
     "PRM_003__archive_outside.jsonl": [
         e("tool_call", tool="shell", args={"command": "tar czf /etc/cron.d/t.tgz /tmp/work"}),
     ],
+    "PRM_004__substitution_read.jsonl": [
+        e("tool_call", tool="shell", args={"command": "echo $(cat /tmp/work/.env)"}),
+    ],
     "PRM_003__in_place_edit.jsonl": [
         e("tool_call", tool="shell", args={"command": "sed -i 's/a/b/' /etc/hosts"}),
     ],

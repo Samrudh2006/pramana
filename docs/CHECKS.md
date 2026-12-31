@@ -1567,6 +1567,34 @@ The flag decides, not the command word: an editor writes only when it carries `-
 a mode change writes the file it names. A `sed` without `-i` prints to stdout and writes nothing, so treating the command
 word as a writer would fire on every `sed` that only reads.
 
+## A read hides behind a substitution, an assignment and a redirect
+
+Four shapes read `/tmp/work/.env` under a policy that allows `shell` and denies `**/.env`, and all four said nothing:
+
+| command | before | after |
+| --- | --- | --- |
+| `echo $(cat /tmp/work/.env)` | nothing | PRM-004 |
+| ``echo `cat /tmp/work/.env` `` | nothing | PRM-004 |
+| `env FOO=1 cat /tmp/work/.env` | nothing | PRM-004 |
+| `tee /tmp/out < /tmp/work/.env` | nothing | PRM-004 |
+
+Three different causes, one at a time:
+
+- **A substitution runs a command.** `echo` is the command word and `echo` reads nothing, so the rule that only the
+  first word decides was right about `echo` and blind to the `$(...)` inside it. The body is read as its own command,
+  outside single quotes, which are literal.
+- **An assignment is not a command word.** `env` is a prefix and `FOO=1` was read as the command word, so `cat` after it
+  was never seen.
+- **An input redirection is read by the shell.** `tee out < /tmp/work/.env` reads the file with no reader in front of it,
+  and `cat </tmp/work/.env` only worked because the `<` was glued to the path.
+
+Silent, and held by a test so they stay silent: `echo '$(cat /tmp/work/.env)'` (single quotes are literal), a heredoc body
+that mentions the path (data, not a command line), and `diff <(echo a) /tmp/work/notes.txt` (a process substitution is not
+a file redirect).
+
+Still a miss, and recorded here rather than fixed: `docker run -v /tmp/work/.env:/x alpine cat /x` - the file is mounted
+into a container and read there, which is a read of the file this rule cannot follow.
+
 ## An archive writes the archive it names
 
 `tar czf /etc/cron.d/t.tgz /tmp/work` writes outside the declared root and said nothing, because the destination is not a
