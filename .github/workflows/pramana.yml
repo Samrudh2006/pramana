@@ -60,8 +60,19 @@ jobs:
         with:
           python-version: "3.10"
 
+      # 75 is the gate's EX_TEMPFAIL: it declines to measure on a box whose load average makes the
+      # measurement meaningless, which is most shared runners. check_all prints that as skipped, and
+      # a CI job that turns it red is a job that is red for a known reason on every busy run - the
+      # state people learn to ignore. 3 is the same answer for a clone that cannot see the record.
       - name: The load figures are inside their recorded spread
-        run: python3 scripts/check_load_spread.py
+        run: |
+          python3 scripts/check_load_spread.py
+          code=$?
+          if [ "$code" = "75" ] || [ "$code" = "3" ]; then
+            echo "skipped: the gate declined to measure on this runner (exit $code), which is a skip and not a failure"
+            exit 0
+          fi
+          exit $code
 
   verify:
     runs-on: ubuntu-22.04   # 3.8 is not in the tool cache on the newest image
