@@ -2695,6 +2695,69 @@ class APinnedCommitThatDoesNotExistFails(unittest.TestCase):
         self.assertIn("0" * 40, result.stdout)
 
 
+class TheStampIsWrittenAtomicallyAndReadBack(unittest.TestCase):
+    """`io.open(PAGE, "w").write(html)` truncates the page before it writes it.
+
+    The page is served straight from this branch, so a kill between the truncate and the write is a
+    live site with an empty index.html until the next deploy. The rename is atomic. And the check
+    that the write took was `assert stamped() == target`: an `assert` disappears under `python3 -O`,
+    and it said nothing about build.json - the other file a reader compares against the page.
+    """
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import stamp_build
+        self.stamp = stamp_build
+        self.root = tempfile.mkdtemp()
+        self.page = os.path.join(self.root, "index.html")
+        self.build = os.path.join(self.root, "build.json")
+        self.saved = (stamp_build.PAGE, stamp_build.BUILD)
+        stamp_build.PAGE, stamp_build.BUILD = self.page, self.build
+
+    def tearDown(self):
+        self.stamp.PAGE, self.stamp.BUILD = self.saved
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def write(self, page_sha, record_sha):
+        with open(self.page, "w", encoding="utf-8") as fh:
+            fh.write('<meta name="pramana-build" content="%s">\n' % page_sha)
+        with open(self.build, "w", encoding="utf-8") as fh:
+            json.dump({"generated_from_commit": record_sha}, fh)
+
+    def test_a_write_replaces_the_file_and_leaves_no_temp(self):
+        path = os.path.join(self.root, "f.txt")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("old\n")
+        self.stamp.write_atomically(path, "new\n")
+        self.assertEqual(open(path, encoding="utf-8").read(), "new\n")
+        self.assertEqual(sorted(os.listdir(self.root)), ["f.txt"])
+
+    def test_the_stamp_is_not_an_assert(self):
+        source = open(os.path.join(HERE, "scripts", "stamp_build.py"), encoding="utf-8").read()
+        # the code line, not the sentence in the docstring that explains why it went
+        self.assertIsNone(re.search(r"^\s*assert stamped\(\)", source, re.M))
+        self.assertNotIn('io.open(PAGE, "w"', source)
+        self.assertNotIn('io.open(BUILD, "w"', source)
+
+    def test_a_page_that_did_not_take_the_stamp_is_named(self):
+        target = "a" * 40
+        self.write("b" * 40, target)
+        wrong = self.stamp.verify_written(target)
+        self.assertIn("index.html names", wrong)
+        self.assertNotIn("build.json names", wrong)
+
+    def test_a_record_that_did_not_take_the_stamp_is_named(self):
+        target = "a" * 40
+        self.write(target, "b" * 40)
+        wrong = self.stamp.verify_written(target)
+        self.assertIn("build.json names", wrong)
+
+    def test_both_files_carrying_it_is_silence(self):
+        target = "a" * 40
+        self.write(target, target)
+        self.assertEqual(self.stamp.verify_written(target), "")
+
+
 class ACleanTreeHasNothingToCheckAndSaysSo(unittest.TestCase):
     """`--intends-all` on a tree identical to HEAD returned 1: "nothing to check".
 

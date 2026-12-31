@@ -652,6 +652,20 @@ either time, no untracked file appeared. The one writer in the gate set is `rend
 it runs as `--check`, which computes the document and compares it rather than writing it; the only
 paths that write are the explicit `--write` ones.
 
+## The file that is the product is written by rename, and read back
+
+`stamp_build.py` wrote the page with `io.open(PAGE, "w").write(html)`, which truncates before it
+writes. The site is served straight from this branch, so a kill between the truncate and the write is
+a live site with an empty `index.html` until the next deploy. Both stamped files are now written to a
+temporary name beside themselves and renamed over the original: a reader sees the old page or the new
+one, never half of either.
+
+The check that the write took was `assert stamped() == target`, which is two faults in one line. An
+`assert` disappears under `python3 -O`, so the verification could be absent without anything saying
+so; and it read only the page, so a page that took the stamp while `build.json` did not was a silent
+disagreement between the two files a reader compares. `verify_written()` now reads both back and
+names the one that disagrees, and the run exits 1 rather than printing "stamped".
+
 ## A refusal reads the state back before it speaks
 
 A sibling lane's landing tool reported `inflate: data stream error ... loose object is corrupt` and

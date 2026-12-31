@@ -8,6 +8,14 @@ known before anyone concludes their evidence changed.
 
 Fixes and controls landed after 1.8.0. None of them changes a published hash.
 
+**The stamp**
+- `index.html` and `build.json` are written to a temporary name and renamed into place. They were
+  written with a truncating open, so a kill mid-write left the served page empty until the next
+  deploy.
+- The check that the stamp took was `assert stamped() == target`: an `assert` vanishes under
+  `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
+  did not take exits 1 instead of printing that it did.
+
 **Refusals that are true**
 - `check_commit_identity.py` returned 3 for two different situations: a clone whose next commit would
   carry someone else's name, and a clone with nothing staged whose inherited identity is the owner's.

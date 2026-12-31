@@ -68,6 +68,43 @@ def stamped() -> str:
 STAMP_FILES = ("build.json", "index.html")
 
 
+def write_atomically(path: str, text: str) -> None:
+    """Write beside the file, then rename over it.
+
+    `io.open(path, "w")` truncates first, so a kill between the truncate and the write leaves the
+    page empty - and the page is the product: it is served straight from this branch, so an empty
+    index.html is a live site with nothing on it until the next deploy. The rename is atomic, so a
+    reader sees the old page or the new one and never half of either.
+    """
+    temporary = "%s.tmp-%d" % (path, os.getpid())
+    with io.open(temporary, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(temporary, path)
+
+
+def verify_written(target: str) -> str:
+    """A sentence when the two stamped files do not carry `target`, or "".
+
+    This was `assert stamped() == target`: an `assert` disappears under `python3 -O`, and it said
+    nothing about build.json, so a page that took the stamp while the record did not was a silent
+    disagreement between the two files a reader compares.
+    """
+    problems = []
+    page = META.search(io.open(PAGE, encoding="utf-8").read())
+    if not page or page.group(1) != target:
+        problems.append("index.html names %r, not %s"
+                        % (page.group(1) if page else None, target[:7]))
+    try:
+        record = json.load(io.open(BUILD, encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        problems.append("build.json cannot be read back: %s" % exc)
+    else:
+        if record.get("generated_from_commit") != target:
+            problems.append("build.json names %r, not %s"
+                            % (record.get("generated_from_commit"), target[:7]))
+    return "; ".join(problems)
+
+
 def foreign_changes() -> str:
     """A sentence when the working tree holds anything but the stamp files, or "".
 
@@ -133,8 +170,7 @@ def main(argv: list[str]) -> int:
     html = ASSET.sub('app.js?v=%s-%s' % (version.group(1), target[:7]), html, count=1)
     if STYLE.search(html):
         html = STYLE.sub('style.css?v=%s-%s' % (version.group(1), target[:7]), html, count=1)
-    io.open(PAGE, "w", encoding="utf-8").write(html)
-    assert stamped() == target
+    write_atomically(PAGE, html)
 
     import hashlib
     payload = {
@@ -153,8 +189,14 @@ def main(argv: list[str]) -> int:
         "note": ("the pages were generated from generated_from_commit; the commit that carries this "
                  "record is the one after it, which is what a stamp is"),
     }
-    io.open(BUILD, "w", encoding="utf-8").write(json.dumps(payload, indent=2) + "\n")
+    write_atomically(BUILD, json.dumps(payload, indent=2) + "\n")
 
+    # read back what was written, both files, before saying it is stamped: a sentence that has been
+    # checked is the difference between a stamp and a claim about one
+    wrong = verify_written(target)
+    if wrong:
+        print("error: the stamp did not take: %s" % wrong, file=sys.stderr)
+        return 1
     print("stamped %s into index.html and build.json" % target[:7])
     return 0
 
