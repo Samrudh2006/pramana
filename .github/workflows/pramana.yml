@@ -71,8 +71,12 @@ jobs:
       # state people learn to ignore. 3 is the same answer for a clone that cannot see the record.
       - name: The load figures are inside their recorded spread
         run: |
-          python3 scripts/check_load_spread.py
-          code=$?
+          # The default shell here is bash -e, so a bare `python3 ... ; code=$?` never runs the
+          # two lines below it: the step stops on the first non-zero exit and a 75 becomes a
+          # failure, which is exactly the red-for-a-known-reason this comment says it avoids.
+          # It went unnoticed for as long as no runner was busy enough to return 75.
+          code=0
+          python3 scripts/check_load_spread.py || code=$?
           if [ "$code" = "75" ] || [ "$code" = "3" ]; then
             echo "skipped: the gate declined to measure on this runner (exit $code), which is a skip and not a failure"
             exit 0
@@ -127,6 +131,12 @@ jobs:
       # change of code by being in two places and tied to neither
       - name: The page states the codes the CLI returns
         run: python3 scripts/check_exit_codes.py
+
+      # a skip written inside a bash -e step never runs: the first non-zero exit ends the step,
+      # so a 75 from the load gate reads as a failure and the job goes red on a busy runner for
+      # exactly the reason its comment says it will not
+      - name: A workflow step that names a skip actually skips
+        run: python3 scripts/check_workflow_skips.py
 
       - name: The same evidence hashes the same way twice
         run: |

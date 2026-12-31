@@ -1199,6 +1199,29 @@ Probed and clean, kept here so a later pass does not redo it: `tools.network` ho
 because the domain check classifies a call by what it does rather than by that list; `tools.outbound` holding an object
 still fires PRM-009, for the same reason; a non-string `allow` entry only makes the check stricter.
 
+## A skip written inside a `bash -e` step never runs
+
+The timing job's step says in a comment that exit 75 from the load gate is a skip, not a failure. The step then wrote
+
+```yaml
+run: |
+  python3 scripts/check_load_spread.py
+  code=$?
+  if [ "$code" = "75" ] || [ "$code" = "3" ]; then ... exit 0; fi
+```
+
+and the runner's default shell is `bash -e`, so the first non-zero exit ends the step: `code=$?` and everything under it are
+dead lines, and a busy runner turns the job red for exactly the reason the comment says it will not. It stayed hidden for
+as long as no runner was busy enough to return 75. Found on 2026-12-31 by reading the CI result of a push rather than
+trusting the local suite - `timing=failure` with no output, and the workflow was the only place the failure could live.
+
+`check_workflow_skips.py` (gate 18) does not grep for the pattern. It takes the body of every step that names 75 or 3 as a
+skip, puts a `python3` on PATH that exits with that code, runs the body under `bash -ec` the way the runner does, and
+requires exit 0. Run against the old form it reports both 75 and 3 as failures; against the fixed form it passes. A step
+that names no skip at all makes it exit 3, because a gate that found nothing to check has not passed.
+
+The fix in the workflow is `code=0` then `python3 ... || code=$?`, which `set -e` cannot swallow.
+
 ## A verdict may not be stated in a form that a caveat elsewhere contradicts
 
 One rule sits under the three page fixes of 2026-12-31, and it is worth stating on its own: the verdict line and

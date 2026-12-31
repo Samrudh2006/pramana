@@ -64,6 +64,10 @@ GUARDS = [
     # that made it 3: found by grepping, which is not a guard. This runs the four situations and
     # requires the pages to state exactly the codes the program returns.
     ("the page states the codes the CLI returns", ["scripts/check_exit_codes.py"]),
+    # A skip written in a step whose shell is bash -e never runs: the first non-zero exit ends the
+    # step, so the lines that read the code are dead and a busy runner turns the job red for the
+    # reason the comment said it would not. This gate runs each such step with a stub python3.
+    ("a workflow step that names a skip actually skips", ["scripts/check_workflow_skips.py"]),
 ]
 
 # The guards in `scripts/check_*.py` this runner does not run, each with where it runs instead.
