@@ -22,6 +22,9 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+sys.path.insert(0, os.path.join(HERE, "scripts"))
+import published as published_module  # noqa: E402  the one list of published paths
 sys.path.insert(0, HERE)
 
 import pramana  # noqa: E402
@@ -5444,6 +5447,78 @@ class ASarifLinePointsAtTheEvidenceTheReportRead(unittest.TestCase):
             with open(out, encoding="utf-8") as fh:
                 results = json.load(fh)["runs"][0]["results"]
             self.assertEqual(results[0]["locations"][0]["physicalLocation"]["region"]["startLine"], 2)
+
+
+class TheBuildStampNamesThePageItServes(unittest.TestCase):
+    """index.html is the page, so a commit that changes only its copy is a published commit.
+
+    It was not in PUBLISHED, so a copy-only commit left the stamp on the commit before it: the page
+    said "build <old sha>" while serving the new one, and `stamp_build.py --check` called that
+    current. Measured 2026-12-31 on commit 9c255ef, which changed only index.html.
+    """
+
+    def git(self, repo, *args):
+        return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+
+    def repo_with(self, tmp):
+        self.git(tmp, "init", "-q")
+        self.git(tmp, "config", "user.email", "test@example.org")
+        self.git(tmp, "config", "user.name", "test")
+        for name in ("index.html", "app.js", "pramana.py"):
+            with open(os.path.join(tmp, name), "w") as handle:
+                handle.write("first\n")
+        self.git(tmp, "add", "-A")
+        self.git(tmp, "commit", "-qm", "first")
+        return self.git(tmp, "rev-parse", "HEAD").stdout.strip()
+
+    def test_a_copy_only_commit_is_published(self):
+        with tempfile.TemporaryDirectory() as repo:
+            self.repo_with(repo)
+            with open(os.path.join(repo, "index.html"), "w") as handle:
+                handle.write("second\n")
+            self.git(repo, "add", "-A")
+            self.git(repo, "commit", "-qm", "copy only")
+            copy_commit = self.git(repo, "rev-parse", "HEAD").stdout.strip()
+            self.assertEqual(published_module.newest_published_commit(repo), copy_commit)
+
+    def test_the_stamp_check_calls_a_lagging_stamp_stale(self):
+        # the check that should have caught this before a reader did called a stale stamp current,
+        # because it asked the same wrong question the stamp asked
+        with tempfile.TemporaryDirectory() as repo:
+            os.makedirs(os.path.join(repo, "scripts"))
+            for name in ("stamp_build.py", "published.py"):
+                shutil.copy(os.path.join(HERE, "scripts", name), os.path.join(repo, "scripts", name))
+            with open(os.path.join(repo, "pramana.py"), "w") as handle:
+                handle.write('VERSION = "9.9.9"\n')
+            with open(os.path.join(repo, "index.html"), "w") as handle:
+                handle.write('<meta name="pramana-build" content="0000000">\n'
+                             '<script src="app.js?v=9.9.9-0000000"></script>\n')
+            with open(os.path.join(repo, "build.json"), "w") as handle:
+                json.dump({"short": "0000000", "commit": "0" * 40}, handle)
+            self.git(repo, "init", "-q")
+            self.git(repo, "config", "user.email", "test@example.org")
+            self.git(repo, "config", "user.name", "test")
+            self.git(repo, "add", "-A")
+            self.git(repo, "commit", "-qm", "page")
+            page_commit = self.git(repo, "rev-parse", "HEAD").stdout.strip()
+            with open(os.path.join(repo, "index.html"), "a") as handle:
+                handle.write("<!-- copy -->\n")
+            self.git(repo, "add", "-A")
+            self.git(repo, "commit", "-qm", "copy only")
+            result = subprocess.run([sys.executable, os.path.join(repo, "scripts", "stamp_build.py"), "--check"],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("stamp is stale", result.stdout)
+            self.assertIn("0000000", result.stdout)
+
+    def test_a_stamp_commit_does_not_name_itself(self):
+        with tempfile.TemporaryDirectory() as repo:
+            content = self.repo_with(repo)
+            with open(os.path.join(repo, "index.html"), "w") as handle:
+                handle.write("first\n<!-- build -->\n")
+            self.git(repo, "add", "-A")
+            self.git(repo, "commit", "-qm", "build stamp")
+            self.assertEqual(published_module.newest_published_commit(repo), content)
 
 
 class ACommandSendsWhereItsClientSays(unittest.TestCase):

@@ -30,8 +30,16 @@ def content_sha256(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-PUBLISHED = ("app.js", "hero.js", "style.css", "pramana.py", "README.md", "FACTS.md", "CHANGELOG.md",
-             "results", "docs", "examples", "scenarios")
+# index.html is the page itself. Leaving it out meant a commit that changed only the page's copy was
+# not a published commit, so the build stamp stayed on the commit before it and the page named a
+# build whose index.html a reader would not find there - found 2026-12-31, on a copy-only commit.
+PUBLISHED = ("index.html", "app.js", "hero.js", "style.css", "pramana.py", "README.md", "FACTS.md",
+             "CHANGELOG.md", "results", "docs", "examples", "scenarios")
+# A stamp commit writes the sha into index.html, so it is published by the rule above and would name
+# itself: the stamp names the newest published commit that is not a stamp, and the gate that checks
+# the stamp reads the same rule, because two guards disagreeing about which commit the page names is
+# the defect this list was fixed for.
+STAMP_SUBJECT = "build stamp"
 
 
 def newest_published_commit(repo: str) -> str:
@@ -41,11 +49,17 @@ def newest_published_commit(repo: str) -> str:
     never fails for a reason that has nothing to do with the stamp.
     """
     try:
-        out = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%H", "--"] + list(PUBLISHED),
-                             capture_output=True, text=True)
+        out = subprocess.run(["git", "-C", repo, "log", "-n", "8", "--format=%H%x09%s", "--"]
+                             + list(PUBLISHED), capture_output=True, text=True)
     except OSError:
         return ""
-    return out.stdout.strip() if out.returncode == 0 else ""
+    if out.returncode != 0:
+        return ""
+    for line in out.stdout.splitlines():
+        sha, _, subject = line.partition("\t")
+        if subject.strip() != STAMP_SUBJECT:
+            return sha.strip()
+    return ""
 
 
 def published_commits(repo: str, count: int = 2) -> list:

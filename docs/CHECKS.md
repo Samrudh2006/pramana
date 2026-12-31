@@ -1471,6 +1471,25 @@ About 10%, and the honest reading is that the split was not the cost: the remain
 pattern match on each token. A plain 100,000-event trace with no commands is about 120 ms, so the command rules are what
 this trace pays for. A machine-specific number, kept here rather than on the page, which quotes spreads.
 
+## The build stamp names the page it serves
+
+`PUBLISHED` - the list that decides which commits the site's build may be named after - did not include `index.html`. A
+commit that changed only the page's copy was therefore not a published commit, so the stamp stayed on the commit before it:
+the page said "build 0a19d84" while serving 9c255ef's copy, and `stamp_build.py --check` called that **current**. Measured
+on 2026-12-31, on a copy-only commit made the same evening; the served page and the checkout matched byte for byte, so the
+served-build check passed and only the name of the build was wrong.
+
+`index.html` is in the list now, and a commit whose subject is `build stamp` is skipped when the newest published commit is
+chosen - otherwise the stamp, which writes its sha into `index.html`, would be published by its own rule and each stamp
+would name the previous stamp. The asset-key gate reads the same rule, because two guards disagreeing about which commit
+the page names is the defect this list was fixed for.
+
+Three tests hold it: a copy-only commit is published, a stamp commit does not name itself, and `stamp_build.py --check`
+calls a lagging stamp stale - the last one is the case that would have caught this before a reader did.
+
+The durable shape is not a list someone keeps: "published" should be derived from what the page references or what the
+build writes. That is the next step, not this one.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
