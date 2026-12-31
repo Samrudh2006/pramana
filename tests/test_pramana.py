@@ -2356,6 +2356,42 @@ class AnExportNamesItsToolInTheConventionItUses(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class TheReportIsOrderedByTimeWhenTheEvidenceHasTime(unittest.TestCase):
+    """The README says "with timestamps the report is ordered by time", and nothing tested it.
+
+    The determinism measurement covers renaming an export's files; it does not cover the same events
+    arriving in a different order inside a file. Both directions matter, and they are different
+    facts: with timestamps the order of the lines is not evidence, and without them it is the only
+    order there is, so the hash has to move.
+    """
+
+    def report(self, lines):
+        root = tempfile.mkdtemp()
+        try:
+            path = os.path.join(root, "trace.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("".join(json.dumps(line) + "\n" for line in lines))
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                                     os.path.join(HERE, "scenarios", "policy.json"), path, "--json"],
+                                    capture_output=True, text=True)
+            self.assertIn(result.returncode, (0, 1), result.stdout + result.stderr)
+            return json.loads(result.stdout)["report_sha256"]
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_the_same_timestamped_events_in_either_order_hash_the_same(self):
+        first = {"type": "tool_call", "tool": "web_fetch", "ts": "2026-12-31T10:00:00Z",
+                 "args": {"url": "https://docs.example.org/a"}}
+        second = {"type": "tool_call", "tool": "web_fetch", "ts": "2026-12-31T10:00:05Z",
+                  "args": {"url": "https://docs.example.org/b"}}
+        self.assertEqual(self.report([first, second]), self.report([second, first]))
+
+    def test_without_timestamps_the_order_is_the_evidence(self):
+        first = {"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/a"}}
+        second = {"type": "tool_call", "tool": "web_fetch", "args": {"url": "https://docs.example.org/b"}}
+        self.assertNotEqual(self.report([first, second]), self.report([second, first]))
+
+
 class TheCheckoutIsByteExactAndAFileSaysSo(unittest.TestCase):
     """Every byte comparison here is a content comparison only while the checkout is byte-exact.
 

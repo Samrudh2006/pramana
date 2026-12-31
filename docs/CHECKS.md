@@ -604,6 +604,17 @@ sweeping guard prints how many things it examined, and zero is "cannot decide" -
 A guard with a floor of zero protects nothing, and a guard whose pattern happens to match nothing is
 indistinguishable from a guard whose pattern is wrong.
 
+## The report is ordered by time when the evidence has time
+
+The README states it - "with timestamps the report is ordered by time, so renaming an export must not
+move the hash" - and nothing tested the half that is about order inside a file. The determinism
+measurement covers renaming an export's files, not the same events arriving in a different sequence.
+
+Both halves are facts worth pinning, and they are different facts. Measured here 2026-12-31: two
+timestamped calls written in either order hash the same, and the same two calls without timestamps
+hash differently - because then the order of the lines is the only order there is, and it is part of
+what the evidence said.
+
 ## The checkout is byte-exact, and a guard keeps it so
 
 The normalising helper is one defence and it can be forgotten by the next guard someone writes. The

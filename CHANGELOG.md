@@ -24,6 +24,10 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   is. A Windows checkout holds CRLF where the commit holds LF, so the guard reported an unchanged
   verifier as a new one on that platform only.
 
+**Order of evidence**
+- The README's claim that a report is ordered by time is now tested in both directions: the same
+  timestamped events in either order hash the same, and without timestamps the order moves the hash.
+
 **The page**
 - The partial-evidence note read "1 line(s) of evidence could not be read". It says "1 line" or "3 lines".
 
