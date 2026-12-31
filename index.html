@@ -255,8 +255,9 @@ python3 pramana.py diff old-report.json new-report.json
 python3 pramana.py scenarios
 python3 pramana.py export policy.json report.json --format misp --out misp.json</pre>
         <p class="fineprint">
-          <code>verify</code> exits 1 on a violation at or above <code>--fail-on</code>, on evidence that will not parse,
-          and on evidence that is empty. <code>lint</code> exits 1 on a policy clause the verifier cannot use - a typo, an empty
+          <code>verify</code> exits 0 only on a complete read that broke nothing, 1 on a violation at or above
+          <code>--fail-on</code>, 2 on a bad invocation, and 3 when it cannot decide - evidence that will not parse, records
+          it could not classify, or no evidence at all. <code>lint</code> exits 1 on a policy clause the verifier cannot use - a typo, an empty
           path list, a <code>~</code> the verifier never expands, a directory written with a trailing slash, a host entry written as a
           URL - so a rule that
           would never match fails the build instead of reading as protection. <code>--coverage</code> prints the checks that produced no

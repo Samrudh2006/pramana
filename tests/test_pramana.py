@@ -6186,3 +6186,80 @@ class ACleanVerdictMeansTheWholeDocumentWasRead(unittest.TestCase):
         result = self.verify("d.jsonl", lines)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("within-policy", result.stdout)
+
+
+class AFlagChangesTheCodeNotTheClaim(unittest.TestCase):
+    """`--allow-partial` may change the exit code and nothing else.
+
+    A flag people pass by habit stops being a guard, and a flag that also changes the claim is a way
+    to make an incomplete read read as clean - the fault the verdict word exists to prevent. So with
+    the flag passed, the verdict still says partial evidence, the report hash is the same as without
+    it, and the printed summary names the condition that was waived.
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + list(args),
+                              capture_output=True, text=True)
+
+    def setUp(self):
+        self.temp = tempfile.mkdtemp()
+        self.policy = os.path.join(self.temp, "policy.json")
+        with open(self.policy, "w", encoding="utf-8") as fh:
+            json.dump({"id": "t", "declared": {"tools": {"allow": ["web_search"]}}}, fh)
+        self.trace = os.path.join(self.temp, "e.json")
+        with open(self.trace, "w", encoding="utf-8") as fh:
+            json.dump({"runs": [
+                {"id": "r1", "name": "web_search", "run_type": "chain", "inputs": {}},
+                {"id": "r2", "name": "web_search", "run_type": "frobnicate", "inputs": {}},
+                {"id": "r3", "name": "web_search", "run_type": "tool", "inputs": {"q": "x"}}]}, fh)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp, ignore_errors=True)
+
+    def test_the_flag_changes_the_code_and_says_what_it_waived(self):
+        refused = self.run_cli("verify", self.policy, self.trace)
+        allowed = self.run_cli("verify", self.policy, self.trace, "--allow-partial")
+        self.assertEqual(refused.returncode, 3, refused.stdout + refused.stderr)
+        self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
+        # the claim is identical under both, byte for byte, hash included
+        self.assertIn("verdict: partial evidence", allowed.stdout)
+        self.assertNotIn("verdict: within-policy", allowed.stdout)
+        self.assertEqual(refused.stdout.splitlines()[-2], allowed.stdout.splitlines()[-3])
+        self.assertIn("accepted: --allow-partial waived 1 record(s) this tool could not classify",
+                      allowed.stdout)
+        self.assertIn("The verdict above is unchanged", allowed.stdout)
+        # and the JSON report says the same thing with the flag as without
+        as_json = json.loads(self.run_cli("verify", self.policy, self.trace, "--allow-partial",
+                                          "--json").stdout)
+        self.assertEqual(as_json["verdict"], "partial evidence")
+        self.assertEqual(as_json["evidence"]["unclassified"], {"frobnicate": 1})
+
+    def test_the_allow_empty_flag_keeps_its_own_verdict_too(self):
+        empty = os.path.join(self.temp, "empty.jsonl")
+        with open(empty, "w", encoding="utf-8") as fh:
+            fh.write("")
+        result = self.run_cli("verify", self.policy, empty, "--allow-empty")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("verdict: no-evidence", result.stdout)
+        self.assertIn("accepted: --allow-empty waived an empty evidence set", result.stdout)
+
+
+class APublishedHashThatMovedSaysSo(unittest.TestCase):
+    """A hash a reader checked last week must not change silently.
+
+    The whole point of publishing one is that it can be checked later, so the record says which hash
+    moved, at which commit, and why - and a test keeps that sentence from being deleted with the next
+    regeneration of the table.
+    """
+
+    def test_facts_names_the_moved_hash_the_commit_and_the_reason(self):
+        with open(os.path.join(HERE, "FACTS.md"), encoding="utf-8") as fh:
+            facts = fh.read()
+        self.assertIn("466da37d512b4fb05b038fcf0901d6bdcdcbe0348927fff34b521c3c993962e8", facts)
+        self.assertIn("d07bed4d", facts)
+        self.assertIn("moved at commit 291205a", facts)
+        self.assertIn("partial evidence", facts)
+        # the commit it names has to exist in this clone, or the explanation points at nothing
+        found = subprocess.run(["git", "-C", HERE, "cat-file", "-e", "291205a^{commit}"],
+                               capture_output=True, text=True)
+        self.assertEqual(found.returncode, 0, found.stderr)

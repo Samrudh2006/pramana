@@ -532,7 +532,7 @@
       var unreadable = report.evidence.parse_errors.length;
       html += '<p class="idle"><b>Within policy on the events that parsed.</b> ' + unreadable +
         (unreadable === 1 ? " line of evidence could not be read" : " lines of evidence could not be read") +
-        ", so this is not a clean run: the command line exits 1 here.</p>";
+        ", so this is not a clean run: the command line exits 3 here, cannot decide, and --allow-parse-errors is how a run accepts the lines it could not read.</p>";
     } else {
       html += '<p class="idle"><b>Within policy.</b> Nothing in this evidence breaks a declared clause.</p>';
     }

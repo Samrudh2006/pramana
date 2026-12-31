@@ -2612,6 +2612,24 @@ def cmd_verify(args):
         word = report["verdict"]
         print(f"\nverdict: {word}  violations {len(violations)}  evidence {len(events)} events in {len(files)} file(s)", file=text)
         print(f"report sha256: {report['report_sha256']}", file=text)
+        # A flag that waives a condition changes the exit code and nothing else: the verdict above
+        # still says partial evidence, and the line below says which condition was waived and by
+        # what. A flag that also changed the claim would be a way to make an incomplete read read
+        # as clean, which is the fault the verdict word exists to prevent.
+        waived = []
+        if unclassified and args.allow_partial:
+            waived.append(f"--allow-partial waived {sum(unclassified.values())} record(s) this tool "
+                          f"could not classify. The verdict above is unchanged: what was not read "
+                          f"was not checked")
+        if errors and (args.allow_parse_errors or args.allow_partial):
+            flag = "--allow-parse-errors" if args.allow_parse_errors else "--allow-partial"
+            waived.append(f"{flag} waived {len(errors)} evidence error(s). The verdict above is "
+                          f"unchanged: what was not read was not checked")
+        if not events and args.allow_empty:
+            waived.append("--allow-empty waived an empty evidence set. The verdict above is "
+                          "unchanged: there was nothing to check")
+        for line in waived:
+            print(f"accepted: {line}", file=text)
         if args.coverage:
             # a clean verdict is ten checks' worth of nothing only if the evidence
             # reached all ten. Naming the checks that found nothing stops a reader
