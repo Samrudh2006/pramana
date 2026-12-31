@@ -20,6 +20,8 @@ import io
 import json
 import os
 import re
+import subprocess
+import sys
 
 ASSET = re.compile(r'app\.js\?v=([^"]*)')
 STYLE = re.compile(r'style\.css\?v=([^"]*)')
@@ -30,6 +32,9 @@ META = re.compile(r'<meta name="pramana-build" content="([^"]*)">')
 # nobody noticed.
 FOOTER = re.compile(r'<span id="version">([^<]*)</span>')
 VERSION = re.compile(r'^VERSION = "([^"]+)"', re.M)
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from published import newest_published_commit  # noqa: E402  the one list of published paths
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -85,6 +90,16 @@ def main(argv: list[str] | None = None) -> int:
         if version and tool.get("version") and tool["version"] != version.group(1):
             problems.append("results/measurement.json was measured by version %s, pramana.py says %s"
                             % (tool["version"], version.group(1)))
+
+    # The site publishes the whole repository, not only index.html: `docs/CHECKS.md`, the
+    # screenshots under docs/ and the figures under results/ are all served from the same branch,
+    # and the page links to several of them. So a commit that changes any of them changes what a
+    # reader gets, while the stamp still named the build before it - found 2026-12-31 when two
+    # docs-only commits left the live meta tag two commits behind the file it links to.
+    newest = newest_published_commit(args.repo)
+    if newest and newest != build.get("short"):
+        problems.append("the stamp names build %s, but the newest commit that changed a published "
+                        "file is %s: run python3 scripts/stamp_build.py" % (build.get("short"), newest))
 
     footer = FOOTER.search(page)
     if not footer:

@@ -34,6 +34,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from published import newest_published_commit  # noqa: E402  the one list of published paths
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(HERE, "index.html")
 BUILD = os.path.join(HERE, "build.json")
@@ -97,7 +100,10 @@ def foreign_changes() -> str:
 
 
 def main(argv: list[str]) -> int:
-    target = head()
+    # The build is the newest commit that changed something the site serves, not HEAD: a commit that
+    # only touched the tests or the workflow changes nothing a reader can fetch, and naming it would
+    # claim the page came from a build that did not produce it.
+    target = newest_published_commit(HERE) or head()
     if "--check" in argv:
         current = stamped()
         if current == target:

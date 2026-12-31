@@ -1,0 +1,31 @@
+"""What the site serves, and which commit last changed it.
+
+GitHub Pages publishes the whole branch, not only `index.html`: `docs/CHECKS.md` is served at
+`/docs/CHECKS.md`, the page links screenshots out of `docs/`, and `results/` is served too. So a
+commit that changes any of them changes what a reader gets.
+
+The two files the stamp itself writes are deliberately not in this list. If they were, the stamp
+commit would always be the newest published commit and the stamp could never name anything but
+itself - a rule that can never be satisfied is not a rule.
+"""
+
+from __future__ import annotations
+
+import subprocess
+
+PUBLISHED = ("app.js", "hero.js", "style.css", "pramana.py", "README.md", "FACTS.md", "CHANGELOG.md",
+             "results", "docs", "examples", "scenarios")
+
+
+def newest_published_commit(repo: str) -> str:
+    """The newest commit that changed a published file, or "" when git cannot answer.
+
+    "" for a tree that is not a clone (a temporary directory in the tests), so a guard built on this
+    never fails for a reason that has nothing to do with the stamp.
+    """
+    try:
+        out = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%h", "--"] + list(PUBLISHED),
+                             capture_output=True, text=True)
+    except OSError:
+        return ""
+    return out.stdout.strip() if out.returncode == 0 else ""
