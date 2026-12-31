@@ -34,7 +34,7 @@ FOOTER = re.compile(r'<span id="version">([^<]*)</span>')
 VERSION = re.compile(r'^VERSION = "([^"]+)"', re.M)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from published import newest_published_commit  # noqa: E402  the one list of published paths
+from published import is_shallow, newest_published_commit  # noqa: E402  the one list of published paths
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -96,6 +96,11 @@ def main(argv: list[str] | None = None) -> int:
     # and the page links to several of them. So a commit that changes any of them changes what a
     # reader gets, while the stamp still named the build before it - found 2026-12-31 when two
     # docs-only commits left the live meta tag two commits behind the file it links to.
+    if is_shallow(args.repo):
+        # the answer below would be the tip because that is all this clone holds, which reads as
+        # "the stamp is current" when the question could not be asked
+        print("  - this clone is shallow, so the stamp cannot be checked against the newest "
+              "published commit: fetch with full history (actions/checkout fetch-depth: 0)")
     newest = newest_published_commit(args.repo)
     if newest and newest[:7] != build.get("short"):
         problems.append("the stamp names build %s, but the newest commit that changed a published "

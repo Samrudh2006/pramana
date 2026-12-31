@@ -2444,6 +2444,31 @@ class ReportToStdoutIsStdout(unittest.TestCase):
             self.assertEqual(to_stdout.stdout, fh.read())
 
 
+class AGuardThatCannotSeeSaysSo(unittest.TestCase):
+    """The stamp check reads git history, and a shallow clone would answer "current" for the wrong reason.
+
+    The workflow's gate job fetches full history, but a clone anywhere else might not, and a guard
+    that answers the question it was not able to ask is the fault the whole night was about.
+    """
+
+    def test_a_shallow_clone_is_named_rather_than_answered(self):
+        import tempfile
+        root = tempfile.mkdtemp()
+        origin = os.path.join(root, "origin")
+        os.makedirs(origin)
+        run = lambda *a, **k: subprocess.run(["git", "-C", origin] + list(a), capture_output=True, text=True, **k)
+        run("init", "-q", "-b", "main")
+        run("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one")
+        run("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "two")
+        shallow = os.path.join(root, "shallow")
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + origin, shallow],
+                       capture_output=True, text=True)
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        import published
+        self.assertTrue(published.is_shallow(shallow), "a depth-1 clone was not seen as shallow")
+        self.assertFalse(published.is_shallow(origin))
+
+
 class TheFiguresStampIsTheMeasurements(unittest.TestCase):
     """`results/figures.json` carried the moment it was rendered, not the date of the numbers.
 

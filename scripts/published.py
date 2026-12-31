@@ -29,3 +29,18 @@ def newest_published_commit(repo: str) -> str:
     except OSError:
         return ""
     return out.stdout.strip() if out.returncode == 0 else ""
+
+
+def is_shallow(repo: str) -> bool:
+    """Whether this clone has truncated history, in which case the answer above is unreliable.
+
+    A shallow clone can only see the commits it was fetched with, so `newest_published_commit` may
+    return the tip because it is all there is. A guard that cannot see has to say so rather than
+    answer: silence there reads as "the stamp is current" when the question was never asked.
+    """
+    try:
+        out = subprocess.run(["git", "-C", repo, "rev-parse", "--is-shallow-repository"],
+                             capture_output=True, text=True)
+    except OSError:
+        return False
+    return out.returncode == 0 and out.stdout.strip() == "true"
