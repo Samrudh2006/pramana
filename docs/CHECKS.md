@@ -1169,6 +1169,22 @@ may think. The warning prints above the verdict, on stderr, and travels in the r
 the page renders as its policy-notes block. A gate that reads only the exit code still gets 0 here; the sentence that
 says why is the first line of the run.
 
+## A verdict may not be stated in a form that a caveat elsewhere contradicts
+
+One rule sits under the three page fixes of 2026-12-31, and it is worth stating on its own: the verdict line and
+the notes beside it are **one statement to a reader**, not two. A verdict that is only true when the block above it is
+also read is not a verdict.
+
+The three, in the order they were found: a partial read that showed a clean-looking verdict word (`partial evidence`
+now, and the word carries the doubt); a parse-error line that said nothing about the exit code the command line
+returns; and `Within policy. Nothing in this evidence breaks a declared clause.` printed directly under a policy warning
+saying a deny clause denied nothing. Each was true word by word, and each let a reader walk away with "clean".
+
+So a change to any verdict surface has to answer one question before it lands: **does any other line on this pane, or in
+this run's output, say something a reader would take as contradicting it?** If it does, one of the two lines changes. A
+test for it asserts what the surface renders, not what the source says: a text match on `app.js` passes on a page that
+never showed the line.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
