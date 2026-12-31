@@ -4,6 +4,40 @@ Every entry that changes a published hash says so at the top of the entry, in th
 available: a hash an earlier release gave you will not verify against this one, and that has to be
 known before anyone concludes their evidence changed.
 
+## Unreleased
+
+Fixes and controls landed after 1.8.0. None of them changes a published hash.
+
+**Evidence reading**
+- `ingest` warns when the file it writes lands in the folder it just read: that folder then holds
+  every event twice, and verifying the folder reports findings the agent never made twice over.
+- A file listed twice - a symlink or a hard link to a trace - is read once and named on stderr.
+  Identity is the device and inode, so both kinds of link are caught; two separate files that
+  happen to hold the same text are still two pieces of evidence.
+- Only regular files are read. A named pipe called `trace.jsonl` used to hang the run with no
+  output at all, waiting for a writer that was never going to come.
+- `ingest -` reads stdin, so an export is converted without leaving a file behind:
+  `cat otel-export.json | pramana.py ingest - | pramana.py verify policy.json -`.
+
+**The `-` convention**
+- `verify --report -` writes the report to stdout and the verdict text to stderr.
+- `export --out -` writes the SARIF or MISP document to stdout and the summary to stderr.
+- `policy-diff --evidence -` reads the evidence from stdin instead of raising a traceback about a
+  file called `-`.
+- Every command that reads evidence decides what `-` means in one function, and a test runs three
+  commands with `-` to assert none of them writes a file by that name.
+
+**Speed**
+- Glob matching is compiled once per pattern instead of cached per pattern-and-path: 35.6% faster
+  on a 100,000-event trace with 49,956 violations, 9.4% on the generated corpus, same verdict.
+
+**The page**
+- The hero sheet's heading says "shipped example", because the hero and the verdict pane are two
+  report-shaped blocks on one screen and the hero does not move when you run something.
+- A run that could not happen says so under the button instead of "ran locally, kept in the rail".
+- `scripts/check_hero_sheet.py` holds every static field of the hero against the sample report, and
+  `scripts/check_page_hashes.py` holds every hash in the page's markup against the record.
+
 ## 1.8.0 - 2026-12-30
 
 **Report hashes change in this release.** A `report_sha256` or `evidence.sha256` produced by 1.7.x
