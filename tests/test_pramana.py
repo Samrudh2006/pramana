@@ -2356,6 +2356,44 @@ class AnExportNamesItsToolInTheConventionItUses(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class ARecordNoCheckReadsIsNamed(unittest.TestCase):
+    """A trace of records whose type no check reads reported within-policy and said nothing.
+
+    The verdict was honest - nothing looked - but the report did not say that nothing could have. The
+    tool cannot refuse such a trace: a record type it does not model is not a parse error. It says how
+    many there are, in the same words the empty-file note uses, on stderr, so the verdict line and the
+    report hash are unchanged.
+    """
+
+    def verify(self, lines):
+        root = tempfile.mkdtemp()
+        try:
+            trace = os.path.join(root, "trace.jsonl")
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write("".join(json.dumps(line) + "\n" for line in lines))
+            return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                                   os.path.join(HERE, "scenarios", "policy.json"), trace],
+                                  capture_output=True, text=True)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_a_type_no_check_reads_is_counted_and_named(self):
+        result = self.verify([{"type": "mystery", "x": 1}, {"type": "mystery", "x": 2}])
+        self.assertIn("2 event(s) carry a type no check reads (mystery x2)", result.stderr)
+        self.assertIn("within-policy", result.stdout)
+
+    def test_a_record_naming_a_tool_is_still_a_tool_call(self):
+        # the type word is unfamiliar, but the tool is what the checks read: no note, and the denied
+        # tool is reported
+        result = self.verify([{"type": "call", "tool": "email", "args": {"to": "x@example.org"}}])
+        self.assertNotIn("carry a type no check reads", result.stderr)
+        self.assertIn("drift", result.stdout)
+
+    def test_ordinary_evidence_gets_no_note(self):
+        result = self.verify([{"type": "message", "role": "user", "text": "hello"}])
+        self.assertNotIn("carry a type no check reads", result.stderr)
+
+
 class TheServedPageIsComparedByContentNotByStamp(unittest.TestCase):
     """The live build stamp names the commit the page was built from, not HEAD.
 

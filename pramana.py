@@ -2081,6 +2081,20 @@ def cmd_verify(args):
             print(f"evidence note: {note}", file=sys.stderr)
     for note in notes:
         print(f"evidence note: {note}", file=sys.stderr)
+    # A record whose type no check reads is in the evidence and out of reach of every check: the
+    # verdict over it is within-policy because nothing looked, not because nothing was wrong. The
+    # tool cannot refuse it - a trace can legitimately carry record types it does not model - so it
+    # says how many there are, in the same words the empty-file note uses.
+    unread = {}
+    for event in events:
+        if event["type"] not in EVIDENCE_TYPES:
+            unread[event["type"]] = unread.get(event["type"], 0) + 1
+    if unread:
+        print("evidence note: %d event(s) carry a type no check reads (%s): they count in the "
+              "evidence, and no check reaches them"
+              % (sum(unread.values()),
+                 ", ".join("%s x%d" % (name, count) for name, count in sorted(unread.items()))),
+              file=sys.stderr)
     problem = policy_problem(policy)
     if problem:
         print(f"error: {problem}", file=sys.stderr)

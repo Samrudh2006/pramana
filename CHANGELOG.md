@@ -24,6 +24,11 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   is. A Windows checkout holds CRLF where the commit holds LF, so the guard reported an unchanged
   verifier as a new one on that platform only.
 
+**A record no check reads**
+- A trace of records whose type no check reads verified as within-policy and said nothing about it.
+  It now prints "evidence note: N event(s) carry a type no check reads (mystery x2): they count in the
+  evidence, and no check reaches them". The verdict and the report hash are unchanged.
+
 **Order of evidence**
 - The README's claim that a report is ordered by time is now tested in both directions: the same
   timestamped events in either order hash the same, and without timestamps the order moves the hash.

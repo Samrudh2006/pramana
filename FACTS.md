@@ -80,7 +80,7 @@ The glob patterns a policy declares are compiled once per run and kept, so a tra
 two-pattern deny list does not rebuild the same regex 20,000 times. That is why these numbers are about half what
 1.7.1 reported on the same machine.
 
-## 4. Load: 20,000 events in 28.4 ms median (21 runs, 3 bursts) at load average 0.14 on 1 core(s), 100,000 in 140.9 ms median
+## 4. Load: 20,000 events in 25.7 ms median (21 runs, 3 bursts) at load average 0.02 on 1 core(s), 100,000 in 138.1 ms median
 
 `measure.py` generates a deterministic trace (seed 1234, 12 agents, ordinary policy-following work with an approval
 before every write), derives a policy that describes those agents, and times the verifier over that trace in three
@@ -88,8 +88,8 @@ bursts of seven runs:
 
 ```
 python3 measure.py
-# load: 20000 generated events, 0 violations, median 28.4 ms of 21 runs in 3 bursts (28.4-29.8 ms)
-# load: 100000 generated events, 0 violations, median 140.9 ms of 21 runs in 3 bursts (140.9-146.7 ms)
+# load: 20000 generated events, 0 violations, median 25.7 ms of 21 runs in 3 bursts (25.7-27.3 ms)
+# load: 100000 generated events, 0 violations, median 138.1 ms of 21 runs in 3 bursts (138.1-146.4 ms)
 ```
 
 The check pass is not the whole cost of a run, and the page says so rather than leaving a reader to find out. Reading
@@ -139,7 +139,7 @@ this machine are not a comparison - it times the old `pramana.py` and the workin
 generated trace and compares medians. Interleaved, 9 runs each: 20,000 events 32.6 -> 29.0 ms, 100,000 events
 171.6 -> 149.7 ms.
 
-A second run uses a trace five times larger (seed 99). Both land at about 704,000 events per second, so the cost
+A second run uses a trace five times larger (seed 99). Both land at about 778,000 events per second, so the cost
 grows with the evidence and nothing in the verifier is quadratic.
 
 This is a timing run. The traces are generated so that anyone can reproduce the numbers, and they say nothing about
@@ -299,7 +299,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 385 tests ... OK
+# Ran 388 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

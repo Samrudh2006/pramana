@@ -604,6 +604,22 @@ sweeping guard prints how many things it examined, and zero is "cannot decide" -
 A guard with a floor of zero protects nothing, and a guard whose pattern happens to match nothing is
 indistinguishable from a guard whose pattern is wrong.
 
+## A record no check reads is named
+
+A trace of records whose `type` no check reads - `{"type": "mystery", "x": 1}` - verified as
+within-policy, 0 violations, and said nothing about it. The verdict was honest, because nothing
+looked; the report did not say that nothing could have.
+
+The tool cannot refuse such a trace: a record type it does not model is not a parse error, and a real
+export may carry record types pramana does not. So it says how many there are, in the same words the
+empty-file note uses, on stderr - the verdict line and the report hash are unchanged:
+
+    evidence note: 2 event(s) carry a type no check reads (mystery x2): they count in the evidence,
+    and no check reaches them
+
+A record that names a **tool** is not in this set: it is a tool call whatever its type says, so the
+denied call under an unfamiliar word is reported rather than noted.
+
 ## The live page is compared by content, not by its stamp
 
 The live build stamp names the commit the page was **built from**. A commit that did not touch the
