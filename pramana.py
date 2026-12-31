@@ -3135,6 +3135,14 @@ def cmd_policy_diff(args):
             return 2
         loaded.append(policy)
     old, new = loaded
+    # A diff of two policies says what changed, and a clause that cannot fire is unchanged in both
+    # and reads as carried over: deny: [{"tool": "shell"}] added to the new policy shows as an
+    # added clause, and the reader concludes shell is now denied. It is not. The warnings go to
+    # stderr under the label of the policy that carries them, and the exit code is untouched -
+    # this command answers "what changed", not "is this policy sound"; lint answers that.
+    for label, policy in (("old", old), ("new", new)):
+        for warning in validate_policy(policy):
+            print(f"{label} policy warning: {warning}", file=sys.stderr)
     changes = diff_policies(old, new)
     result = {
         "old": {"id": old.get("id"), "path": args.old, "clauses": len(policy_clauses(old))},

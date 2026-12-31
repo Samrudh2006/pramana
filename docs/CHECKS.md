@@ -1245,6 +1245,13 @@ The tool clauses got this guard first; the path clauses had the same hole and th
 warning**, with that entry the only thing standing between the trace and the key. `[0]` did the same. The `write_allow`
 direction is stricter rather than a hole, and the sentence says so in either direction.
 
+## A diff says which of the two policies carries a clause that cannot fire
+
+`policy-diff` answers "what changed", and a clause that cannot fire is unchanged in both policies: adding
+`deny: [{"tool": "shell"}]` shows as an added clause and a reader concludes shell is now denied. It is not. The command
+now prints `old policy warning:` / `new policy warning:` for each clause the policy cannot use, and the exit code is
+untouched, because judging a policy is what `lint` is for.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known

@@ -1777,6 +1777,25 @@ class EvidenceErrorsAreNotSwallowed(unittest.TestCase):
             self.assertNotIn("evidence error", result.stderr)
 
 
+class APolicyDiffNamesAClauseThatCannotFire(unittest.TestCase):
+    def test_a_diff_reports_the_warnings_the_new_policy_carries(self):
+        # "deny added" reads as "now denied" in a diff, and it is not: the entry cannot match, so
+        # the command that answers "what changed" says which of the two policies carries a clause
+        # that cannot fire. The exit code is untouched - lint is the command that judges a policy.
+        with tempfile.TemporaryDirectory() as tmp:
+            old_path = os.path.join(tmp, "old.json")
+            new_path = os.path.join(tmp, "new.json")
+            with open(old_path, "w") as handle:
+                json.dump({"id": "old", "declared": {"tools": {"allow": ["shell"]}}}, handle)
+            with open(new_path, "w") as handle:
+                json.dump({"id": "new", "declared": {"tools": {"allow": ["shell"], "deny": [{"tool": "shell"}]}}}, handle)
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "policy-diff",
+                                     old_path, new_path], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("new policy warning: declared.tools.deny entry 1", result.stderr)
+            self.assertIn("denies nothing", result.stderr)
+
+
 class PolicyDiff(unittest.TestCase):
     """Which clause of a new policy opened a gap in the same evidence."""
 
