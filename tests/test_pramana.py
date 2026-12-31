@@ -5580,3 +5580,42 @@ class CommitsCarryTheOwnerIdentity(unittest.TestCase):
         after = subprocess.run(["git", "-C", HERE, "rev-parse", "HEAD"],
                                capture_output=True, text=True).stdout.strip()
         self.assertEqual(before, after, "a refused commit moved HEAD")
+
+
+class AnEvidenceValueIsBoundedInTheReadingSurface(unittest.TestCase):
+    """A tool name, path or domain comes out of the trace, and the text report is a reading surface.
+
+    Measured before the fix: a 10,000-character tool name produced a 10,036-character line in the
+    text report, where every other line is under 80. That line is what a CI log shows and what a
+    terminal wraps into a page of noise, and the verdict underneath it is what a reader came for.
+    The JSON keeps the value whole, because the report is the record; the cut says how long the
+    value was, so a reader knows something was dropped and how much.
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + list(args),
+                              capture_output=True, text=True)
+
+    def test_a_long_tool_name_is_cut_in_the_text_and_kept_whole_in_the_json(self):
+        with tempfile.TemporaryDirectory() as temp:
+            policy = os.path.join(temp, "policy.json")
+            with open(policy, "w", encoding="utf-8") as fh:
+                json.dump({"id": "p", "declared": {"tools": {"allow": ["web_fetch"]}}}, fh)
+            trace = os.path.join(temp, "trace.jsonl")
+            name = "x" * 10000
+            with open(trace, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": name, "args": {}}) + "\n")
+
+            text = self.run_cli("verify", policy, trace)
+            self.assertEqual(text.returncode, 1, text.stdout + text.stderr)
+            longest = max(len(line) for line in text.stdout.splitlines())
+            self.assertLessEqual(longest, 200, "the text report holds a %d-character line" % longest)
+            self.assertIn("(10000 chars)", text.stdout)
+            self.assertIn("x" * 120, text.stdout)
+
+            as_json = self.run_cli("verify", policy, trace, "--json")
+            self.assertEqual(as_json.returncode, 1, as_json.stdout + as_json.stderr)
+            finding = json.loads(as_json.stdout)["violations"][0]
+            self.assertEqual(len(finding["tool"]), 10000)
+            self.assertIn("(10000 chars)", finding["detail"])
+            self.assertLessEqual(len(finding["detail"]), 200)

@@ -16,6 +16,13 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**A value out of the evidence, in the line a person reads**
+- A tool name, path or domain reached the text report unbounded: a 10,000-character tool name
+  produced a 10,036-character line where every other line is under 80, and that line is what a CI
+  log shows. The text report now cuts such a value at 120 characters and says how long it was, and
+  the same bound applies to the agent and tool named in a finding's header line. The JSON keeps
+  every value whole: the report is the record, the text is the reading surface.
+
 **The run button's busy state**
 - `Run verify` set the button disabled and the status to "running", then blocked the tab in the same
   task, so neither was painted: at 100,000 events (8.9 MB, about 2.5 s in the tab) a click read as a

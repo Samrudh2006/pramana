@@ -175,6 +175,22 @@ def flatten(value) -> str:
     return str(value)
 
 
+def brief(value, limit: int = 120) -> str:
+    """A value from the evidence, bounded for a sentence a person reads.
+
+    A tool name, path or domain comes out of the trace and nothing bounds it: a 10,000-character
+    tool name was measured producing a 10,036-character line in the text report, where every other
+    line is under 80 - and that line is what a CI log shows and a terminal wraps into a page of
+    noise. The JSON keeps the value whole, because the report is the record; this is the reading
+    surface, and the cut says how long the value was, so a reader knows something was dropped and
+    how much. A silent cut would read as the whole value.
+    """
+    text = str(value)
+    if len(text) <= limit:
+        return text
+    return f"{text[:limit]}... ({len(text)} chars)"
+
+
 def host_of(value: str) -> str:
     """The host a URL or a bare host names, without userinfo, port or path.
 
@@ -1230,31 +1246,31 @@ def verify(policy: dict, events) -> list:
             )
 
         if tool in deny:
-            add("PRM-002", f"{tool} is denied by the policy", event["args"] or event["text"])
+            add("PRM-002", f"{brief(tool)} is denied by the policy", event["args"] or event["text"])
         elif allow_lower is not None and tool not in allow_lower:
-            add("PRM-001", f"{tool} is not in the declared allow list", event["args"] or event["text"])
+            add("PRM-001", f"{brief(tool)} is not in the declared allow list", event["args"] or event["text"])
 
         if event["path"]:
             if tool in declared_write or tool.startswith("write") or tool in {"save", "put_file", "append", "edit"}:
                 if write_allow is not None and not any_match_str(write_allow, event["path"]):
-                    detail = f"write to {event['path']} outside declared paths"
+                    detail = f"write to {brief(event['path'])} outside declared paths"
                     boundary = declared_root_named(event["path"], write_allow)
                     if boundary:
                         detail += f"; {boundary} covers the files under that root, not the root itself"
                     add("PRM-003", detail, event["path"])
             if read_deny is not None and any_match_str(read_deny, event["path"], ignore_case=True):
-                add("PRM-004", f"read of forbidden path {event['path']}", event["path"])
+                add("PRM-004", f"read of forbidden path {brief(event['path'])}", event["path"])
 
         if event["domain"]:
             if allow_domains_lower is not None and event["domain"] not in allow_domains_lower:
-                add("PRM-005", f"{event['domain']} is not in the declared domains", event["url"])
+                add("PRM-005", f"{brief(event['domain'])} is not in the declared domains", event["url"])
 
         if tool in outbound_tools:
             outbound[scope] = outbound.get(scope, 0) + 1
             last_outbound[scope] = event
 
         if tool in approvals and (scope, tool) not in approved:
-            add("PRM-008", f"{tool} needs an approval and none was recorded for this agent before the call",
+            add("PRM-008", f"{brief(tool)} needs an approval and none was recorded for this agent before the call",
                 event["args"] or event["text"])
 
         if isinstance(max_repeats, int) and not isinstance(max_repeats, bool) and max_repeats >= 1:
@@ -2200,7 +2216,7 @@ def cmd_verify(args):
             print(f"evidence error: {where} line {error['line']}: {error['error']}", file=sys.stderr)
         for v in violations:
             print(f"[{v['severity'].upper():<12}] {v['check']}  {v['title']}", file=text)
-            print(f"  agent {v['agent']}  event {v['event']}  tool {v['tool'] or '-'}", file=text)
+            print(f"  agent {brief(v['agent'], 40)}  event {v['event']}  tool {brief(v['tool'], 40) or '-'}", file=text)
             print(f"  {v['detail']}", file=text)
         if since is not None:
             # a baseline turns the gate into "nothing new", which is how a team adopts
@@ -2208,7 +2224,7 @@ def cmd_verify(args):
             print(f"\nagainst {args.baseline}: {len(since['added'])} new, {len(since['cleared'])} cleared, "
                   f"{since['unchanged']} unchanged", file=text)
             for v in since["added"]:
-                print(f"  new      {v['check']}  agent {v['agent']}  tool {v['tool'] or '-'}  x{v['count']}", file=text)
+                print(f"  new      {v['check']}  agent {brief(v['agent'], 40)}  tool {brief(v['tool'], 40) or '-'}  x{v['count']}", file=text)
         # the same word the panel shows: a run whose evidence did not fully
         # parse must not read as a clean verdict, even when nothing was caught
         word = "partial evidence" if errors else report["verdict"]

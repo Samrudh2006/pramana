@@ -847,6 +847,25 @@ A page that is slow is not a page that is broken, and this is the difference the
 is still synchronous, and 100,000 events still take about 2.5 s in the tab. What the gate protects is
 that the page says so while it happens.
 
+## A value out of the evidence is bounded in the line a person reads
+
+The report has two surfaces: the JSON, which is the record and keeps every value whole, and the text
+verdict, which is what a terminal and a CI log show. A tool name is evidence - it comes out of the
+trace, and nothing in the trace bounds it. Measured before the fix: a 10,000-character tool name
+produced a 10,036-character line in the text report, where every other line is under 80, and the
+verdict a reader came for sat below a page of wrapped name.
+
+The probe was a trace written the way a stranger's export could be: one tool_call whose tool name is
+`"x" * 10000`. `awk '{print length}'` over the text report gave 10036, 10031, 79 - the third line is
+the report's own width, and the first two are one finding's title and detail.
+
+`brief()` now cuts an evidence value at 120 characters in the sentence and at 40 in a finding's
+header line, and the cut carries the original length - `... (10000 chars)` - because a silent cut
+reads as the whole value, which is the failure this guard exists to prevent, one layer down. The
+JSON is untouched: `test_a_long_tool_name_is_cut_in_the_text_and_kept_whole_in_the_json` asserts the
+text report's longest line is 200 characters or less and the report's `tool` field is still 10,000
+characters long.
+
 ## The runner, and the guards it does not run
 
 A sibling lane's `check_all` discovered its guards with a glob that matched itself: the outer run
