@@ -16,6 +16,21 @@ Fixes and controls landed after 1.8.0. None of them changes a published hash.
   `python3 -O`, and it never looked at `build.json`. Both files are read back now, and a stamp that
   did not take exits 1 instead of printing that it did.
 
+**One call is one call**
+- A LangChain stream emits up to four events about one tool call (`on_tool_start`, `on_tool_end`,
+  `on_tool_error`, `on_tool_stream`). Counting starts alone made a call depend on an event a
+  truncated stream or a filter can leave out: an `on_tool_end` with no start read as no call at all,
+  and a denied tool passed unseen. The reader now groups a stream by `run_id`, so a call with only
+  its end or error event is still a call, and the events of one call are one call rather than four -
+  four is a wrong denominator for every budget. The folded events are named in the summary.
+- A LangSmith run carries an `id`, and an export can hold the same run twice: two pages, two files,
+  or one document carrying both the `runs` and the `items` envelope. The id is now what says one
+  call, counted across the whole ingest, with `duplicate_runs` naming what was not counted twice.
+- A tool call that carries no arguments cannot be checked for a path or a domain, and a guard that
+  examined nothing must not read as a pass. `ingest` now says so per file - `no_arguments` in the
+  summary and a line on stderr - so a policy's path clause does not look enforced over a call the
+  check could not see.
+
 **LangSmith and LangChain exports are read**
 - A LangSmith export and a LangChain `astream_events` stream were refused with "no tool calls found in
   the input", which is honest and useless to the person most likely to try this tool. Both are read

@@ -5987,9 +5987,120 @@ class TheFrameworkExportsAreRead(unittest.TestCase):
         self.assertEqual(summary["files"][0]["format"], "langchain")
         self.assertEqual(summary["tool_calls"], 1)
         self.assertEqual(summary["files"][0]["not_modelled"],
-                         {"on_chain_start": 1, "on_chat_model_start": 1, "on_tool_end": 1,
-                          "on_chain_end": 1})
+                         {"on_chain_start": 1, "on_chat_model_start": 1, "on_chain_end": 1})
+        # the end event is the same call as the start, so it is folded into it and named there
+        self.assertEqual(summary["files"][0]["folded_events"], {"on_tool_end": 1})
         self.assertEqual(verified.returncode, 1, verified.stdout + verified.stderr)
         finding = json.loads(verified.stdout)["violations"][0]
         self.assertEqual(finding["tool"], "shell")
         self.assertEqual(finding["check"], "PRM-002")
+
+
+class OneCallIsOneCall(unittest.TestCase):
+    """A tool call is counted once, whatever the stream or the export says about it.
+
+    Two faults this holds shut. A LangChain stream emits up to four events about one call
+    (`on_tool_start`, `on_tool_end`, `on_tool_error`, `on_tool_stream`); counting events makes one
+    call read as four, which is a wrong denominator for every budget, and counting only starts makes
+    a call depend on an event a truncated stream can leave out, so a denied call passes unseen. A
+    LangSmith export can hold the same run twice - two pages, two files, or both envelopes in one
+    document - and counting it twice is the same wrong denominator.
+    """
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "pramana.py")] + list(args),
+                              capture_output=True, text=True)
+
+    def setUp(self):
+        self.temp = tempfile.mkdtemp()
+        self.policy = os.path.join(self.temp, "policy.json")
+        with open(self.policy, "w", encoding="utf-8") as fh:
+            json.dump({"id": "t", "declared": {"tools": {"allow": ["web_search"], "deny": ["shell"]}}}, fh)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp, ignore_errors=True)
+
+    def ingest(self, target):
+        out = os.path.join(self.temp, "out.events")
+        result = self.run_cli("ingest", target, "--out", out)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return json.loads(result.stdout), result.stderr, out
+
+    def test_a_stream_without_the_start_event_still_counts_the_call(self):
+        # a filter that kept ends and errors, or a stream truncated before the start was written
+        stream = [
+            {"event": "on_tool_end", "name": "shell", "run_id": "r3", "parent_ids": ["r1"],
+             "data": {"output": "uid=0(root)"}},
+            {"event": "on_tool_error", "name": "shell", "run_id": "r4", "parent_ids": ["r1"],
+             "data": {"error": "boom"}},
+        ]
+        path = os.path.join(self.temp, "nostart.jsonl")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(json.dumps(e) for e in stream) + "\n")
+        summary, stderr, out = self.ingest(path)
+        self.assertEqual(summary["tool_calls"], 2, summary)
+        self.assertEqual(summary["files"][0]["no_arguments"], 2)
+        self.assertIn("path or domain check cannot fire", stderr)
+        verified = self.run_cli("verify", self.policy, out, "--json")
+        self.assertEqual(verified.returncode, 1, verified.stdout + verified.stderr)
+        self.assertEqual([v["check"] for v in json.loads(verified.stdout)["violations"]],
+                         ["PRM-002", "PRM-002"])
+
+    def test_the_four_events_of_one_call_are_one_call(self):
+        stream = [
+            {"event": "on_tool_start", "name": "shell", "run_id": "r3", "data": {"input": {"cmd": "id"}}},
+            {"event": "on_tool_stream", "name": "shell", "run_id": "r3", "data": {"chunk": "ui"}},
+            {"event": "on_tool_end", "name": "shell", "run_id": "r3", "data": {"output": "uid=0"}},
+        ]
+        path = os.path.join(self.temp, "one.jsonl")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(json.dumps(e) for e in stream) + "\n")
+        summary, _stderr, out = self.ingest(path)
+        self.assertEqual(summary["tool_calls"], 1, summary)
+        self.assertEqual(summary["files"][0]["folded_events"],
+                         {"on_tool_stream": 1, "on_tool_end": 1})
+        with open(out, encoding="utf-8") as fh:
+            written = [json.loads(line) for line in fh if line.strip()]
+        # ingest writes the evidence normalised, which is what the next command reads back: the
+        # arguments are the flattened string every other reader produces, not the object
+        self.assertEqual(written[0]["args"], "cmd=id")
+        self.assertNotIn("no_arguments", summary["files"][0])
+
+    def test_one_run_in_two_files_is_one_call(self):
+        run = {"id": "run-1", "name": "shell", "run_type": "tool", "inputs": {"cmd": "id"},
+               "start_time": "2024-01-15T10:30:01.000Z", "trace_id": "t1"}
+        pages = os.path.join(self.temp, "pages")
+        os.makedirs(pages)
+        for name in ("page1.json", "page2.json"):
+            with open(os.path.join(pages, name), "w", encoding="utf-8") as fh:
+                json.dump({"runs": [run]}, fh)
+        summary, stderr, _out = self.ingest(pages)
+        self.assertEqual(summary["tool_calls"], 1, summary)
+        self.assertEqual(summary["files"][1]["duplicate_runs"], 1)
+        # the file that held only a duplicate did hold a tool call: saying it held none is the
+        # second answer to one question this class exists to stop
+        self.assertNotIn("held no tool calls", stderr)
+
+    def test_one_document_carrying_both_envelopes_is_one_call(self):
+        run = {"id": "run-1", "name": "shell", "run_type": "tool", "inputs": {"cmd": "id"},
+               "start_time": "2024-01-15T10:30:01.000Z", "trace_id": "t1"}
+        path = os.path.join(self.temp, "both.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"runs": [run], "items": [run]}, fh)
+        summary, _stderr, _out = self.ingest(path)
+        self.assertEqual(summary["tool_calls"], 1, summary)
+
+    def test_a_call_with_no_arguments_says_which_checks_cannot_fire(self):
+        # a select-based query can return a run without inputs: the call is real, the evidence a
+        # path or domain check needs is not there
+        run = {"id": "run-2", "name": "shell", "run_type": "tool", "inputs": None,
+               "start_time": "2024-01-15T10:30:01.000Z", "trace_id": "t1"}
+        path = os.path.join(self.temp, "noinputs.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"runs": [run]}, fh)
+        summary, stderr, out = self.ingest(path)
+        self.assertEqual(summary["files"][0]["no_arguments"], 1, summary)
+        self.assertIn("1 of 1 tool call(s) carry no arguments", stderr)
+        verified = self.run_cli("verify", self.policy, out, "--json")
+        self.assertEqual(verified.returncode, 1, verified.stdout + verified.stderr)
+        self.assertEqual(json.loads(verified.stdout)["violations"][0]["check"], "PRM-002")

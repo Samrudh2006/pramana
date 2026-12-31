@@ -1723,7 +1723,7 @@ def _export_records(text: str):
     return doc if isinstance(doc, list) else [doc]
 
 
-def ingest_langsmith(text: str, notes=None):
+def ingest_langsmith(text: str, notes=None, state=None):
     """Read a LangSmith export: one run, the query API's `runs` or `items` envelope, or JSONL of runs.
 
     A run's own fields say what it is: `run_type` is `tool` for a tool invocation, `name` is the
@@ -1735,8 +1735,19 @@ def ingest_langsmith(text: str, notes=None):
     A run names no agent, so the trace it belongs to is the scope: `trace_id` groups the runs of one
     agent run, which is what an approval and a budget are per. A file of two traces is two scopes,
     not one agent that called 40 tools.
+
+    One run is one call, and a run's `id` is what says so. An export paged twice, or two files
+    holding the same run, or a document carrying both envelopes, must not count one call twice: a
+    doubled call is a wrong denominator for every budget in the policy. `state` carries the ids
+    already counted, so the same run in a second file is counted once and named.
     """
     events, unmodelled = [], {}
+    # `state or {}` was the bug that made this look right and do nothing: an empty dict is falsy,
+    # so every file got a fresh set and one run in two files counted twice
+    if state is None:
+        state = {}
+    seen = state.setdefault("langsmith_runs", set())
+    duplicates = 0
     for record in _export_records(text):
         runs = record
         if isinstance(record, dict):
@@ -1757,6 +1768,12 @@ def ingest_langsmith(text: str, notes=None):
                 key = kind or "no run_type"
                 unmodelled[key] = unmodelled.get(key, 0) + 1
                 continue
+            run_id = run.get("id")
+            if isinstance(run_id, str) and run_id:
+                if run_id in seen:
+                    duplicates += 1
+                    continue
+                seen.add(run_id)
             event = {"type": "tool_call",
                      "agent": str(run.get("trace_id") or "default"),
                      "tool": str(run.get("name") or "")}
@@ -1768,6 +1785,10 @@ def ingest_langsmith(text: str, notes=None):
             elif inputs not in (None, ""):
                 event["args"] = {"input": inputs}
             events.append(event)
+    if notes is not None and duplicates:
+        notes.append({"format": "langsmith", "duplicates": duplicates,
+                      "detail": f"{duplicates} run(s) with an id already counted were counted once: "
+                                f"an export paged twice, or the same run in two files, is one call"})
     if notes is not None and unmodelled:
         notes.append({"format": "langsmith",
                       "detail": "runs this reader does not model as evidence: " + ", ".join(
@@ -1776,35 +1797,64 @@ def ingest_langsmith(text: str, notes=None):
     return events
 
 
-def ingest_langchain(text: str, notes=None):
-    """Read a LangChain `astream_events` stream: one event per record, `on_tool_start` is the call.
+# The events a stream emits about one tool call. They are four views of one call, not four calls:
+# `on_tool_start` carries the input, `on_tool_end` the output, `on_tool_error` the exception, and
+# `on_tool_stream` a chunk of the result. The call is the `run_id` they share.
+LANGCHAIN_TOOL_EVENTS = {"on_tool_start", "on_tool_end", "on_tool_error", "on_tool_stream"}
+
+
+def ingest_langchain(text: str, notes=None, state=None):
+    """Read a LangChain `astream_events` stream: one tool call per `run_id`, not per event.
 
     The documented schema is `event`, `name`, `run_id`, `parent_ids`, `tags`, `metadata`, `data`.
-    A tool invocation is `on_tool_start`, its tool is `name`, and what it was called with is
-    `data.input`. Every other event - `on_chain_start`, `on_chat_model_stream`, `on_tool_end` and
-    the rest - is counted and named, not dropped.
+    A tool call is every event of that run: `on_tool_start` (the input is in `data.input`),
+    `on_tool_end`, `on_tool_error` and `on_tool_stream`. Counting starts alone made a call depend on
+    an event that a truncated stream, or a filter that dropped starts, can leave out - an
+    `on_tool_end` or `on_tool_error` with no start read as no call at all, and a denied tool passed
+    unseen. Counting events made one call read as up to four, which is a wrong denominator for every
+    budget. The `run_id` is what both faults get right.
+
+    An event carries no agent of its own, and none is invented: a made-up agent on a finding is
+    worse than a default one. Events of other runnable types are counted and named, not dropped.
     """
-    events, unmodelled = [], {}
+    calls, order, unmodelled, folded = {}, [], {}, {}
     for record in _export_records(text):
         if not isinstance(record, dict):
             unmodelled["not an event"] = unmodelled.get("not an event", 0) + 1
             continue
         kind = str(record.get("event") or "")
-        if kind != "on_tool_start":
+        if kind not in LANGCHAIN_TOOL_EVENTS:
             key = kind or "no event"
             unmodelled[key] = unmodelled.get(key, 0) + 1
             continue
-        event = {"type": "tool_call", "tool": str(record.get("name") or "")}
+        run_id = record.get("run_id")
+        key = str(run_id) if run_id not in (None, "") else "event-%d" % len(order)
+        call = calls.get(key)
+        if call is None:
+            call = {"tool": "", "args": None, "first": kind}
+            calls[key] = call
+            order.append(key)
+        else:
+            folded[kind] = folded.get(kind, 0) + 1
+        if not call["tool"]:
+            call["tool"] = str(record.get("name") or "")
         data = record.get("data")
-        if isinstance(data, dict):
-            payload = data.get("input")
-            if isinstance(payload, dict):
-                event["args"] = payload
-            elif payload not in (None, ""):
-                event["args"] = {"input": payload}
-        # an event carries no agent of its own; a metadata name is the only thing in the record
-        # that could be one, and guessing at it would put a made-up agent on a finding
+        payload = data.get("input") if isinstance(data, dict) else None
+        if call["args"] is None and payload not in (None, ""):
+            call["args"] = payload
+    events = []
+    for key in order:
+        call = calls[key]
+        event = {"type": "tool_call", "tool": call["tool"]}
+        if isinstance(call["args"], dict):
+            event["args"] = call["args"]
+        elif call["args"] not in (None, ""):
+            event["args"] = {"input": call["args"]}
         events.append(event)
+    if notes is not None and folded:
+        notes.append({"format": "langchain", "folded": folded,
+                      "detail": "tool events folded into their call by run_id: " + ", ".join(
+                          f"{name} {count}" for name, count in sorted(folded.items()))})
     if notes is not None and unmodelled:
         notes.append({"format": "langchain",
                       "detail": "events this reader does not model as evidence: " + ", ".join(
@@ -2038,6 +2088,9 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
     ambiguous = ambiguous_session_names(candidates)
     if ambiguous:
         raise ValueError(ambiguous)
+    # what one file has already counted and the next must not: a run's id is the same run, whether
+    # it arrives in a second page or a second file
+    state = {}
     for full in candidates:
         if text_for_stdin is not None:
             label = "stdin"
@@ -2068,7 +2121,7 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
                 elif chosen == "openai":
                     found = ingest_openai(text)
                 elif chosen == "langsmith":
-                    found = ingest_langsmith(text, notes)
+                    found = ingest_langsmith(text, notes, state)
                 elif chosen == "langchain":
                     found = ingest_langchain(text, notes)
                 else:
@@ -2087,7 +2140,7 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
                     elif candidate == "openai":
                         got = ingest_openai(text)
                     elif candidate == "langsmith":
-                        got = ingest_langsmith(text, notes)
+                        got = ingest_langsmith(text, notes, state)
                     elif candidate == "langchain":
                         got = ingest_langchain(text, notes)
                     else:
@@ -2124,10 +2177,25 @@ def ingest_path(path: str, fmt: str = "auto", text_for_stdin=None):
                  "format": chosen + (" in " + wrapped_key if wrapped_key else ""),
                  "events": len(found)}
         for note in notes:
-            # what the reader could not model, counted and named: a file of 400 runs that holds
-            # three tool calls must not read as a file of three records
+            # what the reader could not model, folded or counted once, is named rather than dropped:
+            # a file of 400 runs that holds three tool calls must not read as a file of three records
             print(f"warning: {label}: {note['detail']}", file=sys.stderr)
-            entry["not_modelled"] = note["counts"]
+            if "counts" in note:
+                entry["not_modelled"] = note["counts"]
+            if "duplicates" in note:
+                entry["duplicate_runs"] = note["duplicates"]
+            if "folded" in note:
+                entry["folded_events"] = note["folded"]
+        # A call that carries no arguments cannot be checked for a path or a domain, and a guard
+        # that examined nothing must not read as a pass: the reader says how many calls those
+        # checks could not see, per file, instead of letting a policy's path clause look enforced.
+        no_arguments = sum(1 for event in found
+                           if event.get("type") == "tool_call" and not event.get("args"))
+        if no_arguments:
+            print(f"warning: {label}: {no_arguments} of {len(found)} tool call(s) carry no arguments, "
+                  f"so a path or domain check cannot fire on them: only the tool-name, approval and "
+                  f"budget checks can", file=sys.stderr)
+            entry["no_arguments"] = no_arguments
         per_file.append(entry)
         events.extend(found)
     return events, per_file, skipped
@@ -2701,7 +2769,9 @@ def cmd_ingest(args):
     for item in skipped:
         print(f"warning: skipped {item['file']}: {item['reason']}", file=sys.stderr)
     for item in per_file:
-        if not item["events"]:
+        if not item["events"] and not item.get("duplicate_runs"):
+            # a file whose calls were all already counted did hold tool calls; saying it held none
+            # would be a second answer to the same question, and the duplicate note already says it
             print(f"warning: {item['file']} was read as {item['format']} and held no tool calls", file=sys.stderr)
     if not events:
         # The same sentence `verify` prints for the same directory: a folder of .log traces

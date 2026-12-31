@@ -847,6 +847,36 @@ A page that is slow is not a page that is broken, and this is the difference the
 is still synchronous, and 100,000 events still take about 2.5 s in the tab. What the gate protects is
 that the page says so while it happens.
 
+## One call is one call, and a check that could not fire says so
+
+Three faults, each found by asking what the reader does with the events a real stream emits.
+
+**A LangChain stream is four events about one call.** `on_tool_start`, `on_tool_end`,
+`on_tool_error` and `on_tool_stream` share a `run_id`. Counting events makes one call read as up to
+four, which is a wrong denominator for every budget in the policy. Counting starts alone - which is
+what the first version did - makes a call depend on an event that a truncated stream, or a filter
+that kept ends, can leave out: measured, a stream of `on_tool_end` and `on_tool_error` and no starts
+gave **0 tool calls**, and the denied tool in it passed unseen. The reader now groups by `run_id`:
+that same stream gives 2 calls, both caught as PRM-002, and a stream of three events for one run
+gives 1 call with `"folded_events": {"on_tool_stream": 1, "on_tool_end": 1}`.
+
+**A LangSmith run can arrive twice.** Measured: the same run in two files gave 2 calls, and one
+document carrying both the `runs` and the `items` envelope gave 1 (the reader takes the first
+envelope). The run's `id` is now what says one call, counted across the whole ingest, and the second
+file reports `"duplicate_runs": 1` with a sentence on stderr. Overlapping pages of three distinct
+runs across two files give 3.
+
+**A call with no arguments hides a check.** A `select`-narrowed LangSmith query can return a run
+without `inputs`, and a plain evidence record can name a tool with no arguments at all. The tool-name,
+approval and budget checks still fire; a path or domain check cannot, because the evidence it reads is
+not there. A guard that examined nothing must not read as a pass, so `ingest` counts them per file:
+`"no_arguments": 2` in the summary and `2 of 2 tool call(s) carry no arguments, so a path or domain
+check cannot fire on them` on stderr. The verdict on such a file still catches a denied tool name.
+
+One bug found while testing the first fix: `seen = (state or {}).setdefault(...)` looked right and
+did nothing, because an empty dict is falsy - every file got a fresh set. The cross-file test found
+it; the same run in two files still counted twice until `state is None` was the check.
+
 ## A framework's export is read from the fields the framework documents
 
 LangSmith and LangChain are what a stranger with a real agent exports from, and both were refused
