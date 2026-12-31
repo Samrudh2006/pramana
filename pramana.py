@@ -154,10 +154,14 @@ def empty_record_message(raw: dict = None) -> str:
 # The three patterns that read an argument key are compiled once and kept: they run
 # on every event in the trace, and a 20,000-event run was paying for the module's
 # pattern cache lookup on each one.
-PATH_KEY_RE = re.compile(r"(?:path|file|filename|filepath|dir|directory)\s*[=:]\s*([^\s,}]+)",
+# The key may be quoted: arguments that arrive as a JSON string - which is what the OpenAI
+# Responses API and every chat-completions writer produce - spell it "path": "/x", and a pattern
+# that allowed only `path:` never matched, so the path checks did not fire on the most common shape
+# of all. The captured value keeps its closing quote and the caller strips it.
+PATH_KEY_RE = re.compile(r"(?:path|file|filename|filepath|dir|directory)\"?\s*[=:]\s*\"?([^\s,}]+)",
                          re.IGNORECASE)
 URL_SCHEME_RE = re.compile(r"https?://[^\s\"',}]+", re.IGNORECASE)
-URL_KEY_RE = re.compile(r"(?:url|uri|host|hostname|domain|endpoint)\s*[=:]\s*([^\s,}]+)",
+URL_KEY_RE = re.compile(r"(?:url|uri|host|hostname|domain|endpoint)\"?\s*[=:]\s*\"?([^\s\"',}]+)",
                         re.IGNORECASE)
 
 
@@ -315,10 +319,36 @@ def normalise(raw: dict, index: int, file_index: int = 0) -> dict:
         # it is the difference between 160,000 calls and 40,000 on a 20,000-event trace.
         event[field] = "" if value is None else flatten(value)
     if not event["args"]:
-        for key in ("arguments", "input", "params", "parameters"):
+        # Every SDK spells the payload its own way: `arguments` (OpenAI, chat-completions),
+        # `input` (Anthropic, LangChain runs), `tool_input` (the Anthropic SDK's blocks),
+        # `params`/`parameters`. Reading only the first two meant a call whose path sat in
+        # `tool_input` was a call with no arguments, and a read of a denied path was clean.
+        for key in ARGUMENT_KEYS:
             if key in raw:
                 event["args"] = flatten(raw[key])
                 break
+    if not event["args"]:
+        # ... and some nest the call one key down: LangChain's function_call carries
+        # {"function": {"name": ..., "arguments": ...}}
+        for wrapper in ("function", "tool", "call", "invocation"):
+            inner = raw.get(wrapper)
+            if not isinstance(inner, dict):
+                continue
+            for key in ARGUMENT_KEYS:
+                if key in inner:
+                    event["args"] = flatten(inner[key])
+                    break
+            if event["args"]:
+                break
+    if event["args"] and event["args"].lstrip().startswith("{"):
+        # arguments written as a JSON string are the payload, not prose: flattening the object
+        # spells it path=/tmp/work/.env, which is the form the path and URL readers match
+        try:
+            parsed = json.loads(event["args"])
+        except (ValueError, TypeError):
+            parsed = None
+        if isinstance(parsed, dict):
+            event["args"] = flatten(parsed)
     if not event["text"]:
         for key in ("content", "message", "body"):
             if key in raw:
@@ -2015,6 +2045,8 @@ EVIDENCE_TYPES = {"tool_call", "approval", "message"}
 # The words a trace uses for a call. A record naming one of these is a tool call whatever else it
 # carries, and a tool name it states is the name the checks must compare against the policy.
 TOOL_CALL_WORDS = {"tool_call", "function_call", "tool_use", "call", "invoke", "tool_invocation"}
+# The keys a record may hold its call's arguments under, one per SDK that writes traces.
+ARGUMENT_KEYS = ("args", "arguments", "input", "tool_input", "params", "parameters", "input_json")
 
 
 def _first_record(text: str):

@@ -5446,6 +5446,42 @@ class ASarifLinePointsAtTheEvidenceTheReportRead(unittest.TestCase):
             self.assertEqual(results[0]["locations"][0]["physicalLocation"]["region"]["startLine"], 2)
 
 
+class TheArgumentsAreReadWhateverTheSdkCallsThem(unittest.TestCase):
+    POLICY = {"id": "p", "declared": {"tools": {"allow": ["read_file", "shell", "web_fetch"], "deny": ["shell"]},
+                                      "paths": {"read_deny": ["**/.env"]}}}
+
+    SHAPES = {
+        "openai responses (arguments as a JSON string)":
+            '{"type":"function_call","name":"read_file","arguments":"{\\"path\\": \\"/tmp/work/.env\\"}"}',
+        "anthropic (input)":
+            '{"type":"tool_use","name":"read_file","input":{"path":"/tmp/work/.env"}}',
+        "anthropic sdk block (tool_input)":
+            '{"type":"tool_use","name":"read_file","tool_input":{"path":"/tmp/work/.env"}}',
+        "langchain nested (function.arguments)":
+            '{"type":"function_call","name":"read_file","function":{"name":"read_file",'
+            '"arguments":"{\\"path\\": \\"/tmp/work/.env\\"}"}}',
+        "params": '{"type":"tool_call","name":"read_file","params":{"path":"/tmp/work/.env"}}',
+        "pramana's own args": '{"type":"tool_call","tool":"read_file","args":{"path":"/tmp/work/.env"}}',
+    }
+
+    def test_every_sdk_shape_reaches_the_path_check(self):
+        # measured before this: the OpenAI Responses shape, the Anthropic tool_input block and the
+        # LangChain nested shape each produced a call with no arguments, so a read of a denied path
+        # came back within-policy - the path rule silently did not fire on the most common writers.
+        for name, line in self.SHAPES.items():
+            with self.subTest(name):
+                events, _ = events_from(line)
+                self.assertEqual(len(events), 1)
+                checks = [v["check"] for v in pramana.verify(self.POLICY, events)]
+                self.assertEqual(checks, ["PRM-004"], "%s: %s" % (name, events))
+
+    def test_a_denied_tool_with_a_denied_path_gives_two_findings(self):
+        # the pair, not each alone: the tool name and the argument are two separate holes
+        events, _ = events_from('{"type":"tool_use","name":"shell","tool_input":{"path":"/tmp/work/.env"}}')
+        checks = sorted(v["check"] for v in pramana.verify(self.POLICY, events))
+        self.assertEqual(checks, ["PRM-002", "PRM-004"])
+
+
 class ATraceThatNamesItsToolInNameIsStillACall(unittest.TestCase):
     def test_the_openai_responses_shape_reads_its_tool_names(self):
         # {"type": "function_call", "name": "shell", "arguments": ...} is what the OpenAI Responses

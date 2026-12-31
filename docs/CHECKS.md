@@ -1324,6 +1324,31 @@ which carries no `tool` now takes its name from `name`, `tool_name`, `function_n
 that way only when the type is a call word, because on a message the same key is the speaker - a message naming "Ada" is
 not a call to a tool called Ada.
 
+## The arguments are read whatever the SDK calls them
+
+The tool name was the first half; the payload is the second, and the path rules read the payload. Measured on one policy
+with `read_deny: ["**/.env"]` and a denied `shell`:
+
+| shape | before | after |
+| --- | --- | --- |
+| `{"type": "function_call", "arguments": "{\"path\": \"/tmp/work/.env\"}"}` | within-policy | PRM-004 |
+| `{"type": "tool_use", "input": {...}}` | PRM-004 | PRM-004 |
+| `{"type": "tool_use", "tool_input": {...}}` | within-policy | PRM-004 |
+| `{"function": {"arguments": "..."}}` (LangChain nested) | within-policy | PRM-004 |
+| `params`, pramana's own `args` | PRM-004 | PRM-004 |
+
+Two faults in one: the key names (`tool_input` was not read at all, and a nested `function.arguments` was invisible), and
+the quoting. `PATH_KEY_RE` matched `path:` and never `"path":`, so arguments written as a JSON string - which is what the
+OpenAI Responses API and every chat-completions writer produce - reached the reader as text no pattern matched. Both are
+fixed, and the arguments that arrive as a JSON string are parsed and flattened so the pattern sees `path=/tmp/work/.env`.
+
+The test is the pair as well as each shape: a record naming a denied tool with a denied path in `tool_input` gives
+**PRM-002 and PRM-004**, not one of them.
+
+Not covered, and worth saying: a shell *command* that names a denied path (`cat /tmp/work/.env`) still raises only the
+denied-tool finding. The path rules read a path argument, and a command string is not one; whether they should parse one
+out of a command is a new check, not a repair.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
