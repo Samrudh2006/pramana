@@ -2597,6 +2597,14 @@ def cmd_verify(args):
         except FileNotFoundError:
             print(f"error: baseline not found: {args.baseline}", file=sys.stderr)
             return 2
+        except IsADirectoryError:
+            # pointing --baseline at the folder the reports live in is the easy mistake, and it
+            # answered with a traceback about an errno instead of a sentence about the path
+            print(f"error: baseline is a directory, not a report: {args.baseline}", file=sys.stderr)
+            return 2
+        except UnicodeDecodeError as exc:
+            print(f"error: baseline is not UTF-8 text: {args.baseline}: {exc.reason}", file=sys.stderr)
+            return 2
         except json.JSONDecodeError as exc:
             print(f"error: baseline is not valid JSON: {exc.msg} (line {exc.lineno})", file=sys.stderr)
             return 2

@@ -5446,6 +5446,43 @@ class ASarifLinePointsAtTheEvidenceTheReportRead(unittest.TestCase):
             self.assertEqual(results[0]["locations"][0]["physicalLocation"]["region"]["startLine"], 2)
 
 
+class ABaselinePathThatIsNotAReportSaysSo(unittest.TestCase):
+    def test_a_directory_as_the_baseline_is_a_sentence_not_a_traceback(self):
+        # pointing --baseline at the folder the reports live in is the easy mistake; it answered
+        # with an IsADirectoryError traceback about an errno instead of a sentence about the path
+        with tempfile.TemporaryDirectory() as tmp:
+            policy_path = os.path.join(tmp, "policy.json")
+            trace_path = os.path.join(tmp, "trace.jsonl")
+            with open(policy_path, "w") as handle:
+                json.dump({"id": "p", "declared": {"tools": {"allow": ["email"], "deny": ["shell"]}}}, handle)
+            with open(trace_path, "w") as handle:
+                handle.write('{"type": "tool_call", "tool": "email", "args": {"to": "a@b.c"}}\n')
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                                     policy_path, trace_path, "--baseline", tmp],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("baseline is a directory, not a report", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_baseline_that_is_not_utf8_is_a_sentence_not_a_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            policy_path = os.path.join(tmp, "policy.json")
+            trace_path = os.path.join(tmp, "trace.jsonl")
+            baseline_path = os.path.join(tmp, "baseline.json")
+            with open(policy_path, "w") as handle:
+                json.dump({"id": "p", "declared": {"tools": {"allow": ["email"], "deny": ["shell"]}}}, handle)
+            with open(trace_path, "w") as handle:
+                handle.write('{"type": "tool_call", "tool": "email", "args": {"to": "a@b.c"}}\n')
+            with open(baseline_path, "wb") as handle:
+                handle.write(b"\xff\xfe\x00bad")
+            result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify",
+                                     policy_path, trace_path, "--baseline", baseline_path],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("baseline is not UTF-8 text", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+
+
 class ABaselineFromAnotherPolicyExcusesNothing(unittest.TestCase):
     """A baseline is "the findings we have already accepted under this policy".
 

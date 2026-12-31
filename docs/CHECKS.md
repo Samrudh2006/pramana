@@ -1289,6 +1289,18 @@ verdict the command line would never print.
 The refusal is exit 2, the same code as a policy that is not valid JSON, and the sentence names the key and what would
 have happened: the last one wins silently, so the clause a reader sees may not be the clause the tool reads.
 
+## A path argument that is the wrong kind of file gets a sentence, not a traceback
+
+`--baseline reports/` - the folder the reports live in, rather than one of them - answered with `IsADirectoryError` and a
+Python traceback. A traceback is the tool admitting it did not consider the input; the reader gets no sentence and no
+exit code they can act on. It now says "baseline is a directory, not a report: reports/" and exits 2, the code for a bad
+path argument.
+
+The same read had the same gap for a baseline saved as UTF-16 or with a stray byte: `UnicodeDecodeError` and a traceback.
+It says "baseline is not UTF-8 text" with the reason and exits 2. A baseline is a report this tool wrote, so it is UTF-8;
+refusing with a sentence is the honest answer, and the decode that tolerates UTF-16 stays where it belongs, on the
+evidence and the policy, which people write in other editors.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
