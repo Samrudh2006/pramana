@@ -2444,6 +2444,35 @@ class ReportToStdoutIsStdout(unittest.TestCase):
             self.assertEqual(to_stdout.stdout, fh.read())
 
 
+class APinnedCommitThatDoesNotExistFails(unittest.TestCase):
+    """A rewrite erases commits, and every file that pinned one starts lying.
+
+    A sibling lane's rewrite removed a commit another repository's figures pinned, and three of that
+    repository's jobs went red while nothing was wrong with its pages. This enumerates the shas and
+    asks git for each one.
+    """
+
+    def test_a_missing_pin_is_named(self):
+        import tempfile, shutil
+        root = tempfile.mkdtemp()
+        run = lambda *a: subprocess.run(["git", "-C", root] + list(a), capture_output=True, text=True)
+        run("init", "-q", "-b", "main")
+        os.makedirs(os.path.join(root, "scripts"))
+        shutil.copy(os.path.join(HERE, "scripts", "check_pinned_commits.py"),
+                    os.path.join(root, "scripts", "check_pinned_commits.py"))
+        # built rather than written as a literal: a forty-character hex literal in this file would
+        # itself be a pin, and the gate under test would flag the test
+        fake = "0" * 40
+        with open(os.path.join(root, "figures.md"), "w", encoding="utf-8") as fh:
+            fh.write("measured at %s\n" % fake)
+        run("add", "-A")
+        run("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "one")
+        result = subprocess.run([sys.executable, os.path.join(root, "scripts", "check_pinned_commits.py")],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("0" * 40, result.stdout)
+
+
 class AnUntrackedFileIsInvisibleToADiffAgainstHead(unittest.TestCase):
     """`--intends-all` listed only what `git diff HEAD` could see, and a new file is in no diff.
 

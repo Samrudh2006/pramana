@@ -43,6 +43,9 @@ def gates(with_measure: bool) -> list[tuple[str, list[str]]]:
         # the hash class: three numbers on this page were found stale in one night, each one a
         # value the script overwrites at load, each found by grepping the page after a release
         ("every hash in the page comes from the record", [py, "scripts/check_page_hashes.py"]),
+        # a rewrite erases commits, and every pin to one then lies: a figure file naming the commit
+        # it was measured at, a page naming its build, a test naming an object it expects
+        ("every pinned commit still exists", [py, "scripts/check_pinned_commits.py"]),
         ("published figures are current", [py, "scripts/render_figures.py", "--check"]),
     ]
     if with_measure:

@@ -558,3 +558,19 @@ commit itself), not in `.git/hooks`. `check_all` prints 3 as skipped, like 75, a
 Proved in fresh clones at `--repo`, one branch each: no identity and nothing staged -> 3, shallow
 clone with the owner's identity -> 3, wrong identity on a staged commit -> 1. No count is printed in
 any of them: a formatted number that can be zero or missing is a number nobody can act on.
+
+## Every pinned commit still exists
+
+A history rewrite erases commits, and every file that pinned one starts lying: a figure file naming
+the commit it was measured at, a page naming its build, a test naming an object it expects. A sibling
+lane's rewrite removed a commit another repository's figures pinned, and three of that repository's
+jobs went red while nothing was wrong with its pages.
+
+`scripts/check_pinned_commits.py` enumerates every forty-character hex string in a tracked text file
+and asks git for it. Sixty-four-character digests are sha256s of evidence and are not looked at; a pin
+that is deliberately not an object here is listed in `docs/pinned-commits.json` with the reason.
+Checked 2026-12-31: three pinned shas, all of them objects in this repository.
+
+The rule for a rewrite, if one is ever authorised here: search every file for the erased shas, move
+each pin to the rewritten commit, re-read the numbers at the new commit rather than assuming they are
+unchanged, and tell any lane whose figures pin this repository's commits.
