@@ -1,8 +1,8 @@
 {
-  "generated_from_commit": "a74525d078d31706b799b0c5f3d38fb56f8c426b",
-  "generated_from_commit_short": "a74525d",
-  "commit": "a74525d078d31706b799b0c5f3d38fb56f8c426b",
-  "short": "a74525d",
+  "generated_from_commit": "f6eb853ef204da9e5cc317478c098706c4526c8e",
+  "generated_from_commit_short": "f6eb853",
+  "commit": "f6eb853ef204da9e5cc317478c098706c4526c8e",
+  "short": "f6eb853",
   "pramana_sha256": "dbbe022674615b71947aef0f438a269c9b5dd9f4bd2545b3229a88daa6870f7e",
   "note": "the pages were generated from generated_from_commit; the commit that carries this record is the one after it, which is what a stamp is"
 }
