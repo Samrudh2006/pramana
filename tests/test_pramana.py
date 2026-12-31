@@ -2444,6 +2444,32 @@ class ReportToStdoutIsStdout(unittest.TestCase):
             self.assertEqual(to_stdout.stdout, fh.read())
 
 
+class AnUntrackedFileIsInvisibleToADiffAgainstHead(unittest.TestCase):
+    """`--intends-all` listed only what `git diff HEAD` could see, and a new file is in no diff.
+
+    A sibling repository pushed a commit whose changelog described a module and a test, neither of
+    which was in it, while its staging check said "nothing to commit" over both files sitting
+    untracked. The untracked set is asked for separately now.
+    """
+
+    def test_a_new_file_that_is_not_staged_fails_intends_all(self):
+        import tempfile
+        root = tempfile.mkdtemp()
+        run = lambda *a: subprocess.run(["git", "-C", root] + list(a), capture_output=True, text=True)
+        run("init", "-q", "-b", "main")
+        run("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one")
+        with open(os.path.join(root, "brand-new.txt"), "w", encoding="utf-8") as fh:
+            fh.write("new\n")
+        check = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "check_staged.py"),
+                                "--intends-all", "--root", root], capture_output=True, text=True)
+        self.assertEqual(check.returncode, 1, check.stdout + check.stderr)
+        self.assertIn("brand-new.txt is new and not staged", check.stderr)
+        run("add", "brand-new.txt")
+        after = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "check_staged.py"),
+                                "--intends-all", "--root", root], capture_output=True, text=True)
+        self.assertEqual(after.returncode, 0, after.stdout + after.stderr)
+
+
 class TheStampSaysWhatItNames(unittest.TestCase):
     """The field is `generated_from_commit`, because "one behind" is what a stamp is, not a lag.
 

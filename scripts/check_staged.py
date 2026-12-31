@@ -29,6 +29,9 @@ Fixes in this copy, each one found in a real repository after the previous copy 
    call here reads with core.quotePath=false.
 4. Bare mode called `git hash-object` on a path deleted from the working tree but not staged,
    which raises. That state is now named.
+5. `--intends-all` built its list from `git diff HEAD --name-only`, which cannot list a file HEAD
+   has never heard of, so a brand-new file was invisible and the check passed over it. The
+   untracked set is now asked for separately with `git status --porcelain`.
 
 The pass line counts what it examined and names any deletion, so a deletion is visible rather
 than silent.
@@ -122,7 +125,17 @@ def main(argv: list[str] | None = None) -> int:
         # base: once the work is staged it is empty, so a pre-commit hook built on it compares
         # nothing and passes. That bug was in the shipped version of this file.
         changed = git("diff", "HEAD", "--name-only").splitlines()
-        intended.extend(p for p in changed if p not in intended)
+        # A diff against HEAD cannot see a file HEAD has never heard of: a brand-new file is not in
+        # HEAD, so it appears in no diff, and this check said "nothing to commit" over a tree
+        # holding two untracked files. That is the worst kind of reassurance - the strong sentence
+        # printed over a gap - and it happened in a sibling repository tonight. The untracked set is
+        # asked for separately, because deriving everything from a diff is the assumption that broke.
+        untracked = [line[3:].strip().strip('"')
+                     for line in git("status", "--porcelain").splitlines()
+                     if line.startswith("??")]
+        for path in changed + untracked:
+            if path not in intended:
+                intended.append(path)
     if not intended and not args.intends_all:
         # Bare invocation happens in the repo-wide check sweep, where there is no commit to
         # check. Rather than reporting nothing to do (the "0 checks, ok" failure mode), compare
