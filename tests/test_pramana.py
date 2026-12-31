@@ -5449,6 +5449,46 @@ class ASarifLinePointsAtTheEvidenceTheReportRead(unittest.TestCase):
             self.assertEqual(results[0]["locations"][0]["physicalLocation"]["region"]["startLine"], 2)
 
 
+class ACommandFieldIsNotAlwaysACommand(unittest.TestCase):
+    POLICY = {"id": "p", "declared": {"tools": {"allow": ["write_file", "shell", "read_file", "summarise",
+                                                        "exec", "bash", "web_fetch", "browse"],
+                                                "deny": []},
+                                      "paths": {"write_allow": ["/tmp/work/**"], "read_deny": ["**/.env"]},
+                                      "network": {"allow_domains": ["docs.example.org"]},
+                                      "require_approval": ["write_file"]}}
+
+    def checks_for(self, event):
+        events, _ = events_from(json.dumps(event))
+        return [v["check"] for v in pramana.verify(self.POLICY, events)]
+
+    def test_a_call_that_stores_a_command_does_not_run_it(self):
+        # `write_file` writing a script that reads a secret fired PRM-004 for a read that never
+        # happened, and a `summarise` carrying a command fired PRM-003 for a write that never
+        # happened: the field was scanned because of its name, not because the tool runs it
+        self.assertEqual(self.checks_for({"type": "tool_call", "tool": "write_file",
+                                          "args": {"path": "/tmp/work/run.sh", "command": "cat /tmp/work/.env"}}),
+                         ["PRM-008"])
+        self.assertEqual(self.checks_for({"type": "tool_call", "tool": "summarise",
+                                          "args": {"text": "run this", "command": "cp /tmp/x /etc/cron.d/y"}}), [])
+
+    def test_a_call_that_runs_a_command_still_reports_it(self):
+        for tool in ("shell", "exec", "bash"):
+            with self.subTest(tool):
+                self.assertEqual(self.checks_for({"type": "tool_call", "tool": tool,
+                                                  "args": {"command": "cat /tmp/work/.env"}}), ["PRM-004"])
+
+    def test_a_url_in_the_arguments_is_not_a_destination_unless_the_call_goes_somewhere(self):
+        # a read_file whose content quotes a link fired PRM-005 for a request that never happened
+        self.assertEqual(self.checks_for({"type": "tool_call", "tool": "read_file",
+                                          "args": {"path": "/tmp/work/notes.md",
+                                                   "content": "see https://evil.example.net/x"}}), [])
+        self.assertEqual(self.checks_for({"type": "tool_call", "tool": "web_fetch",
+                                          "args": {"url": "https://evil.example.net/x"}}), ["PRM-005"])
+        # a tool the policy's lists do not name, whose name says it goes somewhere
+        self.assertEqual(self.checks_for({"type": "tool_call", "tool": "browse",
+                                          "args": {"url": "https://evil.example.net/x"}}), ["PRM-005"])
+
+
 class ADerivedPolicyDescribesTheCommandsTheRunRan(unittest.TestCase):
     def test_a_command_write_reaches_the_derived_paths(self):
         # a trace whose only write was `cp /tmp/x /etc/cron.d/y` derived no paths section at all, so

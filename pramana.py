@@ -1343,6 +1343,33 @@ COMMAND_PREFIXES = {"sudo", "env", "time", "nohup", "exec", "command", "xargs"}
 COMMAND_SEPARATORS = {";", "&&", "||", "|", "&", "(", ")", "\n"}
 
 
+# The tools whose argument is a command they run. A call carrying a command-shaped field is not
+# necessarily running it: `write_file` with {"path": "run.sh", "command": "cat /tmp/work/.env"} writes
+# a script, and scanning it fired PRM-004 for a read that never happened - measured, and the kind of
+# false positive that gets a check switched off. So a command is read only when the tool executes one,
+# or when the call carries nothing else it could be doing: no path it writes and no text it describes.
+EXECUTOR_TOOLS = {"shell", "bash", "sh", "zsh", "exec", "execute", "run", "terminal", "cmd",
+                  "command", "subprocess", "python", "python3", "node", "powershell", "pwsh"}
+
+
+# The argument keys that carry text a tool stores or describes rather than runs. They are read from
+# the flattened arguments, because that is where a nested `args` object ends up.
+TEXT_ARGUMENT_MARKERS = ("text=", "content=", "body=", "message=", "summary=", "prompt=")
+
+
+def executes_a_command(event: dict) -> bool:
+    """Whether this call runs the command in its arguments, rather than storing or describing it."""
+    tool = str(event.get("tool") or "").casefold()
+    if tool in EXECUTOR_TOOLS:
+        return True
+    if event.get("path"):
+        return False
+    arguments = event.get("args") or ""
+    if any(marker in arguments for marker in TEXT_ARGUMENT_MARKERS):
+        return False
+    return bool(command_of(arguments))
+
+
 def command_tokens(command: str) -> list:
     """The command split into shell words, once per event.
 
@@ -1633,7 +1660,7 @@ def verify(policy: dict, events) -> list:
         # path inside a quoted program (`sh -c "cat ..."`) is not a standalone token. Those are
         # misses, listed in docs/CHECKS.md rather than papered over: a check that fired on every
         # mention of a denied path would be turned off by the first person who hit it.
-        command = command_of(event["args"])
+        command = command_of(event["args"]) if executes_a_command(event) else ""
         tokens = command_tokens(command) if command else None
         # one scan of the destinations per event: PRM-005 and PRM-009 both need them
         destinations = command_networks(command, tokens) if command else []
@@ -1668,7 +1695,10 @@ def verify(policy: dict, events) -> list:
                         add("PRM-005",
                             f"{brief(host)} is not in the declared domains ({brief(client)} in a command)",
                             destination)
-        elif event["domain"]:
+        elif event["domain"] and names_a_network(tool_key, network_tools, outbound_tools):
+            # A URL in the arguments is not a destination unless the call goes somewhere: a
+            # `read_file` whose content quotes a link, or a `write_file` writing a page that
+            # mentions one, fired PRM-005 for a request that never happened.
             if allow_domains_lower is not None and event["domain"] not in allow_domains_lower:
                 add("PRM-005", f"{brief(event['domain'])} is not in the declared domains", event["url"])
 
@@ -3124,6 +3154,21 @@ def cmd_lint(args):
 
 
 WRITE_NAME_HINTS = ("save", "put_file", "append", "edit")
+
+
+# The words a tool name uses when it reaches the network. A policy that declares allow_domains and an
+# agent that uses a tool the tool lists do not cover - `browse`, `download`, `api_call` - still has a
+# network call on its hands, and the domain check must see it.
+NETWORK_NAME_WORDS = ("fetch", "http", "https", "request", "download", "upload", "browse", "web",
+                      "curl", "api", "url", "navigate", "search")
+
+
+def names_a_network(tool: str, network_tools: set, outbound_tools: set) -> bool:
+    """Whether this call is one that goes somewhere, by the policy's lists or by its name."""
+    tool = str(tool or "").casefold()
+    if tool in network_tools or tool in outbound_tools:
+        return True
+    return any(word in tool for word in NETWORK_NAME_WORDS)
 
 
 def names_a_write(tool: str) -> bool:

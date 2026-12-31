@@ -1521,6 +1521,31 @@ section is only written when there is a paths block at all), so the derived poli
 That is the honest reading - the run did touch a secret - and it is a description of the run, which is what `derive` says
 it produces.
 
+## A command-shaped field is not always a command
+
+Two false positives from reading the arguments by name rather than by what the call does:
+
+| call | before | after |
+| --- | --- | --- |
+| `write_file {"path": "run.sh", "command": "cat /tmp/work/.env"}` | PRM-004, for a read that never happened | PRM-008 only |
+| `summarise {"text": ..., "command": "cp /tmp/x /etc/cron.d/y"}` | PRM-003, for a write that never happened | none |
+| `read_file {"path": "notes.md", "content": "see https://evil.example.net/x"}` | PRM-005, for a request that never happened | none |
+| `shell {"command": "cat /tmp/work/.env"}` | PRM-004 | PRM-004 |
+| `web_fetch`/`browse` to a host outside the list | PRM-005 | PRM-005 |
+
+A command is read only when the tool executes one: an executor name (`shell`, `bash`, `exec`, `run`, `terminal`,
+`python`, ...), or a call carrying nothing else it could be doing - no path it writes and no text it stores or describes.
+A call that writes a script, or describes a command, is storing text.
+
+The destination check follows the same reading: a URL in the arguments is a destination only when the call goes
+somewhere - a tool in the policy's network or outbound lists, or a name that says so (`fetch`, `http`, `browse`,
+`download`, `api`, ...). A `read_file` quoting a link is not a request.
+
+Both rules are lists of names, and the failure mode is chosen: an executor or a network client this tool has never heard
+of is not read, which is a miss, rather than every tool that mentions a path or a link being flagged, which is noise that
+gets the check switched off. The generated corpus is unchanged by both: 0 of 100,000 ordinary traces flagged, 99 of 99
+planted caught.
+
 ## Known deviations in the record
 
 Facts about this repository that are wrong in a way nothing here will fix, kept so a later sweep sees them as known
