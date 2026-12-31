@@ -66,6 +66,11 @@ def main() -> int:
         print("a pinned commit that does not exist is a claim nothing can check: restore the commit, "
               "move the pin to the rewritten one, or list it in %s with the reason" % ALLOWED)
         return 1
+    if not seen:
+        # A sweep that examined nothing is not coverage: a guard whose pattern matches nothing looks
+        # exactly like a guard whose pattern is wrong. Zero is "cannot decide", not a pass.
+        print("examined no pinned commits at all - this is not a pass", file=sys.stderr)
+        return 3
     print("%d pinned commit sha(s), every one an object in this repository" % seen)
     return 0
 

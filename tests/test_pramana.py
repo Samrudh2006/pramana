@@ -2444,6 +2444,50 @@ class ReportToStdoutIsStdout(unittest.TestCase):
             self.assertEqual(to_stdout.stdout, fh.read())
 
 
+class AGuardThatExaminedNothingIsNotAPass(unittest.TestCase):
+    """A sweep whose pattern matches nothing looks exactly like a sweep whose pattern is wrong.
+
+    A sibling lane ported a guard whose phrase occurred nowhere in its repository: it examined zero
+    branches and would have read as coverage. Every sweeping guard here now says how many things it
+    examined, and zero is "cannot decide" rather than a pass.
+    """
+
+    def test_page_hashes_with_no_hash_is_not_a_pass(self):
+        import tempfile
+        root = tempfile.mkdtemp()
+        with open(os.path.join(root, "index.html"), "w", encoding="utf-8") as fh:
+            fh.write("<html><body>no hashes here</body></html>\n")
+        with open(os.path.join(root, "build.json"), "w", encoding="utf-8") as fh:
+            fh.write("{}\n")
+        # the script reads the repository it lives in, so the copy goes into the fixture: running the
+        # one in this tree would check this tree's page and pass for the wrong reason
+        import shutil
+        os.makedirs(os.path.join(root, "scripts"))
+        shutil.copy(os.path.join(HERE, "scripts", "check_page_hashes.py"),
+                    os.path.join(root, "scripts", "check_page_hashes.py"))
+        result = subprocess.run([sys.executable, os.path.join(root, "scripts", "check_page_hashes.py")],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("not a pass", result.stderr)
+
+    def test_pinned_commits_with_no_pin_is_not_a_pass(self):
+        import tempfile, shutil
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "scripts"))
+        shutil.copy(os.path.join(HERE, "scripts", "check_pinned_commits.py"),
+                    os.path.join(root, "scripts", "check_pinned_commits.py"))
+        with open(os.path.join(root, "notes.md"), "w", encoding="utf-8") as fh:
+            fh.write("nothing pinned here\n")
+        run = lambda *a: subprocess.run(["git", "-C", root] + list(a), capture_output=True, text=True)
+        run("init", "-q", "-b", "main")
+        run("add", "-A")
+        run("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "one")
+        result = subprocess.run([sys.executable, os.path.join(root, "scripts", "check_pinned_commits.py")],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("not a pass", result.stderr)
+
+
 class TheUnreadableObjectTestIsNotAListOfMessages(unittest.TestCase):
     """Two literal git messages used to be the whole test for "could not read the object".
 

@@ -10,7 +10,8 @@ and the animation was simply gone.
     python3 scripts/check_hero_script.py            # exit 0 when the script draws a frame
     python3 scripts/check_hero_script.py FILE       # the same, for another copy
 
-node is needed to run it. A gate that cannot run is not a pass, so a missing node is exit 2
+node is needed to run it. A gate that cannot run is not a pass, so a missing node is exit 3
+(cannot decide), never 2: 2 belongs to argparse and to nothing else
 with a sentence saying so rather than a quiet skip.
 """
 
@@ -29,9 +30,11 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     node = shutil.which("node")
     if not node:
+        # 3, not 2: the question could not be asked, and 2 belongs to argparse alone - a wrapper that
+        # tests rc == 2 would read this as its own bad invocation
         print("node is not installed, so hero.js could not be run: install node to run this gate",
               file=sys.stderr)
-        return 2
+        return 3
     smoke = os.path.join(HERE, "scripts", "hero-runtime-test.js")
     target = argv[0] if argv else os.path.join(HERE, "hero.js")
     if not os.path.exists(target):

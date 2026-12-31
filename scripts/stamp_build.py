@@ -115,8 +115,9 @@ def main(argv: list[str]) -> int:
 
     foreign = foreign_changes()
     if foreign:
+        # the tree is wrong, and the message names what: 1, not 2. 2 is argparse's and nothing else's
         print("error: %s" % foreign, file=sys.stderr)
-        return 2
+        return 1
 
     html = io.open(PAGE, encoding="utf-8").read()
     if not META.search(html):

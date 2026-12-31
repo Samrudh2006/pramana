@@ -49,6 +49,12 @@ def main() -> int:
         print("a hash in the markup that the record does not hold is a hash that describes nothing: "
               "regenerate the page from the record, or list it in %s with the reason it is there" % ALLOWED)
         return 1
+    if not tokens:
+        # a page with no hash in its markup at all is a different world from a page whose hashes
+        # agree, and printing success over it would be the strongest sentence over a gap
+        print("the page carries no hash at all, so there is nothing to check - this is not a pass",
+              file=sys.stderr)
+        return 3
     print("%d hash(es) in the page, all of them in the record%s"
           % (len(tokens), (" or listed in %s" % ALLOWED) if allowed else ""))
     return 0

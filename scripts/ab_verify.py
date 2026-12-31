@@ -56,8 +56,9 @@ def main() -> int:
     result = subprocess.run(["git", "-C", HERE, "show", "%s:pramana.py" % args.old],
                             capture_output=True, text=True)
     if result.returncode != 0:
+        # the object is absent, not the invocation wrong: cannot decide
         print("cannot read pramana.py at %s: %s" % (args.old, result.stderr.strip()))
-        return 2
+        return 3
     root = tempfile.mkdtemp(prefix="pramana-ab-")
     old_path = os.path.join(root, "pramana_old.py")
     with open(old_path, "w", encoding="utf-8") as fh:

@@ -591,3 +591,33 @@ argument`), and any other non-zero exit is git failing to read rather than the f
 The same shape, found in a sibling repository the same night: a guard matching the single literal
 "unverified:" missed a branch printing "skip repo: bad ref" and returning 0. Match the shape, not the
 sentence you happened to write.
+
+## A guard that examined nothing is not a pass
+
+A sibling lane ported a guard whose phrase occurred nowhere in its repository: it examined zero
+branches and would have read as coverage. The same shape arrived here with the new sweeps, so every
+sweeping guard prints how many things it examined, and zero is "cannot decide" - exit 3, which
+`check_all` prints as skipped - rather than a pass.
+
+`check_page_hashes.py` with no hash in the page, `check_pinned_commits.py` with no pin, and
+`check_readme_row_numbers.py` with no row carrying a source and a number all refuse to print success.
+A guard with a floor of zero protects nothing, and a guard whose pattern happens to match nothing is
+indistinguishable from a guard whose pattern is wrong.
+
+## Exit codes: 0 verified, 1 wrong, 2 argparse, 3 cannot decide
+
+- **0** the question was asked and the answer is good.
+- **1** the thing is wrong, and the message names what.
+- **2** usage error: a bad flag, a bad path argument, a missing argument - what argparse returns, and
+  nothing else. A script that invents 2 for "could not read" collides with the one code every caller
+  already reads as "I invoked this wrong".
+- **3** cannot decide: the question could not be asked - node not installed, a ref absent from the
+  clone, a shallow history, no identity configured and nothing staged.
+
+`check_all` prints 3 and 75 as skipped and counts anything else as a failure; a caller that retries
+tests 3 specifically, not "anything that is not 0 or 1".
+
+Corrected here 2026-12-31: `check_hero_script.py` returned 2 for a missing node and
+`ab_verify.py` returned 2 for a ref it could not read - both cannot-decide, both now 3 - and
+`stamp_build.py` returned 2 for a tree holding changes that are not the stamp, which is a wrong tree
+rather than a wrong invocation, now 1. The path-argument cases keep 2, which the table allows.
