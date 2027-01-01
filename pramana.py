@@ -4553,14 +4553,29 @@ def build_parser() -> argparse.ArgumentParser:
     `main` was the only place this existed, so a test could not ask the parser which commands
     take evidence - it had to hard-code the list, which is the list it was meant to check.
     """
-    ap = argparse.ArgumentParser(prog="pramana", description="Deterministic policy drift verifier for AI agents.")
+    # The exit contract is the thing a CI reader needs and the thing `--help` never said: the page
+    # documents it, and a person at a terminal looks here first.
+    ap = argparse.ArgumentParser(
+        prog="pramana",
+        description="Deterministic policy drift verifier for AI agents.",
+        epilog="exit status: 0 within policy, 1 drift at or above --fail-on, 2 usage, 3 cannot decide "
+               "(evidence that will not parse, records it could not classify, or no evidence at all). "
+               "The page at https://samrudh2006.github.io/pramana/ and docs/CHECKS.md state the same "
+               "contract, and the checks behind it.",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"pramana {VERSION}")
     sub = ap.add_subparsers(dest="command")
 
-    v = sub.add_parser("verify", help="verify evidence against a declared policy")
+    v = sub.add_parser(
+        "verify", help="verify evidence against a declared policy",
+        epilog="exit status: 0 within policy, 1 drift at or above --fail-on, 2 usage, 3 cannot decide. "
+               "A clean verdict means the checks that could fire did not; --coverage names the ones that "
+               "had nothing to compare against.",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     v.add_argument("policy")
     v.add_argument("evidence")
-    v.add_argument("--json", action="store_true")
+    v.add_argument("--json", action="store_true",
+                   help="emit the report JSON on stdout, the same bytes the page's report text carries")
     v.add_argument("--report", default=None, help="write the report JSON here")
     v.add_argument("--fail-on", default="informational", choices=SEVERITIES + ["none"],
                    help="lowest severity that fails the run; none reports without failing")

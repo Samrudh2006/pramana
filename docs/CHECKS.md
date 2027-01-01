@@ -1893,6 +1893,14 @@ run whose event indices are wrong.
 
 Found by pointing `verify` at a folder rather than a file, which is what a reader with more than one export does.
 
+## The exit contract is in `--help`
+
+The page documents what each exit status means; the command line did not, and a person at a terminal looks there first.
+`pramana --help` and `pramana verify --help` now close with the same sentence the page carries - 0 within policy, 1 drift
+at or above `--fail-on`, 2 usage, 3 cannot decide - and `--json` has a line saying it emits the report JSON rather than
+leaving a bare flag in the list. Found by reading `verify --help` the way a stranger would: most flags already explained
+themselves, the exit codes and `--json` did not.
+
 ## Every figure on the page has an owner
 
 The sibling guard asks whether every README figure reaches a reader. This one asks the other half: whether every figure a
