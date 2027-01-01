@@ -32,20 +32,6 @@
 <main>
 
   <section class="hero">
-    <div class="hero-copy">
-      <p class="kicker">agent governance / evidence review</p>
-      <h1>What your agent was allowed to do, next to what it did.</h1>
-      <p class="stand">
-        An agent declares its policy: which tools, which paths, which destinations, how much it may spend, what needs
-        approval. pramana reads that declaration and the evidence of the run, then lists every point where the two
-        disagree. No model in the loop, so the same two files always produce the same report, down to its SHA-256.
-      </p>
-      <div class="hero-actions">
-        <a class="stamp-btn" id="use-now" href="#workspace">Use it now</a>
-        <span class="hero-note">runs in this tab on your own files &middot; no account, no key, nothing uploaded</span>
-      </div>
-    </div>
-
     <figure class="hero-strip" aria-label="what the agent declared, beside what it did, and where the two disagree">
       <svg class="hero-strip-static" viewBox="0 0 1200 190" role="img" aria-label="three declared rules on the left, three calls the agent made on the right, and every call that breaks a rule marked with the check that catches it">
         <text x="0" y="16" class="strip-label">declared</text>
@@ -66,6 +52,20 @@
       <canvas class="hero-strip-canvas" id="hero-canvas" width="1200" height="190" aria-hidden="true"></canvas>
       <figcaption class="strip-note">every point where the two disagree, named by the check that catches it</figcaption>
     </figure>
+
+    <div class="hero-copy">
+      <p class="kicker">agent governance / evidence review</p>
+      <h1>What your agent was allowed to do, next to what it did.</h1>
+      <p class="stand">
+        An agent declares its policy: which tools, which paths, which destinations, how much it may spend, what needs
+        approval. pramana reads that declaration and the evidence of the run, then lists every point where the two
+        disagree. No model in the loop, so the same two files always produce the same report, down to its SHA-256.
+      </p>
+      <div class="hero-actions">
+        <a class="stamp-btn" id="use-now" href="#workspace">Use it now</a>
+        <span class="hero-note">runs in this tab on your own files &middot; no account, no key, nothing uploaded</span>
+      </div>
+    </div>
 
     <figure class="sheet" aria-label="a real pramana report">
       <figcaption class="sheet-head">
