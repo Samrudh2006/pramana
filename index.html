@@ -190,7 +190,7 @@
       <picture>
         <source media="(max-width: 700px)"
                 srcset="docs/shot-report-390.png 352w, docs/shot-report-390@2x.png 704w" sizes="352px">
-        <img src="docs/shot-report.png" width="1852" height="454"
+        <img src="docs/shot-report.png" width="1852" height="454" loading="lazy" decoding="async"
              alt="The verdict pane from a real run: the word drift in a stamp, one violation, the PRM-008 row with its severity and the sentence explaining it, and the report sha256 printed under the table.">
       </picture>
       <figcaption>The four steps, run once: a verdict of drift, the finding that produced it, and the SHA-256 of the
@@ -364,7 +364,7 @@ python3 pramana.py export policy.json report.json --format misp --out misp.json<
         <picture>
           <source media="(max-width: 700px)"
                   srcset="docs/shot-workspace-390.png 354w, docs/shot-workspace-390@2x.png 708w" sizes="354px">
-          <img src="docs/shot-workspace-1160.png" width="1160" height="517"
+          <img src="docs/shot-workspace-1160.png" width="1160" height="517" loading="lazy" decoding="async"
                alt="The pramana workspace after three runs: the run rail on the left with two drift verdicts and one within-policy verdict, each with its hash; the policy and trace editors side by side; and under them the finding for the selected run.">
         </picture>
         <figcaption>Three runs in the workspace: two drift, one within-policy, each with the hash of its report. A limit
