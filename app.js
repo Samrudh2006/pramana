@@ -890,4 +890,22 @@
   if (!meta || !el) return;
   var sha = (meta.getAttribute('content') || '').trim();
   if (sha && sha !== 'dev') { el.textContent = sha.slice(0, 7); el.title = sha; }
+  /* A commit alone does not say how old the page is, or which verifier it loads. build.json
+     carries both, so the same line says them too; if that fetch fails the line still names the
+     commit, which is the part the page already knows for itself. */
+  var more = document.getElementById('build-more');
+  if (!more) return;
+  fetch('build.json', { cache: 'no-store' }).then(function (r) {
+    return r.ok ? r.json() : null;
+  }).then(function (b) {
+    if (!b) return;
+    var parts = [];
+    if (b.generated_at) parts.push(String(b.generated_at).replace('T', ' ').replace('Z', ' UTC'));
+    if (b.pramana_sha256) {
+      parts.push('verifier ' + b.pramana_sha256.slice(0, 7));
+      more.title = 'the verifier this page fetches, sha256 ' + b.pramana_sha256;
+    }
+    if (!parts.length) return;
+    more.textContent = ' \u00b7 ' + parts.join(' \u00b7 ');
+  }).catch(function () {});
 })();

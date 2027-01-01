@@ -27,6 +27,7 @@ A checker that cannot see this repository can read the same fact:
 
 from __future__ import annotations
 
+import datetime
 import io
 import json
 import os
@@ -191,6 +192,10 @@ def main(argv: list[str]) -> int:
         # that the pramana.py the page loads is the one this build recorded - a key that resolves to
         # a 200 can still serve a different bundle
         "pramana_sha256": content_sha256(io.open(os.path.join(HERE, "pramana.py"), "rb").read()),
+        # when this record was written, so the page can say not just which build but how old it
+        # is: a commit alone cannot distinguish a page built this morning from one built a week
+        # ago and left alone, and those are different answers to "is this current".
+        "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "note": ("the pages were generated from generated_from_commit; the commit that carries this "
                  "record is the one after it, which is what a stamp is"),
     }
