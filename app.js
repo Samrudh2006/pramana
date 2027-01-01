@@ -238,7 +238,7 @@
         "hash after renaming the evidence", "three timestamped events, files named forward and then in reverse", "python3 measure.py"],
       [(m.load.small || {}).milliseconds !== undefined ? m.load.small.milliseconds + " ms" : "not measured",
         num(((m.load.small || {}).events) || 0) + " events verified",
-        "a trace the size of one agent's session, which is what a reader deciding whether to run this on their own evidence is looking at; the two rows below show how the cost grows from here" + loadCondition(m.load.small || {}), "python3 measure.py"],
+        "a trace the size of one agent's session, which is what a reader deciding whether to run this on their own evidence is looking at; the rows below show how the cost grows from here" + loadCondition(m.load.small || {}), "python3 measure.py"],
       [m.load.milliseconds + " ms", num(m.load.events) + " events verified", "generated timing trace, " + m.load.agents + " agents, seed " + m.load.seed + ", " + num(m.load.events_per_second) + " events/s" + loadCondition(m.load), "python3 measure.py"],
       [(m.shell || {}).milliseconds !== undefined ? m.shell.milliseconds + " ms" : "not measured",
         num(((m.shell || {}).events) || 0) + " shell commands verified",
