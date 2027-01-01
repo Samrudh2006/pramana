@@ -2152,3 +2152,29 @@ Both looked convincing for a while, and the next person to touch a timing here w
   the time was 0.3 to 0.5 on one core, and the same tree measured 179 ms once the machine was quiet.
   A figure taken under load is a figure about the machine; `measure.py` refuses above 0.30, and the
   refusal is the point rather than an obstacle.
+
+### A pipe reports the exit status of the last command, not the one you asked about
+
+Found 2027-01-01 by raising a false alarm on this tool. `verify` over a folder holding one readable
+file and two unreadable ones prints "partial evidence", and the run was read as exit 0: a partial
+read reporting success, which is the failure this file exists to prevent. It was not. The command was
+`... | head -8`, and `$?` was `head`'s status. Run without the pipe the same command exits 3, and
+with `--allow-parse-errors` exits 0, exactly as documented.
+
+The trap belongs here rather than in a transcript because every check written against a piped command
+has it: `| head`, `| jq`, `| tee` all return their own status. A guard that reads `$?` through a pipe
+is a guard that agrees with itself.
+
+### What this pass checked and found nothing in
+
+Recorded so the next person does not repeat it and so a later regression has a baseline.
+
+- Baseline semantics: a baseline is a multiset of `(check, agent, tool, detail)` counts, not
+  positions. One denied shell call in the baseline leaves a second denied call as new (exit 1), a
+  different denied command counts as unchanged, and a different violation is new. A baseline from
+  another policy is refused by digest.
+- Partial evidence: a folder with unreadable files exits 3, and 0 only with `--allow-parse-errors`.
+  `evidence.complete` is false and `parse_errors` names them.
+- Write failures: `--report` and `--out` aimed at a directory or a read-only path exit 2 with the
+  reason, and a file that is not a report is refused by name rather than exported as an empty one.
+- `export` with zero findings writes a valid SARIF log with zero results and exit 0.
