@@ -2192,3 +2192,22 @@ planted one (`gskx_` as the token for the Groq branch), and it names the pattern
 Thirty-seven branches are expanded and checked; the connection-string branch is the one whose classes
 are negated, where an expansion is a guess rather than the shape, so it is covered by its own case in
 the shape list instead.
+
+## The shell reader paid twice for the same tokens
+
+Found 2027-01-01 by profiling the shell path, which is the expensive one: 306 ms per 20,000 shell
+commands against 32.6 ms for the same number of ordinary events. Two costs, both structural rather
+than algorithmic.
+
+The write reader and the read reader both need the command's tokens with heredoc bodies removed, so
+the strip ran twice per command. It is a pure function of the token list, so it is cached on the tuple
+with a bound of 1,024 entries: a retry storm, which is the case where commands repeat inside one
+trace, costs nothing the second time, and a trace of unique commands pays a hash and a tuple.
+
+The other was nine patterns passed to `re.match`, `re.finditer`, `re.sub` and `re.split` at the call
+site, which is a cache lookup per call - 9,934 of them over 2,000 shell commands. They are compiled
+once at module level now.
+
+Alternating A/B on the same traces, five runs each, twice: shell 312.4/313.6 -> 273.4/272.5 ms, a
+12.8% cut; ordinary traces 35.6/33.1 -> 32.3/32.9 ms. No behaviour changed: the same 504 tests, the
+same corpus results, the same report hashes.

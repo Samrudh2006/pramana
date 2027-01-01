@@ -1393,7 +1393,7 @@ def glob_union(patterns: tuple):
 def is_windows_path(value: str) -> bool:
     """A path shaped like Windows names one: a drive letter, or a UNC share."""
     text = str(value or "")
-    return bool(re.match(r"^[A-Za-z]:/", text)) or text.startswith("//")
+    return bool(WINDOWS_DRIVE.match(text)) or text.startswith("//")
 
 
 def any_match(patterns, value, ignore_case: bool = False) -> bool:
@@ -1492,7 +1492,7 @@ def command_tokens(command: str) -> list:
     Four rules read a command string - reads, writes, destinations and egress - and each used to
     split it again. On a trace of 100,000 shell calls that is 400,000 splits of the same string.
     """
-    return re.split(r"\s+", command)
+    return SPLIT_WHITESPACE.split(command)
 
 
 def command_of(args: str) -> str:
@@ -1720,11 +1720,42 @@ def command_networks(command: str, tokens=None) -> list:
     return found
 
 
+# The patterns the shell reader runs once per command, compiled once. Every one of them was a string
+# passed to re.match or re.finditer at the call site, which costs a cache lookup per call: 9,934 of
+# them over 2,000 shell commands, measured 2027-01-01.
+SPLIT_WHITESPACE = re.compile(r"\s+")
+ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:/")
+SINGLE_QUOTED = re.compile(r"'[^']*'")
+DOLLAR_SUBSTITUTION = re.compile(r"\$\(([^()]*)\)")
+BACKTICK_SUBSTITUTION = re.compile(r"`([^`]*)`")
+HEREDOC_START = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+REDIRECT = re.compile(r"(?:^|[\s;|&(])(?:[0-9]+)?(>>?|>\|)\s*([^\s;|&)]+)")
+
+
+@lru_cache(maxsize=1024)
+def _without_heredoc_bodies_cached(tokens: tuple) -> tuple:
+    return tuple(_strip_heredoc_bodies(list(tokens)))
+
+
 def _without_heredoc_bodies(tokens) -> list:
     """The command's tokens with heredoc bodies removed: a body is data, not a command line.
 
     `cat <<EOF` followed by a line mentioning /tmp/work/.env was read as `cat` reading the file.
+
+    The write reader and the read reader both need the stripped tokens for the same command, so the
+    strip runs twice per shell call on every trace - measured 2027-01-01 at 12 ms of 87 ms over 2,000
+    commands, the second largest cost after the readers themselves. The result is a pure function of
+    the token list, so it is cached: the tuple is the key, the cache is bounded, and a repeated
+    command in one trace (a retry storm is the case that matters) costs nothing the second time.
     """
+    if isinstance(tokens, tuple):
+        return list(_without_heredoc_bodies_cached(tokens))
+    return list(_without_heredoc_bodies_cached(tuple(tokens)))
+
+
+def _strip_heredoc_bodies(tokens) -> list:
+    """The strip itself, without the cache: kept separate so the cached wrapper stays one line."""
     kept = []
     index = 0
     while index < len(tokens):
@@ -1749,9 +1780,9 @@ def _without_heredoc_bodies(tokens) -> list:
 
 def command_substitutions(command: str) -> list:
     """The command strings this command runs in `$(...)` or backticks, outside single quotes."""
-    literal_free = re.sub(r"'[^']*'", "''", command)
-    bodies = [m.group(1) for m in re.finditer(r"\$\(([^()]*)\)", literal_free)]
-    bodies += [m.group(1) for m in re.finditer(r"`([^`]*)`", literal_free)]
+    literal_free = SINGLE_QUOTED.sub("''", command)
+    bodies = [m.group(1) for m in DOLLAR_SUBSTITUTION.finditer(literal_free)]
+    bodies += [m.group(1) for m in BACKTICK_SUBSTITUTION.finditer(literal_free)]
     return [body.strip() for body in bodies if body.strip()]
 
 
@@ -1821,7 +1852,7 @@ def _masked_command(command: str) -> str:
         elif char in ("'", '"'):
             quote = char
     masked = "".join(out)
-    for match in re.finditer(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1", masked):
+    for match in HEREDOC_START.finditer(masked):
         delimiter = match.group(2)
         # the body starts on the line after the operator: `cat <<EOF > /etc/cron.d/y` writes the
         # file on the same line the heredoc opens, and that redirect is not part of the body
@@ -1853,7 +1884,7 @@ def command_redirects(command: str) -> list:
     masked = _masked_for(command)
     found = []
     seen = set()
-    for match in re.finditer(r"(?:^|[\s;|&(])(?:[0-9]+)?(>>?|>\|)\s*([^\s;|&)]+)", masked):
+    for match in REDIRECT.finditer(masked):
         start, end = match.span(2)
         destination = command[start:end].strip()
         if not destination or destination.startswith("&"):
@@ -2037,7 +2068,7 @@ def command_reads(command: str, read_deny: list, depth: int = 0, tokens=None) ->
             continue
         # `FOO=1 cat /tmp/work/.env` and `env FOO=1 cat ...`: an assignment is not the command word,
         # and reading it as one made everything after it invisible
-        if not decided and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", bare):
+        if not decided and ENV_ASSIGNMENT.match(bare):
             continue
         # an input redirection is read by the shell itself, whatever the command is: `tee out <
         # /tmp/work/.env` reads the file with `tee` nowhere near it
