@@ -1,0 +1,4 @@
+{
+  "_note": "Figures on the page that come from no file in results/, each with the reason it belongs to the page rather than to a measurement. An entry for a figure that is no longer on the page fails the guard, so this list cannot outlive its reason. Everything not listed here must appear in results/*.json.",
+  "_empty": "nothing is declared today: every figure on the page is in results/*.json"
+}

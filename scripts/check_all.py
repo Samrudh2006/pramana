@@ -82,6 +82,9 @@ GUARDS = [
     # README and the page are two artefacts and neither proves the other: a figure can be published
     # in the files and missing from the page, which is what happened to the shell-command timing
     ("every README figure is on the page or declared", ["scripts/check_readme_figures_on_page.py"]),
+    # the other half of the same surface: every figure a reader meets on the page came from a file
+    # that produces it, so a stale value typed into the markup cannot sit there with every guard green
+    ("every figure on the page has an owner", ["scripts/check_page_numbers_have_owners.py"]),
 ]
 
 # The guards in `scripts/check_*.py` this runner does not run, each with where it runs instead.

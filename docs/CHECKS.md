@@ -1893,6 +1893,36 @@ run whose event indices are wrong.
 
 Found by pointing `verify` at a folder rather than a file, which is what a reader with more than one export does.
 
+## Every figure on the page has an owner
+
+The sibling guard asks whether every README figure reaches a reader. This one asks the other half: whether every figure a
+reader meets came from somewhere. A page can carry a number no record holds - a stale value typed into the markup, a
+percentage from an older measurement - with every other guard green, because they read README and `docs/` and never the
+page. A served page carrying `2.62%` while its own table said `1.05%` is the defect this exists for.
+
+What counts as a figure: a number with a unit a reader reads as a measurement - `31.1 ms`, `12.19 s`, `5.39x`, `95%`,
+`20,000 events`, `67,227 commands`, `493 tests`, `10 checks`, `2 critical`. Not every number in the text: the first version
+of a guard like this read CSS (`padding:0 28px`) and a font-size list as figures, and a guard that cries wolf is switched
+off. So the unit is required.
+
+Where it must come from: the text of `results/*.json`. A figure that belongs to the page itself is declared in
+`scripts/page_numbers.json` with its reason, and a declaration for a figure that is no longer on the page is refused, so
+the list cannot outlive its reason.
+
+| state | result |
+| --- | --- |
+| the tree as it stands: 18 figures | exit 0, "18 (18 from results/*.json, 0 declared, 0 unowned)" |
+| `modern ham 2.62%` added to the markup | exit 1, "'2.62%' on the page comes from no record" |
+| the same figure declared in `page_numbers.json` | exit 0, "18 from results/*.json, 1 declared" |
+| the figure removed and the declaration left | exit 1, "declared and no longer on the page" |
+
+The first version of this guard could not see a percentage at all: its pattern required a word boundary after the unit, and
+`2.62%` is followed by a space, so the planted fault passed. The proof found the guard's own defect before the guard found
+anything else, which is the only reason to plant a fault at all.
+
+With the sibling guard this closes the surface in both directions: every README figure reaches the page, and every figure
+on the page came from a record.
+
 ## A README figure is on the page, or it says why not
 
 README and the page are two artefacts, and neither one proves the other. `render_figures.py` writes README's measured
