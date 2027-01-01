@@ -2223,10 +2223,14 @@ pramana fetches nothing with an underscore today, so nothing is broken here. Two
 anyway, because the shape of the fault is a class rather than an incident:
 
 - `.nojekyll` at the repository root, so a file named `_something.json` is served if one is ever added.
-- `scripts/check_served_files.py` reads the page's own fetch targets out of app.js and asks the server
-  for each one, printing the status. It is deliberately not a `check_all` gate: it needs the network,
-  and a gate that fails when the network is down teaches people to skip the gate. It exits 3 when it
-  cannot decide, and it runs from the lane after every push, where the deployed state is the question.
+- `scripts/check_served_files.py` reads the page's own fetch targets and asks the server for each
+  one, printing the status. It reads five sources - `fetch` calls, `loadJson` helper calls, `path:`
+  literals, `data-` attributes on the page, and the document's own loads - and prints every one with
+  its count on the first line, so a source that goes to zero is visible instead of silent. A path
+  whose name is computed at runtime goes in `EXTRA_PATHS`, which is empty and says what it is for.
+  It is deliberately not a `check_all` gate: it needs the network, and a gate that fails when the
+  network is down teaches people to skip the gate. It exits 3 when it cannot decide, and it runs
+  from the lane after every push, where the deployed state is the question.
 
 "The page works" and "the file is served" are different facts. The build record proves the file is in
 the tree; the reader check proves the page renders; only a fetch from the deployed URL proves the
