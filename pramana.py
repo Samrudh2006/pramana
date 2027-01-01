@@ -98,6 +98,18 @@ SECRET_RE = re.compile(
         # an Azure shared access signature travels as a query parameter, so the
         # string itself carries no prefix: sig= followed by a long base64 blob.
         r"[?&](?:sig|signature)=[A-Za-z0-9%]{20,}",
+        # A SendGrid key, a Twilio API key, a Google OAuth client secret and a Slack app-level
+        # token: four shapes that travel in exactly the places the others do and that the list
+        # above missed - found 2027-01-01 by sending one of each through web_fetch against the
+        # strict example policy, which reported nothing for all four.
+        r"SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}",
+        r"\bSK[0-9a-f]{32}\b",
+        r"GOCSPX-[A-Za-z0-9_-]{20,}",
+        r"xapp-[0-9]-[A-Z0-9]+-[0-9]+-[a-f0-9]+",
+        # An AWS secret access key has no prefix: it is 40 base64 characters, and matching that
+        # shape alone would fire on every hash and every id. So this one matches the key beside
+        # its name, which is how it is written in a config, an env file or a curl body.
+        r"(?i:aws_secret_access_key|secret_access_key)['\"]?[ \t]*[:=]?[ \t]*['\"]?[A-Za-z0-9/+=]{40}",
         r"-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----",
     ])
 )
@@ -111,15 +123,26 @@ SECRET_RE = re.compile(
 SECRET_TOKENS = (
     "AKIA", "ghp_", "github_pat_", "glpat-", "npm_", "sk-", "sk_", "rk_", "AIza",
     "xox", "hf_", "eyJ", "@", "BEGIN", "hooks.slack.com", "discord", "dop_v1_", "sig",
+    # the four added 2027-01-01. A branch with no token here can never match, so each one
+    # arrives with its token in the same edit.
+    "SG.", "SK", "GOCSPX-", "xapp-", "secret_access_key",
 )
 
 
 def secret_shaped(text: str) -> bool:
-    """True when the text carries a credential: the token check first, then the shape."""
+    """True when the text carries a credential: the token check first, then the shape.
+
+    The token check is case-sensitive on the text as it came, and a credential written
+    `AWS_SECRET_ACCESS_KEY=` is the same credential as `aws_secret_access_key=` - so the tokens
+    are compared against a lowercased copy as well. Found 2027-01-01: the branch matched the
+    upper-case spelling and the gate above it refused to run the branch, so the key travelled
+    unflagged for the case a .env file actually uses.
+    """
     if not text:
         return False
+    low = text.lower()
     for token in SECRET_TOKENS:
-        if token in text:
+        if token in text or token.lower() in low:
             return bool(SECRET_RE.search(text))
     return False
 

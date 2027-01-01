@@ -2071,3 +2071,20 @@ shell around them is covered too.
 The test that holds it asks a repository `install()` never touched, because reading the clone it did
 write passes on the backstop alone: the first version of that test passed with the environment update
 deleted. With the update deleted it now fails, `'' != '0'`.
+
+## The credential list is a claim about every provider
+
+Found 2027-01-01 by sending one credential of each shape through `web_fetch` against the strict
+example policy and reading what came back. Five shapes travelled outbound with no finding at all: a
+SendGrid key, a Twilio API key, a Google OAuth client secret, a Slack app-level token, and an AWS
+secret access key written beside its name. The tool's own sentence - a secret-shaped string in an
+egress call is critical - was false for each of them, and nothing about the run looked wrong.
+
+Two of the five were a second fault underneath the first: the AWS key has no prefix to match, so its
+branch matches the name beside it, and the token gate that decides whether to run the patterns at all
+compared case-sensitively. `AWS_SECRET_ACCESS_KEY=` is how a .env file writes it, and the gate
+refused to run a branch that would have matched. The gate now compares the tokens against a
+lowercased copy as well, which is the fix that does not depend on enumerating casings.
+
+The lesson is the one this file keeps relearning: the list was checked where it was written, against
+the shapes somebody had in mind. It was never checked the way a stranger sends one.

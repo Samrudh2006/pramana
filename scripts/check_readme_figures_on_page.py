@@ -70,9 +70,15 @@ def readme_figures() -> list:
         if not cells or set(cells[0]) <= set("-: "):
             continue
         # README's cell is the figure and its description together ("**31.1 ms** best of 21 runs");
-        # the page paints the figure alone, so the comparison is on the bolded part
-        bold = re.match(r"^\*\*(.+?)\*\*", cells[0])
-        figures.append(bold.group(1) if bold else cells[0])
+        # the page paints the figure alone, so the comparison is on the bolded part. The description
+        # after it is the row's label, and the label is what a declaration names: a declaration
+        # keyed by the figure went stale on every re-measurement, so a correct tree failed the guard
+        # each time the numbers moved - found 2027-01-01, twice in one afternoon.
+        bold = re.match(r"^\*\*(.+?)\*\*(.*)$", cells[0])
+        if bold:
+            figures.append((bold.group(1), normalise(bold.group(2))))
+        else:
+            figures.append((cells[0], ""))
     return figures
 
 
@@ -98,8 +104,8 @@ def declared() -> dict:
 
 def main(argv=None) -> int:
     verbose = "--verbose" in (sys.argv[1:] if argv is None else argv)
-    figures = [normalise(cell) for cell in readme_figures()]
-    if not figures:
+    rows = [(normalise(figure), label) for figure, label in readme_figures()]
+    if not rows:
         print("NOTHING TO CHECK: README carries no measured table, so there is no figure to compare")
         return 3
     on_page = page_figures()
@@ -110,34 +116,34 @@ def main(argv=None) -> int:
     reasons = declared()
     page_set = set(on_page)
     missing, stale, shown = [], [], []
-    for figure in figures:
+    for figure, label in rows:
         if figure in page_set:
             shown.append((figure, "page"))
-        elif figure in reasons:
-            shown.append((figure, "declared README-only: " + reasons[figure]))
+            if label in reasons:
+                stale.append(label)
+        elif label in reasons:
+            shown.append((figure, "declared README-only: " + reasons[label]))
         else:
-            missing.append(figure)
-    for figure in reasons:
-        if figure in page_set:
-            stale.append(figure)
+            missing.append((figure, label))
     if verbose:
         for figure, where in shown:
             print("  %-40s %s" % (figure, where))
     # the split is printed as three counts that add up, because a run that checked nothing must not
     # look like a run that checked everything
-    on_page_count = sum(1 for figure in figures if figure in page_set)
-    declared_in_use = sum(1 for figure in figures if figure not in page_set and figure in reasons)
+    on_page_count = sum(1 for figure, _label in rows if figure in page_set)
+    declared_in_use = sum(1 for figure, label in rows if figure not in page_set and label in reasons)
     print("README figures checked: %d (%d on the page, %d declared README-only)"
-          % (len(figures), on_page_count, declared_in_use))
+          % (len(rows), on_page_count, declared_in_use))
     if missing:
         print("REFUSED: %d README figure(s) are on no page and declared nowhere: %s"
-              % (len(missing), ", ".join(repr(figure) for figure in missing)), file=sys.stderr)
+              % (len(missing), ", ".join(repr(figure) if not label else "%r (%s)" % (figure, label)
+                                            for figure, label in missing)), file=sys.stderr)
         print("Add the row to app.js's measured table, or declare it in scripts/readme_only.json "
               "with the reason it belongs only in the README", file=sys.stderr)
         return 1
     if stale:
         print("REFUSED: %s declared README-only and also on the page. A waiver that outlives its "
-              "reason hides the next figure." % ", ".join(repr(figure) for figure in stale), file=sys.stderr)
+              "reason hides the next figure." % ", ".join(repr(label) for label in stale), file=sys.stderr)
         return 1
     print("every README figure is on the page or declared")
     return 0
