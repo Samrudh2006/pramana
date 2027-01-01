@@ -53,6 +53,10 @@ GUARDS = [
     # the hash class: three numbers on this page were found stale in one night, each one a
     # value the script overwrites at load, each found by grepping the page after a release
     ("every hash in the page comes from the record", ["scripts/check_page_hashes.py"]),
+    # the record names the bytes it serves, and CI is the only place that can ask: stamp_build.py
+    # --check compares the page to the newest published commit, so it reads its own record commit as
+    # stale and has to run before that commit exists
+    ("the record's files map describes this tree", ["scripts/check_build_files.py"]),
     # a rewrite erases commits, and every pin to one then lies: a figure file naming the commit
     # it was measured at, a page naming its build, a test naming an object it expects
     ("every pinned commit still exists", ["scripts/check_pinned_commits.py"]),

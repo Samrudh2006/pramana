@@ -52,6 +52,12 @@ jobs:
       - name: Every hash in the page comes from the record
         run: python3 scripts/check_page_hashes.py
 
+      - name: The record's files map describes this tree
+        # stamp_build.py --check asks whether the page names the newest published commit, which its
+        # own record commit makes false the moment it lands, so that check runs before the commit and
+        # this one runs here: does every file the record names still hash to what it says.
+        run: python3 scripts/check_build_files.py
+
       - name: Every pinned commit still exists
         run: python3 scripts/check_pinned_commits.py
 
