@@ -28,7 +28,10 @@ MIN_PIXELS = 10.0
 # the widths the fleet's design pass measures at, and the narrowest devices the page is offered to.
 # 320 is the floor: a phone drawing whose labels fall under the floor there would be a drawing that
 # reads on a 390 phone and is a smudge on an SE, and the difference is invisible unless it is computed.
-WIDTHS = ((1440, "desktop"), (390, "phone"), (360, "phone"), (320, "phone"))
+# 1440 is the width the design pass aims at; 1280 is the width this lane could actually measure at,
+# because the browser's viewport override reported success and left innerWidth at 1280. Both are here
+# so the number beside a width is the number at that width.
+WIDTHS = ((1440, "desktop"), (1280, "desktop"), (390, "phone"), (360, "phone"), (320, "phone"))
 # the page's container: the body's max width and its padding at each breakpoint, read from the CSS
 BODY = re.compile(r"^main\s*\{[^}]*max-width:\s*(\d+)px", re.S | re.M)
 MAIN_PAD = re.compile(r"^main\s*\{[^}]*padding:\s*0\s+(\d+)px", re.S | re.M)

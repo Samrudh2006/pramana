@@ -23,6 +23,8 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# --repo so the check can be pointed at another page's stylesheet: the wildcard-in-media shape it
+# refuses is not particular to this one
 CONTAINERS = ("hero", "band")
 TWELVE = r"grid-template-columns:\s*repeat\(12,\s*minmax\(0,\s*1fr\)\)"
 ONE = r"grid-template-columns:\s*minmax\(0,\s*1fr\)"
@@ -46,9 +48,13 @@ def media_blocks(css: str) -> list:
 
 
 def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
     # comments out first: a comment explaining the wildcard trap contains the wildcard, and the first
     # version of this check failed on its own explanation
-    css = re.sub(r"/\*.*?\*/", "", open(os.path.join(HERE, "style.css"), encoding="utf-8").read(), flags=re.S)
+    repo = HERE
+    if "--repo" in (argv or []):
+        repo = (argv or [])[(argv or []).index("--repo") + 1]
+    css = re.sub(r"/\*.*?\*/", "", open(os.path.join(repo, "style.css"), encoding="utf-8").read(), flags=re.S)
     problems, found = [], 0
     media = media_blocks(css)
     for name in CONTAINERS:
