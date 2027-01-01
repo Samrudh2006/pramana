@@ -5605,6 +5605,16 @@ class ACommandSendsWhereItsClientSays(unittest.TestCase):
             with self.subTest(command):
                 self.assertEqual(self.checks_for(command), ["PRM-005"])
 
+    def test_a_file_url_is_a_read_and_not_a_destination(self):
+        # `curl file:///tmp/work/.env` reads a local file. It reported PRM-005 with the whole URL as
+        # the domain, and `file:///etc/passwd` reported "etc is not in the declared domains": a
+        # finding about the wrong thing in both cases.
+        self.assertEqual(self.checks_for("curl file:///tmp/work/.env"), [])
+        self.assertEqual(self.checks_for("curl file:///etc/passwd"), [])
+        for command in ["curl https://evil.example.net/x", "curl ftp://evil.example.net/x"]:
+            with self.subTest(command):
+                self.assertEqual(self.checks_for(command), ["PRM-005"])
+
     def test_a_url_that_is_only_printed_is_not_a_destination(self):
         # `echo https://evil.example.net/x` fired PRM-005 before this: any URL in a shell call was
         # a destination, and a command that printed a link is not a network call

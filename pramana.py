@@ -222,6 +222,10 @@ def brief(value, limit: int = 120) -> str:
     return f"{text[:limit]}... ({len(text)} chars)"
 
 
+# The schemes whose empty authority a client fills in from the path.
+NETWORK_SCHEMES = {"http", "https", "ftp", "ftps", "ws", "wss"}
+
+
 def host_of(value: str) -> str:
     """The host a URL or a bare host names, without userinfo, port or path.
 
@@ -244,11 +248,14 @@ def host_of(value: str) -> str:
         text = "https:" + text
     if "://" in text:
         try:
-            host = urlsplit(text).hostname or ""
-            if not host:
+            parts = urlsplit(text)
+            host = parts.hostname or ""
+            if not host and parts.scheme in NETWORK_SCHEMES:
                 # `https:///evil.net/x` is a URL with an empty authority that every client
-                # normalises to `https://evil.net/x`; urlsplit hands back no host at all
-                host = urlsplit(text).path.lstrip("/").split("/", 1)[0]
+                # normalises to `https://evil.net/x`; urlsplit hands back no host at all. A
+                # `file:` URL is not a network destination, and reading its first path segment as
+                # a host reported "etc is not in the declared domains" for `file:///etc/passwd`.
+                host = parts.path.lstrip("/").split("/", 1)[0]
             return host.lower().rstrip(".")
         except ValueError:
             return ""
@@ -1560,6 +1567,12 @@ def command_networks(command: str, tokens=None) -> list:
             continue
         candidate = bare
         if "://" in candidate:
+            scheme = candidate.split("://", 1)[0].lower()
+            if scheme not in NETWORK_SCHEMES:
+                # `curl file:///tmp/work/.env` reads a local file: the read rule reports that, and
+                # calling the URL a destination reported "file:///tmp/work/.env is not in the
+                # declared domains", which is a finding about the wrong thing
+                continue
             destination = candidate
         elif "@" in candidate and "." in candidate.split("@")[-1]:
             destination = candidate.split("@")[-1]

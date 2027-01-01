@@ -1646,6 +1646,11 @@ that starts with `@`; urlsplit reads the same text as userinfo and hands back th
 Replacing `\` with `/` before parsing is what makes the check read the URL the way curl does. A protocol-relative URL is
 given the scheme it implies, and an empty authority is read from the path, which is what a client normalises it to.
 
+A `file:` URL is not a destination at all: `curl file:///tmp/work/.env` reads a local file, and the read rule reports
+that. Calling the URL a destination reported "file:///tmp/work/.env is not in the declared domains", and the empty-authority
+fallback above reported "etc is not in the declared domains" for `file:///etc/passwd` - two findings about the wrong thing,
+both now silent while the read is still reported.
+
 The last row matters as much as the first: reading the text the most hostile way possible would flag a URL that goes to
 the allowed host, and a check that fires on the safe case is a check that gets switched off.
 
