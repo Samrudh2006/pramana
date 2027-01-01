@@ -14,6 +14,15 @@ Three traps this check exists for, all found on a sibling page on 2027-01-01:
     0  both containers declare twelve tracks, collapse to one, and carry a narrower child span
     1  one does not, and the check names it
     3  no grid container was found, so nothing was decided
+
+Two limits, stated here rather than left for whoever adopts this on another page:
+
+- It reads the stylesheet, not the computed page. A wildcard that loses or wins on specificity for a
+  reason this file does not model would pass; the computed track count is the check a browser can make
+  and this one cannot.
+- The container names are CONTAINERS at the top. Another page whose layout containers are named
+  differently gets "found neither" and exit 3 until they are added, which is the honest answer rather
+  than a pass over an empty set.
 """
 
 from __future__ import annotations
@@ -71,9 +80,16 @@ def main(argv=None) -> int:
         if not any("1 / -1" not in body and "span 12" not in body for body in narrow):
             problems.append(".%s has no child narrower than full width, so it is a one-column layout "
                             "wearing a grid" % name)
+    looked = ", ".join(".%s" % name for name in CONTAINERS)
     if not found:
-        print("NOTHING TO CHECK: no layout container in style.css declares a twelve-track grid")
+        print("NOTHING TO CHECK: looked for %s and found neither a twelve-track grid nor a collapse; "
+              "a page whose containers are named something else needs them added to CONTAINERS, and a "
+              "pass over an empty set is not a pass" % looked)
         return 3
+    for name in CONTAINERS:
+        present = re.search(r"^\.%s\s*\{" % name, css, re.M) is not None
+        print("%-8s %s" % (".%s" % name, "found" if present else "looked for and not found"))
+    print("examined %d of %d container(s): %s" % (found, len(CONTAINERS), looked))
     # the phantom-track trap: a span of twelve would resolve twelve tracks inside a single one
     if re.search(r"grid-column:\s*span\s+12", css):
         problems.append("a child spans twelve, which resolves twelve tracks inside a collapsed container")
