@@ -2054,3 +2054,20 @@ Corrected here 2026-12-31: `check_hero_script.py` returned 2 for a missing node 
 `ab_verify.py` returned 2 for a ref it could not read - both cannot-decide, both now 3 - and
 `stamp_build.py` returned 2 for a tree holding changes that are not the stamp, which is a wrong tree
 rather than a wrong invocation, now 1. The path-argument cases keep 2, which the table allows.
+
+## The git a guard starts is quiet too
+
+Found 2027-01-01, handed over from soc-suite (`7f93b0f`): an index pack started in the middle of a
+commit and the commit looked hung for as long as it took. `gc.auto` and `maintenance.auto` are set
+in the environment the landing runs in, and the clone's config carries the same two as a backstop,
+so a git somebody starts by hand is quiet as well.
+
+The first version of the rule was per call site, and that is the version that decays: the next guard
+that starts git forgets it. So the settings live in `scripts/quiet_git.py`, `quiet_git.install()`
+puts them in the process environment, and every child inherits them. `check_all.py`, `commit.py`,
+`land.py` and `stamp_build.py` install it; the push command exports the same two variables so the
+shell around them is covered too.
+
+The test that holds it asks a repository `install()` never touched, because reading the clone it did
+write passes on the backstop alone: the first version of that test passed with the environment update
+deleted. With the update deleted it now fails, `'' != '0'`.

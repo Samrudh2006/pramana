@@ -32,6 +32,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import quiet_git  # noqa: E402
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "scripts"))
 
@@ -124,6 +127,10 @@ def compose(parts) -> str:
 
 
 def main() -> int:
+    # Every git this and its children start runs quiet: no gc, no auto-maintenance, no hooks.
+    # A landing that spends its time packing a clone is a landing that looks like a hang, and the
+    # guards underneath inherit the same setting because it goes in the environment.
+    quiet_git.install(HERE)
     ap = argparse.ArgumentParser()
     ap.add_argument("-m", "--message", action="append", default=[],
                     help="repeat for paragraphs, the way git does; joined with a blank line")

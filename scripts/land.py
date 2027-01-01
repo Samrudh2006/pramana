@@ -47,6 +47,9 @@ import os
 import shutil
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import quiet_git  # noqa: E402
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -177,6 +180,10 @@ def browserless_path(work: str, hidden: list) -> str:
 
 
 def main(argv=None) -> int:
+    # Every git this and its children start runs quiet: no gc, no auto-maintenance, no hooks.
+    # A landing that spends its time packing a clone is a landing that looks like a hang, and the
+    # guards underneath inherit the same setting because it goes in the environment.
+    quiet_git.install(ROOT)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("message")
     parser.add_argument("paths", nargs="+")

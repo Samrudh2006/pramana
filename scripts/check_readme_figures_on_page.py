@@ -36,7 +36,12 @@ DECLARATIONS = os.path.join(HERE, "scripts", "readme_only.json")
 
 
 def normalise(text: str) -> str:
-    return re.sub(r"\s+", " ", html.unescape(text or "").replace("**", "")).strip()
+    # A trailing zero decimal is the same number: the page paints the check pass as "31 ms" and the
+    # README carries "31.0 ms" from the same field, and comparing the strings made a correct figure
+    # read as missing - found 2027-01-01 on the first re-measurement after this guard landed. Stripping
+    # it on both sides keeps the comparison on the number rather than on the formatting.
+    cleaned = re.sub(r"\.0(?=\s)", "", html.unescape(text or "").replace("**", ""))
+    return re.sub(r"\s+", " ", cleaned).strip()
 
 
 def readme_figures() -> list:

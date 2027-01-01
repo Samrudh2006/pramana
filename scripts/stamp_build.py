@@ -35,6 +35,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import quiet_git  # noqa: E402  the one place the quiet settings live
 from published import content_sha256, newest_published_commit  # noqa: E402  the one list of published paths
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -137,6 +138,10 @@ def foreign_changes() -> str:
 
 
 def main(argv: list[str]) -> int:
+    # Every git this and its children start runs quiet: no gc, no auto-maintenance, no hooks.
+    # A landing that spends its time packing a clone is a landing that looks like a hang, and the
+    # guards underneath inherit the same setting because it goes in the environment.
+    quiet_git.install(HERE)
     # The build is the newest commit that changed something the site serves, not HEAD: a commit that
     # only touched the tests or the workflow changes nothing a reader can fetch, and naming it would
     # claim the page came from a build that did not produce it.

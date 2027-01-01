@@ -23,6 +23,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import quiet_git  # noqa: E402
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -160,6 +163,10 @@ def recorded_test_count():
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Every git this and its children start runs quiet: no gc, no auto-maintenance, no hooks.
+    # A landing that spends its time packing a clone is a landing that looks like a hang, and the
+    # guards underneath inherit the same setting because it goes in the environment.
+    quiet_git.install(HERE)
     argv = list(sys.argv[1:] if argv is None else argv)
     with_measure = "--with-measure" in argv
     # The landing gate reads this output rather than the table: one line per gate that did not pass,

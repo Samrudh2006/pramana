@@ -24,6 +24,9 @@ import unittest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 sys.path.insert(0, os.path.join(HERE, "scripts"))
+import quiet_git  # noqa: E402  the quiet settings the landing scripts install
+
+sys.path.insert(0, os.path.join(HERE, "scripts"))
 import published as published_module  # noqa: E402  the one list of published paths
 sys.path.insert(0, HERE)
 
@@ -5683,7 +5686,7 @@ class TheBuildStampNamesThePageItServes(unittest.TestCase):
         # because it asked the same wrong question the stamp asked
         with tempfile.TemporaryDirectory() as repo:
             os.makedirs(os.path.join(repo, "scripts"))
-            for name in ("stamp_build.py", "published.py"):
+            for name in ("stamp_build.py", "published.py", "quiet_git.py"):
                 shutil.copy(os.path.join(HERE, "scripts", name), os.path.join(repo, "scripts", name))
             with open(os.path.join(repo, "pramana.py"), "w") as handle:
                 handle.write('VERSION = "9.9.9"\n')
@@ -7158,3 +7161,46 @@ class IngestSaysWhatItDropped(ACleanVerdictMeansTheWholeDocumentWasRead):
         result = self.run_cli("ingest", clean, "--out", os.path.join(self.temp, "c.events"))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("dropped", json.loads(result.stdout)["files"][0])
+
+class QuietGitIsInTheLandingEnvironment(unittest.TestCase):
+    """The setting has to reach the git a guard starts, not only the git the landing script starts.
+
+    Measured on soc-suite's own landing: an index pack ran in the middle of a commit and the commit
+    looked hung for as long as it took. Setting it per call site is the fix that decays - the next
+    guard that starts git forgets it. So the environment carries it and the children inherit it, and
+    this holds the inheritance rather than the spelling.
+    """
+
+    def test_a_child_process_inherits_the_setting(self):
+        with tempfile.TemporaryDirectory() as repo:
+            def git(*args):
+                return subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True)
+            git("init", "-q")
+            # the child asks a repository install() never touched, so only the environment can answer:
+            # reading the clone install() wrote would pass on the backstop alone and prove nothing about
+            # inheritance - measured, the first version of this test passed with the environment update
+            # deleted
+            with tempfile.TemporaryDirectory() as elsewhere:
+                subprocess.run(["git", "-C", elsewhere, "init", "-q"], capture_output=True)
+                child = ("import subprocess, sys; "
+                         "print(subprocess.run(['git','-C',sys.argv[1],'config','--get','gc.auto'],"
+                         "capture_output=True,text=True).stdout.strip())")
+                quiet_git.install(repo)
+                try:
+                    inherited = subprocess.run([sys.executable, "-c", child, elsewhere],
+                                               capture_output=True, text=True,
+                                               cwd=os.path.join(HERE, "scripts")).stdout.strip()
+                finally:
+                    for key in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0",
+                                "GIT_CONFIG_KEY_1", "GIT_CONFIG_VALUE_1", "GIT_CONFIG_PARAMETERS"):
+                        os.environ.pop(key, None)
+            self.assertEqual(inherited, "0", "a git started by a guard would have run with gc enabled")
+            # and the clone keeps the backstop, so a git somebody starts by hand is quiet too
+            self.assertEqual(git("config", "--get", "maintenance.auto").stdout.strip(), "false")
+
+    def test_every_entry_point_installs_it(self):
+        for name in ("check_all.py", "commit.py", "land.py", "stamp_build.py"):
+            text = io.open(os.path.join(HERE, "scripts", name), encoding="utf-8").read()
+            self.assertIn("quiet_git.install(", text,
+                          "%s starts git subprocesses without the quiet settings" % name)
+
