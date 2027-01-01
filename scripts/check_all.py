@@ -110,6 +110,10 @@ EXCLUDED = {
     "check_served_build.py": "fetches the deployed page, so it needs the network and a deploy that "
                              "has finished: run it by hand before attaching a rendered result, and "
                              "put its answer beside the image",
+    "check_served_files.py": "asks the deployed site for every file the page fetches, so it needs the "
+                             "network and a deploy that has finished: a gate that fails when the "
+                             "network is down teaches people to skip the gate. Run from the lane after "
+                             "each push, where the deployed state is the question",
 }
 
 

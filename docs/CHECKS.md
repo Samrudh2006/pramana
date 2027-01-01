@@ -2211,3 +2211,23 @@ once at module level now.
 Alternating A/B on the same traces, five runs each, twice: shell 312.4/313.6 -> 273.4/272.5 ms, a
 12.8% cut; ordinary traces 35.6/33.1 -> 32.3/32.9 ms. No behaviour changed: the same 504 tests, the
 same corpus results, the same report hashes.
+
+## A check that reads the repository cannot see a hosting rule
+
+Found on a sibling page, 2027-01-01: GitHub Pages runs Jekyll, and Jekyll excludes every path with a
+segment starting with an underscore. That page fetched `data/index/_techniques.json` - committed,
+present, hashed in the build record - and the served site answered 404. Every check on the tree
+passed, and the control was broken for as long as anyone believed it worked.
+
+pramana fetches nothing with an underscore today, so nothing is broken here. Two things changed
+anyway, because the shape of the fault is a class rather than an incident:
+
+- `.nojekyll` at the repository root, so a file named `_something.json` is served if one is ever added.
+- `scripts/check_served_files.py` reads the page's own fetch targets out of app.js and asks the server
+  for each one, printing the status. It is deliberately not a `check_all` gate: it needs the network,
+  and a gate that fails when the network is down teaches people to skip the gate. It exits 3 when it
+  cannot decide, and it runs from the lane after every push, where the deployed state is the question.
+
+"The page works" and "the file is served" are different facts. The build record proves the file is in
+the tree; the reader check proves the page renders; only a fetch from the deployed URL proves the
+server hands it over.
