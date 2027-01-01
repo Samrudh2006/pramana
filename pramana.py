@@ -702,6 +702,27 @@ def looks_like_a_report(text: str) -> bool:
     return isinstance(doc, dict) and isinstance(doc.get("counts"), dict) and "report_sha256" in doc and "verdict" in doc
 
 
+def looks_like_a_policy(text: str) -> bool:
+    """Whether a file holds a pramana policy rather than evidence.
+
+    A policy kept beside the traces it governs is the natural layout, and `verify policy.json .`
+    read the policy itself as evidence: every line of it became a parse error and the run said
+    "partial evidence" for a folder that was exactly right. A report is output to keep out of the
+    evidence path; a policy is input a reader deliberately puts there, so this one is a note rather
+    than an error.
+    """
+    stripped = (text or "").lstrip()
+    if not stripped.startswith("{"):
+        return False
+    if '"declared"' not in stripped:
+        return False
+    try:
+        doc = json.loads(stripped)
+    except json.JSONDecodeError:
+        return False
+    return isinstance(doc, dict) and isinstance(doc.get("declared"), dict) and "report_sha256" not in doc
+
+
 def unmatched_evidence_note(path: str) -> str:
     """A sentence for a directory holding files but none this tool reads, or "".
 
@@ -796,6 +817,11 @@ def load_evidence(path: str, notes=None, readers=None):
                           f"disk. Re-export the trace as UTF-8, or pass --allow-parse-errors to report "
                           f"on it anyway"),
             })
+        if looks_like_a_policy(text):
+            if notes is not None:
+                notes.append(f"{os.path.basename(full)} is a policy, not evidence: it was not read, and "
+                             f"the policy you passed is the one being checked")
+            continue
         if looks_like_a_report(text):
             errors.append({
                 "source": "sha256:" + hashlib.sha256(text.strip().encode("utf-8")).hexdigest()[:16],

@@ -627,6 +627,25 @@ class EvidenceShapes(unittest.TestCase):
         self.assertEqual([e["error"] for e in errors],
                          ["this is a pramana report, not evidence: keep reports out of the evidence path"])
 
+    def test_a_policy_in_the_evidence_path_is_a_note_and_not_an_error(self):
+        # `verify policy.json .` read the policy itself as evidence: every line of it became a parse
+        # error and a folder that was exactly right reported "partial evidence"
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            with open(os.path.join(temp, "a.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
+            with open(os.path.join(temp, "policy.json"), "w", encoding="utf-8") as fh:
+                json.dump(POLICY, fh, indent=2)
+            notes = []
+            files, events, errors = pramana.load_evidence(temp, notes)
+        self.assertEqual(len(files), 2)
+        self.assertEqual([e["tool"] for e in events], ["shell"])
+        self.assertEqual(errors, [])
+        self.assertTrue(any("is a policy, not evidence" in note for note in notes), notes)
+        # and a trace whose records are not policy-shaped is still read
+        self.assertFalse(pramana.looks_like_a_policy(
+            json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}})))
+
 
 class PathTraversal(unittest.TestCase):
     """A path is resolved before it is matched, or the declared directory means nothing."""

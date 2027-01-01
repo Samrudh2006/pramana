@@ -1856,6 +1856,25 @@ The repeated-command trace is where the cache earns its place, and that is the h
 distinct commands is unchanged within the noise of this box. Agents repeat commands - the same `ls`, the same `git
 status`, the same `cat` of the same file - so the first row is the one a real run looks like more often than the second.
 
+## A policy beside the traces is not evidence
+
+`verify policy.json .` read the policy itself as evidence, because a directory of evidence is every `.json` file in it.
+Every line of a pretty-printed policy became a parse error, and a folder laid out exactly right - the policy next to the
+traces it governs, which is the natural layout - reported "partial evidence" and exited 3.
+
+| layout | before | after |
+| --- | --- | --- |
+| `policy.json` beside `top.jsonl` and `sub/nested.jsonl`, verified as `.` | partial evidence, 3 parse errors | drift, 3 events, one note |
+| a trace whose records are not policy-shaped | read | read |
+| a pramana report in the evidence path | error: keep reports out of it | unchanged |
+
+The two are treated differently on purpose. A report is output to keep out of the evidence path; a policy is input a
+reader deliberately puts there. So the policy is a note - "policy.json is a policy, not evidence: it was not read, and the
+policy you passed is the one being checked" - and the report stays an error, because a run that reads its own report is a
+run whose event indices are wrong.
+
+Found by pointing `verify` at a folder rather than a file, which is what a reader with more than one export does.
+
 ## The page is read, not only its record
 
 Every guard above reads the writer: `build.json` and the stamp are compared with each other and with the tree. None of
