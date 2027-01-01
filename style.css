@@ -962,9 +962,14 @@ a:focus-visible, button:focus-visible, .stamp-btn:focus-visible, input:focus-vis
 }
 .hero-strip-canvas {
   position: absolute;
-  left: 16px; right: 16px; top: 14px;
+  left: 16px; top: 14px;
+  /* the canvas sits exactly over the static drawing: the SVG is 1200x190, so the canvas keeps that
+     aspect ratio at every width. A height taken from the container left the two out of register on a
+     phone, where the strip is 51px tall and the canvas was 80 - measured on the served page at
+     390x844, 2027-01-01. */
   width: calc(100% - 32px);
-  height: calc(100% - 38px);
+  aspect-ratio: 1200 / 190;
+  height: auto;
   opacity: 0;
   transition: opacity 0.5s ease;
   pointer-events: none;
