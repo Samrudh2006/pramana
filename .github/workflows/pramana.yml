@@ -19,6 +19,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
       - name: README figures against the file each row names
         run: python3 scripts/check_readme_row_numbers.py --repo . --ref origin/main
@@ -98,6 +101,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
       - name: Tests
         run: python3 -m unittest discover -s tests -v
@@ -147,6 +153,12 @@ jobs:
       # against the page, so a new asset cannot go stale in the stamp
       - name: Every file the page reaches for is covered by PUBLISHED
         run: python3 scripts/check_published_covers_page.py
+
+      # the page's own reader: app.js is run in a stub DOM against this repository's files, so a
+      # field it renders as undefined, or a build line that names a commit build.json does not,
+      # fails here rather than in front of a reader
+      - name: The page meets its build record
+        run: node scripts/build_reader_check.js
 
       - name: The same evidence hashes the same way twice
         run: |

@@ -1856,6 +1856,37 @@ The repeated-command trace is where the cache earns its place, and that is the h
 distinct commands is unchanged within the noise of this box. Agents repeat commands - the same `ls`, the same `git
 status`, the same `cat` of the same file - so the first row is the one a real run looks like more often than the second.
 
+## The page is read, not only its record
+
+Every guard above reads the writer: `build.json` and the stamp are compared with each other and with the tree. None of
+them loads the page's script, so a reader that looked up a key the writer renamed would pass every one of them and show a
+person "build dev" or "undefined". `scripts/build_reader_check.js` closes that: it runs `app.js` in a stub DOM with a
+`fetch` that serves this repository's own files, lets the promises settle, and requires
+
+1. nothing rendered `undefined`, `NaN` or `[object Object]`;
+2. the commit `build.json` names appears in the rendered text;
+3. `app.js` did not throw;
+4. the `pramana-build` meta tag in `index.html` equals the commit `build.json` names - a page can render a sha perfectly
+   and render the wrong one.
+
+Exit 0 clean, 1 defect, 3 nothing to check. It runs as a node guard inside `check_all.py`, so it is a CI step and a
+pre-commit step without being wired twice.
+
+Proved in both directions before it landed, because a reader check that has never refused is a reader check nobody has
+seen work:
+
+| planted fault | result |
+| --- | --- |
+| `app.js` paints `String(undefined)` into `#build` | exit 1, "a field rendered undefined" and "build.json names commit 2197f53 and the page never shows it" |
+| `index.html` stamps `0000000…` while `build.json` names `2197f53` | exit 1, "the page says it is a build it is not" |
+| the tree as it stands | exit 0, "the page shows build 2197f53" |
+
+Copied from ganana's `tools/build_reader_check.js`, the reference in soc-suite's `docs/land-gate-handoff.md`, with three
+adaptations to this page: the stub answers `document.querySelector` for the meta tag with the value read out of
+`index.html` (this page's reader is that tag, not a `fetch` of `build.json`); the sandbox gets `window.addEventListener`,
+because `app.js` registers a load handler; and the fourth condition above is added, because on this page the stamp and the
+record are two different files and the check that matters is that they agree.
+
 ## Landing through the gate, not past it
 
 `scripts/check_all.py` was read as prose: run it, read the table, push. The table is a report, and a report read by a

@@ -74,6 +74,11 @@ GUARDS = [
     # PUBLISHED decides which commits the build stamp may name, and it is a hand-kept list: this
     # keeps it honest against the artefact, so a new asset cannot go stale in the stamp
     ("every file the page reaches for is covered by PUBLISHED", ["scripts/check_published_covers_page.py"]),
+    # the build record's writer and the page's reader can disagree on a key name, and every check
+    # above reads the writer: this loads app.js in a stub DOM with a fetch serving this repository's
+    # own files and requires that no field renders undefined, NaN or [object Object], that the sha
+    # build.json names appears in the rendered text, and that the script did not throw
+    ("the page meets its build record", ["scripts/build_reader_check.js"]),
 ]
 
 # The guards in `scripts/check_*.py` this runner does not run, each with where it runs instead.
@@ -100,7 +105,14 @@ EXCLUDED = {
 
 def gates(with_measure: bool) -> list[tuple[str, list[str]]]:
     py = sys.executable
-    found = [(name, [py] + args) for name, args in GUARDS]
+    found = []
+    for name, args in GUARDS:
+        if args and args[0].endswith(".js"):
+            # a node guard names its own interpreter: the page's own script is JavaScript, and a
+            # reader check that ran it under python would check nothing
+            found.append((name, ["node"] + args))
+        else:
+            found.append((name, [py] + args))
     if with_measure:
         # this one writes results/measurement.json, so it is opt-in: running it before
         # the figures check would make that check fail on a clean tree
@@ -160,7 +172,15 @@ def main(argv: list[str] | None = None) -> int:
         print("%-32s FAIL (a guard in scripts/ that this runner neither runs nor excludes)" % name)
         failed.append(name)
     for name, command in guards:
-        result = subprocess.run(command, cwd=HERE, capture_output=True, text=True)
+        try:
+            result = subprocess.run(command, cwd=HERE, capture_output=True, text=True)
+        except FileNotFoundError:
+            # a guard whose interpreter is not on this box cannot answer: that is a cannot-decide,
+            # not a crash of the runner and not a pass
+            print("%-32s skipped (exit 3)" % name)
+            print("    %s is not on PATH here, so this guard could not run" % command[0])
+            undecided.append(name)
+            continue
         output = (result.stdout or "") + (result.stderr or "")
         # 75 (EX_TEMPFAIL) is a gate declining to measure rather than a failure: the timing gate
         # refuses on a box it knows is too busy to measure on. A skip is honest and is printed as
