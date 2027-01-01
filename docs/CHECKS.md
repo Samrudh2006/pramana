@@ -2231,3 +2231,15 @@ anyway, because the shape of the fault is a class rather than an incident:
 "The page works" and "the file is served" are different facts. The build record proves the file is in
 the tree; the reader check proves the page renders; only a fetch from the deployed URL proves the
 server hands it over.
+
+## A script-only commit could not be pushed at all
+
+Found 2027-01-01 while landing a guard change. The push command stages the page, runs the gate, makes
+a stamp commit and pushes. A commit that changed only files the site does not serve - a guard, a test -
+leaves the stamp with nothing to write, because the stamp names the newest commit that changed a
+published file and that commit is unchanged. `commit.py` refuses an empty commit, the script runs
+under `set -e`, and the push never happened. Twice in one hour, with the commit sitting locally and
+the report already sent.
+
+The stamp step now treats "nothing staged" as "the stamp is already current" and carries on to the
+push; anything else still stops it.
