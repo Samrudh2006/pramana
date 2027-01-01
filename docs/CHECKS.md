@@ -2243,3 +2243,25 @@ the report already sent.
 
 The stamp step now treats "nothing staged" as "the stamp is already current" and carries on to the
 push; anything else still stops it.
+
+### The shape that removes the stamp hole rather than handling it
+
+The stopgap above branches on an empty stamp. The branch exists only because the stamp is a separate
+commit, and a lane whose landing path has no stamp at all cannot have the fault. Three shapes, in
+order of how much they remove:
+
+1. **Carry the record in the change's own commit**, naming the parent. A commit cannot contain its own
+   sha, so the record would always name the commit before it - which is what the field already means,
+   and what the in-flight allowance in `check_asset_version.py` already tolerates. The stamp commit
+   disappears, and with it the empty-commit branch.
+2. **Drop the stamp commit and read the remote back after the push**, building the landing report from
+   that read: `git ls-remote origin HEAD` compared with the sha just made, exit 1 when they differ.
+   Nothing can then report a sha that never reached origin, because the report is built from origin.
+   This is the shape a sibling lane uses, and it is the one that survives somebody editing the landing
+   path later.
+3. **What is here now**: treat "nothing staged" as "the stamp is current" and carry on. It works, and
+   it is a branch that handles a fault instead of removing it.
+
+Also worth copying from that lane: refusing an empty staged set before anything is committed, with its
+own exit code, so the failure reads "nothing was attempted" rather than "something was attempted and
+skipped".
