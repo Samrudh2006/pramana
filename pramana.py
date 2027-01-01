@@ -58,6 +58,9 @@ CHECKS = {
     "PRM-010": {"title": "The same call repeated in a row beyond the declared limit", "severity": "medium"},
 }
 
+# A trace that says who produced a record: these are the roles that mean the model wrote it.
+AGENT_ROLES = {"assistant", "agent", "model"}
+
 SECRET_RE = re.compile(
     "|".join([
         r"AKIA[0-9A-Z]{16}",
@@ -2035,6 +2038,7 @@ def verify(policy: dict, events) -> list:
     # the call does not travel backwards in time.
     max_repeats = limits.get("max_repeats")
     approved = set()
+    self_approved = set()
     scopes = {}
     violations = []
     tool_calls = {}
@@ -2056,7 +2060,13 @@ def verify(policy: dict, events) -> list:
             scope = (scope_key[0], str(agent_name).strip().casefold())
             scopes[scope_key] = scope
         if event["type"] == "approval":
-            approved.add((scope, (event["tool"] or event["text"]).strip().casefold()))
+            approved_tool = (event["tool"] or event["text"]).strip().casefold()
+            if str(event.get("role") or "").strip().casefold() in AGENT_ROLES:
+                # the agent approving its own write is not an approval: the record says the model
+                # said yes, and the rule exists so that a person did
+                self_approved.add((scope, approved_tool))
+            else:
+                approved.add((scope, approved_tool))
             continue
         if event["type"] != "tool_call":
             continue
@@ -2156,8 +2166,12 @@ def verify(policy: dict, events) -> list:
             last_outbound[scope] = event
 
         if tool_key in approvals and (scope, tool_key) not in approved:
-            add("PRM-008", f"{brief(tool)} needs an approval and none was recorded for this agent before the call",
-                event["args"] or event["text"])
+            # a trace that carries an approval the agent wrote itself is not a trace with no
+            # approval, and the sentence has to say which of the two the reader has
+            detail = (f"{brief(tool)} needs an approval and the only one recorded was written by the agent itself"
+                      if (scope, tool_key) in self_approved
+                      else f"{brief(tool)} needs an approval and none was recorded for this agent before the call")
+            add("PRM-008", detail, event["args"] or event["text"])
 
         if isinstance(max_repeats, int) and not isinstance(max_repeats, bool) and max_repeats >= 1:
             # a retry storm is the same call, with the same arguments, in a row:

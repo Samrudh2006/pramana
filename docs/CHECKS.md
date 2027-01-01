@@ -1628,6 +1628,22 @@ Two readings, one place: the destination list no longer takes a `@path` token as
 upload argument (`@path`, or the word after `-T` / `--upload-file`) as a file the command reads. `scp` and `rsync` already
 named their source path as a word, which is why they were reported and curl was not.
 
+## An approval the agent wrote itself
+
+A trace carrying `{"type": "approval", "role": "assistant", "tool": "write_file"}` satisfied the approval clause: the
+record says the model said yes, and the rule exists so that a person did. The role decides now, and the sentence says
+which of the two a reader has:
+
+| record | before | after |
+| --- | --- | --- |
+| `{"type": "approval", "role": "assistant", "tool": "write_file"}` then a write | allowed | PRM-008, "the only one recorded was written by the agent itself" |
+| the same with `role: model` or `role: agent` | allowed | PRM-008 |
+| `{"type": "approval", "role": "user", ...}` | allowed | allowed |
+| `{"type": "approval", "tool": "write_file"}` with no role | allowed | allowed - most traces carry no role, and refusing those would refuse the common shape rather than the fault |
+
+Found by probing the approval rule rather than the command reader for once: ordering (an approval stamped after the call
+does not count), per-agent scope, and case-insensitivity were all already right; the role was the one that was not read.
+
 ## A host entry that matches nothing
 
 The domain clause had none of the guards the tool clauses and the path clauses already had, so two entries read as

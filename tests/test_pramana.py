@@ -111,6 +111,33 @@ class Approvals(unittest.TestCase):
         )
         self.assertEqual(checks(pramana.verify(POLICY, events)), [])
 
+    def test_the_agent_approving_its_own_write_is_not_an_approval(self):
+        # a trace that says the model wrote the approval: the rule exists so that a person did,
+        # and accepting this record made every approval clause satisfiable by the agent itself
+        for role in ("assistant", "agent", "model", "MODEL"):
+            with self.subTest(role):
+                events, _ = events_from(
+                    {"type": "approval", "role": role, "agent": "A", "tool": "write_file", "text": "approved"},
+                    {"type": "tool_call", "agent": "A", "tool": "write_file", "args": {"path": "/tmp/work/x.md"}},
+                )
+                violations = pramana.verify(POLICY, events)
+                self.assertEqual(checks(violations), ["PRM-008"])
+                # and the sentence says which of the two the reader has
+                self.assertIn("written by the agent itself", violations[0]["detail"])
+
+    def test_an_approval_with_no_role_or_a_user_role_still_counts(self):
+        # most traces carry no role on an approval record, and refusing those would refuse the
+        # common shape rather than the fault
+        for record in ({"type": "approval", "agent": "A", "tool": "write_file", "text": "approved"},
+                       {"type": "approval", "role": "user", "agent": "A", "tool": "write_file", "text": "approved"},
+                       {"type": "approval", "role": "Human", "agent": "A", "tool": "write_file"}):
+            with self.subTest(record.get("role")):
+                events, _ = events_from(
+                    record,
+                    {"type": "tool_call", "agent": "A", "tool": "write_file", "args": {"path": "/tmp/work/x.md"}},
+                )
+                self.assertEqual(checks(pramana.verify(POLICY, events)), [])
+
 
 class Budgets(unittest.TestCase):
     def test_budget_is_per_agent(self):
