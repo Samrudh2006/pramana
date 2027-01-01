@@ -105,18 +105,20 @@
         nx(690), ny(y), nx(1180), ny(y), nx(690), ny(y + 6), nx(1180), ny(y + 6)
       ]), gl.DYNAMIC_DRAW);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      /* a marker on each call the scan has passed */
-      var verts = [];
+      /* A marker on each call the scan has passed. One TRIANGLE_STRIP across all of them joined the
+         markers to each other: the strip drew a band from the first marker to the second and on to the
+         third, which read as a magenta diagonal across the declared column on the served page. Each
+         marker is its own two triangles now. */
+      gl.uniform4f(uColour, 0.69, 0.0, 0.416, 0.85);
       for (var i = 0; i < marks.length; i++) {
         var at = (marks[i][0] - 30) / 130;
         if (p + 0.02 < at) continue;
         var cx = marks[i][0], cy = marks[i][1], r = 5;
-        verts.push(nx(cx - r), ny(cy - r), nx(cx + r), ny(cy - r), nx(cx - r), ny(cy + r), nx(cx + r), ny(cy + r));
-      }
-      if (verts.length) {
-        gl.uniform4f(uColour, 0.69, 0.0, 0.416, 0.85);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, verts.length / 2);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+          nx(cx - r), ny(cy - r), nx(cx + r), ny(cy - r), nx(cx - r), ny(cy + r),
+          nx(cx + r), ny(cy - r), nx(cx + r), ny(cy + r), nx(cx - r), ny(cy + r)
+        ]), gl.DYNAMIC_DRAW);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
       }
       /* the first frame is on the screen before the canvas is allowed to show: a canvas that fades
          in over an empty buffer is a blank rectangle where the drawing was */
