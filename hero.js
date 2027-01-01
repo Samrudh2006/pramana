@@ -43,7 +43,7 @@
 
   /* ---- the hero strip ------------------------------------------------------
      The first screen's canvas: three declared rules on the left, the calls the agent made on the
-     right, and a scan that walks down the calls and stamps each one that breaks a rule. It draws the
+     right, and each marked call lighting in turn. It draws the
      thing the page is about - the declaration beside the evidence - rather than a decoration.
      The static SVG underneath is the whole drawing, so a reader with no WebGL, a reduced-motion
      setting or a slow first frame loses nothing. */
@@ -79,68 +79,65 @@
     gl.enableVertexAttribArray(aPos);
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
-    var W = 1200, H = 190;
-    function nx(px) { return (px / W) * 2 - 1; }
-    function ny(py) { return 1 - (py / H) * 2; }
-    /* The three calls the strip marks, top to bottom: the dot is at x=712 in the drawing's own
-       coordinates, y=45, 95 and 145. Written as [[45,45],[95,95],[145,145]] first, which put the
-       markers down the LEFT edge instead of on the dots - the three quads read as a magenta diagonal
-       across the declared column on the served page, and the guard that draws a frame passed. */
-    var marks = [[712, 45], [712, 95]];
-    var scan = { t: 0 };
+    /* The drawing the canvas sits on, and the dots it marks. The phone shows a different SVG with its
+       own coordinate space, so the marks come from whichever one is displayed rather than from a
+       constant: the desktop drawing marks the two calls that broke a rule at x=712, and the phone
+       drawing marks its single call at x=12. */
+    function layout() {
+      var phone = window.matchMedia && window.matchMedia('(max-width: 700px)').matches;
+      return phone
+        ? { W: 360, H: 176, marks: [[12, 106]] }
+        : { W: 1200, H: 190, marks: [[712, 45], [712, 95]] };
+    }
+
+    var current = layout();
+
+    function nx(px) { return (px / current.W) * 2 - 1; }
+    function ny(py) { return 1 - (py / current.H) * 2; }
 
     function resize() {
       var dpr = Math.min(2, window.devicePixelRatio || 1);
-      var cw = canvas.clientWidth || W, ch = canvas.clientHeight || H;
+      var cw = canvas.clientWidth || current.W, ch = canvas.clientHeight || current.H;
       canvas.width = Math.round(cw * dpr);
       canvas.height = Math.round(ch * dpr);
       gl.viewport(0, 0, canvas.width, canvas.height);
+      current = layout();
     }
 
-    function draw() {
+    /* Each marked call lights in turn, a third of the cycle each, and nothing else moves. The first
+       version swept a six-pixel band down the calls column: on the served page it read as a stray
+       magenta bar above the first row, with no label and no dot, and a reader could not tell what it
+       was. A dot that lights is the same motion without the unexplained shape. */
+    function draw(phase) {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      var p = scan.t;
-      /* the scan line: a horizontal band that walks from the first call to the last */
-      var y = 30 + p * 130;
-      gl.uniform4f(uColour, 0.69, 0.0, 0.416, 0.28);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-        nx(690), ny(y), nx(1180), ny(y), nx(690), ny(y + 6), nx(1180), ny(y + 6)
-      ]), gl.DYNAMIC_DRAW);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      /* A marker on each call the scan has passed. One TRIANGLE_STRIP across all of them joined the
-         markers to each other: the strip drew a band from the first marker to the second and on to the
-         third, which read as a magenta diagonal across the declared column on the served page. Each
-         marker is its own two triangles now. */
-      gl.uniform4f(uColour, 0.69, 0.0, 0.416, 0.85);
-      for (var i = 0; i < marks.length; i++) {
-        var at = (marks[i][0] - 30) / 130;
-        if (p + 0.02 < at) continue;
-        var cx = marks[i][0], cy = marks[i][1], r = 5;
+      var count = current.marks.length;
+      for (var i = 0; i < count; i++) {
+        var lit = count === 1 ? 1 : 0.25 + 0.75 * Math.max(0, 1 - Math.abs(((phase % 1) * count) - i));
+        if (lit <= 0.05) continue;
+        var cx = current.marks[i][0], cy = current.marks[i][1], r = 4 + 3 * lit;
+        gl.uniform4f(uColour, 0.69, 0.0, 0.416, 0.25 + 0.6 * lit);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
           nx(cx - r), ny(cy - r), nx(cx + r), ny(cy - r), nx(cx - r), ny(cy + r),
           nx(cx + r), ny(cy - r), nx(cx + r), ny(cy + r), nx(cx - r), ny(cy + r)
         ]), gl.DYNAMIC_DRAW);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
       }
-      /* the first frame is on the screen before the canvas is allowed to show: a canvas that fades
-         in over an empty buffer is a blank rectangle where the drawing was */
       if (!canvas.classList.contains('drawn')) canvas.classList.add('drawn');
     }
 
-    var last = 0, raf = 0;
+    var last = 0, raf = 0, phase = 0;
     function step(ts) {
       if (!last) last = ts;
       var dt = (ts - last) / 1000;
       last = ts;
-      scan.t += dt * 0.22;
-      if (scan.t > 1.12) scan.t = 0;
-      draw();
+      phase += dt * 0.35;
+      draw(phase);
       raf = window.requestAnimationFrame(step);
     }
     resize();
-    draw();
-    window.addEventListener('resize', function () { resize(); draw(); });
+    draw(0);
+    window.addEventListener('resize', function () { resize(); draw(phase); });
     if (!window.matchMedia || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       raf = window.requestAnimationFrame(step);
     }

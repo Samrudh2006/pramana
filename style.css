@@ -983,3 +983,16 @@ a:focus-visible, button:focus-visible, .stamp-btn:focus-visible, input:focus-vis
 @media (prefers-reduced-motion: reduce) {
   .hero-strip-canvas { display: none; }
 }
+
+/* The phone gets its own drawing rather than the desktop one shrunk. At 390 the desktop strip was
+   320x51: twelve-pixel labels scaled by 320/1200 come out at 3.2px, which is a magenta smudge, and
+   the geometry check that called it fine was measuring the canvas rather than the reader. This one
+   is a 360-unit drawing shown at the same 320, so its labels land at about 10px: one rule, the call
+   that broke it, the check that catches it, and the count of the rest. */
+.hero-strip-phone { display: none; }
+.strip-more { font-family: var(--mono); font-size: 12px; fill: var(--muted); }
+@media (max-width: 700px) {
+  .hero-strip-static { display: none; }
+  .hero-strip-phone { display: block; width: 100%; height: auto; }
+  .hero-strip-canvas { aspect-ratio: 360 / 176; }
+}

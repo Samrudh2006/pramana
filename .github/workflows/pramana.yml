@@ -43,6 +43,9 @@ jobs:
       - name: The hero sheet against the sample report
         run: python3 scripts/check_hero_sheet.py
 
+      - name: the hero strip is legible at every width
+        run: python3 scripts/check_hero_strip_legibility.py
+
       - name: Every hash in the page comes from the record
         run: python3 scripts/check_page_hashes.py
 
