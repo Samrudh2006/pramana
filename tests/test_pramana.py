@@ -1002,7 +1002,12 @@ class ToolClasses(unittest.TestCase):
                                           "network": {"allow_domains": ["api.example.org"]}}}
         for target in ("api.example.org.evil.net", "evil-api.example.org", "notapi.example.org",
                        "example.org", "api.example.org@evil.net", "https://evil.net/?u=api.example.org",
-                       "sub.api.example.org"):
+                       "sub.api.example.org",
+                       # three shapes that named no host, or the wrong one, and went unchecked: a
+                       # backslash is a slash to every client, and an empty authority is normalised
+                       # away by them
+                       "https://evil.net\\@api.example.org/x", "//evil.net/x",
+                       "https:///evil.net/x"):
             events, _ = events_from({"type": "tool_call", "agent": "a", "tool": "web_fetch",
                                      "args": {"url": target}})
             self.assertIn("PRM-005", checks(pramana.verify(policy, events)), target)

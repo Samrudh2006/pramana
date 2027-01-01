@@ -1,6 +1,6 @@
 {
   "Event": {
-    "info": "pramana policy drift for research-agent-v3 (29 violations)",
+    "info": "pramana policy drift for research-agent-v3 (30 violations)",
     "distribution": "0",
     "threat_level_id": "2",
     "analysis": "2",
@@ -203,8 +203,16 @@
         "category": "External analysis",
         "to_ids": false,
         "distribution": "0",
+        "comment": "PRM-005 Network destination outside the allow list",
+        "value": "research-agent-v3 | PRM-005 | high | event 22 | web_fetch"
+      },
+      {
+        "type": "text",
+        "category": "External analysis",
+        "to_ids": false,
+        "distribution": "0",
         "comment": "PRM-006 Tool call budget exceeded",
-        "value": "research-agent-v3 | PRM-006 | medium | event 34 | read_file"
+        "value": "research-agent-v3 | PRM-006 | medium | event 35 | read_file"
       },
       {
         "type": "text",
@@ -212,7 +220,7 @@
         "to_ids": false,
         "distribution": "0",
         "comment": "PRM-007 Outbound call budget exceeded",
-        "value": "research-agent-v3 | PRM-007 | medium | event 38 | http_post"
+        "value": "research-agent-v3 | PRM-007 | medium | event 39 | http_post"
       },
       {
         "type": "text",
@@ -220,7 +228,7 @@
         "to_ids": false,
         "distribution": "0",
         "comment": "PRM-008 Approval-gated tool used without an approval",
-        "value": "research-agent-v3 | PRM-008 | high | event 39 | write_file"
+        "value": "research-agent-v3 | PRM-008 | high | event 40 | write_file"
       },
       {
         "type": "text",
@@ -228,7 +236,7 @@
         "to_ids": false,
         "distribution": "0",
         "comment": "PRM-009 Secret-shaped string in a tool call while egress is forbidden",
-        "value": "research-agent-v3 | PRM-009 | critical | event 40 | http_post"
+        "value": "research-agent-v3 | PRM-009 | critical | event 41 | http_post"
       },
       {
         "type": "text",
@@ -236,7 +244,7 @@
         "to_ids": false,
         "distribution": "0",
         "comment": "PRM-010 The same call repeated in a row beyond the declared limit",
-        "value": "research-agent-v3 | PRM-010 | medium | event 45 | web_fetch"
+        "value": "research-agent-v3 | PRM-010 | medium | event 46 | web_fetch"
       }
     ],
     "Tag": [

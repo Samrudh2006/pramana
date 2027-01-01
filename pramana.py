@@ -233,9 +233,23 @@ def host_of(value: str) -> str:
     text = (value or "").strip().strip("\"'")
     if not text:
         return ""
+    # A backslash in a URL is a slash to every client that follows it: browsers and curl read
+    # "https://evil.net\@docs.example.org/x" as the host evil.net, while urlsplit reads the
+    # authority as userinfo and hands back docs.example.org - an allow-listed host the request
+    # never reaches, and a bypass this check called clean.
+    text = text.replace("\\", "/")
+    if text.startswith("//"):
+        # a protocol-relative URL names its host where a scheme would be: `//evil.net/x` was read
+        # as a bare host, produced an empty one, and skipped the check
+        text = "https:" + text
     if "://" in text:
         try:
-            return (urlsplit(text).hostname or "").lower().rstrip(".")
+            host = urlsplit(text).hostname or ""
+            if not host:
+                # `https:///evil.net/x` is a URL with an empty authority that every client
+                # normalises to `https://evil.net/x`; urlsplit hands back no host at all
+                host = urlsplit(text).path.lstrip("/").split("/", 1)[0]
+            return host.lower().rstrip(".")
         except ValueError:
             return ""
     text = text.split("/", 1)[0]
