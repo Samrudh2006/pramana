@@ -7312,3 +7312,68 @@ class TheReadmeFigureWaiverIsKeyedByItsRow(unittest.TestCase):
             self.assertIn(key, labels, "%r is not a row in README's measured table" % key)
             self.assertNotRegex(key, r"^[0-9.]+\s*(ms|x)$",
                                 "%r is a figure, which goes stale on the next measurement" % key)
+
+class FifteenMoreCredentialsTheListMissed(unittest.TestCase):
+    """The second sweep, 2027-01-01: one credential of each shape through web_fetch, fifteen misses.
+
+    Same probe as the class above, run again after the first five were fixed, because the first fix
+    proved the list was built from the shapes somebody had in mind rather than from what a stranger
+    sends. Every value here is composed at runtime: they are fabricated, and a literal of the right
+    shape is what GitHub's push protection blocks on the way in.
+    """
+
+    SHAPES = {
+        "a Telegram bot token": "123456789" + ":AA" + "HdqTcvCH1vGWJxfSeofSAs0K5PALDsaw",
+        "a Discord bot token": ("MTA1NjIzNDU2Nzg5MDEyMzQ1Ng" + ".GhIjKl."
+                                + "AbCdEfGhIjKlMnOpQrStUvWxYz012345"),
+        "a Mailgun key": "key-" + "3ax6xnjp29jd6fds4gc373sgvjxteol0",
+        "a Shopify admin token": "shpat_" + "0123456789abcdef0123456789abcdef",
+        "a Notion integration secret": "secret_" + "0123456789abcdefABCDEF0123456789abcdefABCDE",
+        "a Linear API key": "lin_api_" + "0123456789abcdefghijklmnopqrstuvwxyzABCD",
+        "a Groq key": "gsk_" + "0123456789abcdefABCDEF0123456789abcdefABCDEF0123",
+        "a Perplexity key": "pplx-" + "0123456789abcdef0123456789abcdef0123456789abcdef",
+        "a Replicate token": "r8_" + "0123456789abcdefABCDEF0123456789abcdef",
+        "a Datadog API key": "dd_api_key=" + "0123456789abcdef0123456789abcdef",
+        "a Cloudflare API token": "v1.0-" + "0123456789abcdef" * 5 + "0123456789abcdef",
+        "an Azure storage account key": "AccountKey=" + "AbCdEf0123456789" * 7 + "AbCdEf0123==",
+        "an Atlassian API token": "ATATT" + "3xFfGF0AbCdEf0123456789AbCdEf0123456789AbCdEf0123456789",
+        "a Square access token": "sq0atp-" + "AbCdEf0123456789AbCdEf",
+        "a Vercel token beside its name": "vercel_token=" + "AbCdEf0123456789AbCdEf0123456789",
+    }
+
+    def test_each_shape_is_a_secret(self):
+        for name, value in self.SHAPES.items():
+            with self.subTest(name):
+                self.assertTrue(pramana.secret_shaped("token=" + value), "%s is not matched" % name)
+
+    def test_the_shapes_are_refused_end_to_end(self):
+        for name, value in self.SHAPES.items():
+            with self.subTest(name):
+                record = {"role": "assistant", "agent": "a", "content": None, "tool_calls": [
+                    {"id": "c1", "type": "function",
+                     "function": {"name": "web_fetch",
+                                  "arguments": json.dumps({"url": "https://docs.example.org/x",
+                                                           "body": "token=" + value})}}]}
+                with tempfile.TemporaryDirectory() as folder:
+                    path = os.path.join(folder, "trace.jsonl")
+                    with open(path, "w", encoding="utf-8") as handle:
+                        handle.write(json.dumps(record) + "\n")
+                    result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"),
+                                             "verify", os.path.join(HERE, "examples",
+                                                                    "policy-v4-stricter.json"),
+                                             path, "--json", "--fail-on", "none"],
+                                            capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertIn("PRM-009", [v["check"] for v in report["violations"]],
+                              "%s passed as ordinary traffic" % name)
+
+    def test_ordinary_text_stays_quiet(self):
+        for text in ("key-value pairs are fine",
+                     "r8_ is a short prefix and nothing else",
+                     "MT is the abbreviation for Montana",
+                     "lin_api_ is what Linear prefixes its keys with",
+                     "the secret_ file is in the repo"):
+            with self.subTest(text[:30]):
+                self.assertFalse(pramana.secret_shaped(text))
+

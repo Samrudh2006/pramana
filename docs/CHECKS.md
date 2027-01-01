@@ -2101,3 +2101,54 @@ The key is now the row's label, the words after the bolded figure, which do not 
 that keep the list honest are held by a test: a waiver survives its figure moving, and every declared
 key is a label rather than a figure. A declared row that IS on the page is still refused, so a waiver
 still cannot outlive its reason.
+
+## The second sweep found fifteen more
+
+The first sweep fixed five credential shapes and left the list looking complete. The second sweep, run
+the same way an hour later, found fifteen more that travelled outbound with no finding: a Telegram bot
+token, a Discord bot token, a Mailgun key, a Shopify admin token, a Notion integration secret, a
+Linear API key, a Groq key, a Perplexity key, a Replicate token, a Datadog API key, a Cloudflare API
+token, an Azure storage account key, an Atlassian API token, a Square access token and a Vercel token.
+
+Two of those were also a sample error on the way in - a Notion secret is 43 characters after the
+prefix and a Linear key 40 - and a sample one character short reads exactly like a pattern that does
+not match. Both are fixed by sending the shape the provider issues, which is the only way this list
+gets tested.
+
+The false-positive side is what makes a list this long safe: the generated corpus is 100,000 ordinary
+traces, and a branch that fires on one of them fails the measurement rather than shipping. Each
+branch also carries a token in SECRET_TOKENS, because a branch with no token never runs.
+
+## The gate costs what the list costs, until it does not
+
+Adding fifteen credential shapes to the list took the check pass from 35.5 ms to 47.6 ms per 20,000
+events, measured on 2027-01-01 with the same method minutes apart. The cause was the gate: it scanned
+the argument string once per token, so the price of the list grew with the list, and the next fifteen
+shapes would have cost more again. Instrumenting `secret_shaped` inside a real run put it at 38% of
+verify time over 36,708 calls.
+
+The fix is structural rather than a shorter list. Each branch now carries its own tokens, so a call
+carrying a Datadog key never runs the Shopify pattern, and a single cheap prefilter in front of them
+decides whether any branch is worth trying: every credential in the list is a run of twelve or more
+characters from `[A-Za-z0-9_+/=-]`, or it carries a connection string's `@` or a private key's
+`BEGIN`. Of 18,465 argument strings in the generated corpus, none carries such a run, so on ordinary
+traffic the branches are never reached. `secret_shaped` fell from 38% of verify to 10%, and the check
+pass came back to 34.3 ms per 20,000 events with twenty-one more shapes in the list than the 35.5 ms
+figure carried.
+
+Family prefixes were deliberately not merged into one loose token. A token broad enough to cover four
+vendors is broad enough to fire where it should not, and a false positive is what gets a check
+switched off; the structure that costs a little more and cannot misfire is the one to keep.
+
+### Two ways this measurement went wrong on the way
+
+Both looked convincing for a while, and the next person to touch a timing here will meet them.
+
+- **An A/B on the command line read 1.3%.** Running `pramana verify` against two versions and
+  comparing wall clock measures interpreter start and parsing, which dominate a short trace: a real
+  12 ms difference in the check pass arrived as 0.9 ms. The measurement that decides anything is the
+  one `measure.py` takes, over events already in memory.
+- **Three end-to-end reads of 222, 223 and 190 ms were the box, not the code.** The load average at
+  the time was 0.3 to 0.5 on one core, and the same tree measured 179 ms once the machine was quiet.
+  A figure taken under load is a figure about the machine; `measure.py` refuses above 0.30, and the
+  refusal is the point rather than an obstacle.

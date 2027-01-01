@@ -61,89 +61,105 @@ CHECKS = {
 # A trace that says who produced a record: these are the roles that mean the model wrote it.
 AGENT_ROLES = {"assistant", "agent", "model"}
 
-SECRET_RE = re.compile(
-    "|".join([
-        r"AKIA[0-9A-Z]{16}",
-        r"ghp_[A-Za-z0-9]{30,}",
-        r"github_pat_[A-Za-z0-9_]{50,}",
-        r"glpat-[A-Za-z0-9_-]{20}",
-        r"npm_[A-Za-z0-9]{36}",
-        # an OpenAI key is sk- followed by a family prefix and a long random tail:
-        # the old rule stopped at the hyphen in sk-proj-, so the current key shape
-        # travelled in a URL unflagged
-        r"sk-(?:proj|svcacct|admin|ant)-[A-Za-z0-9_-]{20,}",
-        r"sk-[A-Za-z0-9]{20,}",
-        r"sk_live_[0-9a-zA-Z]{24,}",
-        r"rk_live_[0-9a-zA-Z]{24,}",
-        r"AIza[0-9A-Za-z_-]{35}",
-        r"xox[baprs]-[A-Za-z0-9-]{10,}",
-        # a Hugging Face token: hf_ and 34 characters. It travels in the same
-        # places an OpenAI key does, and a model download is exactly the call that
-        # carries it out.
-        r"hf_[A-Za-z0-9]{30,}",
-        # a JSON Web Token: three base64url segments, the first two decoding to
-        # JSON with an algorithm. Matched by shape rather than by content, so it
-        # does not need the header to say HS256.
-        r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
-        # a connection string with the password in it: scheme://user:secret@host.
-        # The password is the part a reviewer needs to see, and the shape is
-        # narrow enough not to fire on an ordinary URL.
-        r"\b[a-z][a-z0-9+.-]*://[^\s:/@]+:[^\s@/]{3,}@",
-        # a webhook URL is a credential: anyone holding it can post into the
-        # channel. Both shapes below are fixed enough to match by sight.
-        r"https://hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]+",
-        r"https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_-]+",
-        # a DigitalOcean token: dop_v1_ and 64 hex characters.
-        r"dop_v1_[0-9a-f]{64}",
-        # an Azure shared access signature travels as a query parameter, so the
-        # string itself carries no prefix: sig= followed by a long base64 blob.
-        r"[?&](?:sig|signature)=[A-Za-z0-9%]{20,}",
-        # A SendGrid key, a Twilio API key, a Google OAuth client secret and a Slack app-level
-        # token: four shapes that travel in exactly the places the others do and that the list
-        # above missed - found 2027-01-01 by sending one of each through web_fetch against the
-        # strict example policy, which reported nothing for all four.
-        r"SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}",
-        r"\bSK[0-9a-f]{32}\b",
-        r"GOCSPX-[A-Za-z0-9_-]{20,}",
-        r"xapp-[0-9]-[A-Z0-9]+-[0-9]+-[a-f0-9]+",
-        # An AWS secret access key has no prefix: it is 40 base64 characters, and matching that
-        # shape alone would fire on every hash and every id. So this one matches the key beside
-        # its name, which is how it is written in a config, an env file or a curl body.
-        r"(?i:aws_secret_access_key|secret_access_key)['\"]?[ \t]*[:=]?[ \t]*['\"]?[A-Za-z0-9/+=]{40}",
-        r"-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----",
-    ])
+# One branch per credential, each with the tokens that must be present before that branch runs at
+# all. A single alternation with one shared token gate cost the check pass 35.5 ms -> 47.6 ms per
+# 20,000 events when the list grew from 18 shapes to 46 (measured 2027-01-01): the gate scanned the
+# text once per token, so the cost of the list grew with the list. Here a call that carries a Datadog
+# key never runs the Shopify pattern, and the cost scales with the branch that matches rather than
+# with the whole list. Family prefixes are deliberately NOT merged into one loose token: a token
+# broad enough to cover four vendors is a token broad enough to fire where it should not, and a
+# false positive is what gets a check switched off.
+SECRET_BRANCHES = (
+    (("AKIA",), r"AKIA[0-9A-Z]{16}"),
+    (("ghp_",), r"ghp_[A-Za-z0-9]{30,}"),
+    (("github_pat_",), r"github_pat_[A-Za-z0-9_]{50,}"),
+    (("glpat-",), r"glpat-[A-Za-z0-9_-]{20}"),
+    (("npm_",), r"npm_[A-Za-z0-9]{36}"),
+    # an OpenAI key is sk- followed by a family prefix and a long random tail: the old rule stopped
+    # at the hyphen in sk-proj-, so the current key shape travelled in a URL unflagged
+    (("sk-",), r"sk-(?:proj|svcacct|admin|ant)-[A-Za-z0-9_-]{20,}"),
+    (("sk-",), r"sk-[A-Za-z0-9]{20,}"),
+    (("sk_",), r"sk_live_[0-9a-zA-Z]{24,}"),
+    (("rk_",), r"rk_live_[0-9a-zA-Z]{24,}"),
+    (("AIza",), r"AIza[0-9A-Za-z_-]{35}"),
+    (("xox",), r"xox[baprs]-[A-Za-z0-9-]{10,}"),
+    (("hf_",), r"hf_[A-Za-z0-9]{30,}"),
+    # a JSON Web Token: three base64url segments, matched by shape rather than by content
+    (("eyJ",), r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
+    # a connection string with the password in it: scheme://user:secret@host. The token is "@" rather
+    # than "://" because every URL has a scheme, and that would drag every web call into the branch.
+    (("@",), r"\b[a-z][a-z0-9+.-]*://[^\s:/@]+:[^\s@/]{3,}@"),
+    (("hooks.slack.com",), r"https://hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]+"),
+    (("discord",), r"https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_-]+"),
+    (("dop_v1_",), r"dop_v1_[0-9a-f]{64}"),
+    (("sig",), r"[?&](?:sig|signature)=[A-Za-z0-9%]{20,}"),
+    (("SG.",), r"SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}"),
+    (("SK",), r"\bSK[0-9a-f]{32}\b"),
+    (("GOCSPX-",), r"GOCSPX-[A-Za-z0-9_-]{20,}"),
+    (("xapp-",), r"xapp-[0-9]-[A-Z0-9]+-[0-9]+-[a-f0-9]+"),
+    # an AWS secret access key has no prefix: 40 base64 characters would fire on every hash, so this
+    # branch matches the key beside its name, which is how a config, an env file or a curl body has it
+    (("secret_access_key",), r"(?i:aws_secret_access_key|secret_access_key)['\"]?[ \t]*[:=]?[ \t]*['\"]?[A-Za-z0-9/+=]{40}"),
+    ((":AA",), r"\b\d{8,10}:AA[A-Za-z0-9_-]{30,35}\b"),
+    (("MT", "Nz", "Mj", "OD", "OT"), r"\b(?:MT|Nz|Mj|OD|OT)[A-Za-z\d]{20,24}\.[\w-]{6}\.[\w-]{27,38}\b"),
+    (("key-",), r"\bkey-[0-9a-zA-Z]{32}\b"),
+    (("shpat_", "shpca_", "shppa_", "shpss_"), r"\bshp(?:at|ca|pa|ss)_[a-f0-9]{32}\b"),
+    (("secret_",), r"\bsecret_[A-Za-z0-9]{43}\b"),
+    (("lin_api_",), r"\blin_api_[A-Za-z0-9]{40}\b"),
+    (("gsk_",), r"\bgsk_[A-Za-z0-9]{48,}\b"),
+    (("pplx-",), r"\bpplx-[A-Za-z0-9]{40,}\b"),
+    (("r8_",), r"\br8_[A-Za-z0-9]{37,}\b"),
+    (("dd_api_key", "dd_application_key"), r"\bdd_(?:api|application)_key[ =:]+[a-f0-9]{32,40}\b"),
+    (("v1.0-",), r"\bv1\.0-[0-9a-f]{40,}\b"),
+    (("AccountKey=",), r"\bAccountKey=[A-Za-z0-9+/=]{60,}"),
+    (("ATATT",), r"\bATATT[A-Za-z0-9_-]{30,}"),
+    (("sq0",), r"\bsq0(?:atp|csp)-[A-Za-z0-9_-]{20,}"),
+    (("vercel_token",), r"\bvercel_token[ =:]+[A-Za-z0-9]{20,}"),
+    (("BEGIN",), r"-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----"),
 )
 
-# Every branch of SECRET_RE contains one of these strings, so a call whose text
-# carries none of them cannot match, and the alternation is skipped. Ordinary
-# traffic - a body of prose, a query string, a plain URL - is the common case, and it
-# should not pay for seventeen branches. The connection-string branch needs "@"
-# rather than "://": every URL has a scheme, so that token would have dragged every
-# web call into the alternation and saved nothing.
-SECRET_TOKENS = (
-    "AKIA", "ghp_", "github_pat_", "glpat-", "npm_", "sk-", "sk_", "rk_", "AIza",
-    "xox", "hf_", "eyJ", "@", "BEGIN", "hooks.slack.com", "discord", "dop_v1_", "sig",
-    # the four added 2027-01-01. A branch with no token here can never match, so each one
-    # arrives with its token in the same edit.
-    "SG.", "SK", "GOCSPX-", "xapp-", "secret_access_key",
-)
+SECRET_PATTERNS = tuple((tokens, re.compile(pattern)) for tokens, pattern in SECRET_BRANCHES)
+# Every credential in the list is a run of at least twelve characters from this set, or it carries a
+# connection string's "@" or a private key's "BEGIN". One scan decides that for the whole list, and
+# measured on 2027-01-01 it costs 0.28 us where the token scan costs 4.9 us: of 18,465 argument
+# strings in the generated corpus, none carries a run this long, so the branches below are never
+# reached on ordinary traffic at all. The list of shapes is held to this gate by
+# test_the_secret_prefilter_admits_every_shape_it_guards, because a gate that admits less than the
+# list guards is a false negative with no symptom.
+SECRET_PREFILTER = re.compile(r"[A-Za-z0-9_+/=-]{12,}|@|BEGIN")
+# the flat list, kept for anything that reads it, and the tokens that are only ever upper case in the
+# credential itself: "OT" and "OD" are inside "not", "node", "code" and "download", so comparing those
+# against a lowercased copy made every ordinary trace run the whole list
+SECRET_TOKENS = tuple(token for tokens, _pattern in SECRET_BRANCHES for token in tokens)
+SECRET_TOKENS_CASED = ("MT", "Nz", "Mj", "OD", "OT", "SK")
 
 
 def secret_shaped(text: str) -> bool:
-    """True when the text carries a credential: the token check first, then the shape.
+    """True when the text carries a credential: the branch's tokens first, then its own pattern.
 
-    The token check is case-sensitive on the text as it came, and a credential written
-    `AWS_SECRET_ACCESS_KEY=` is the same credential as `aws_secret_access_key=` - so the tokens
-    are compared against a lowercased copy as well. Found 2027-01-01: the branch matched the
-    upper-case spelling and the gate above it refused to run the branch, so the key travelled
-    unflagged for the case a .env file actually uses.
+    A branch runs only when one of its tokens is in the text, so a call carrying a Datadog key never
+    pays for the Shopify pattern. The token check is case-sensitive on the text as it came, and a
+    credential written `AWS_SECRET_ACCESS_KEY=` is the same credential as `aws_secret_access_key=`,
+    so tokens that are not upper-case-only in the credential are compared against a lowercased copy
+    as well - computed once, and only when a case-sensitive check has already missed.
     """
-    if not text:
+    if not text or not SECRET_PREFILTER.search(text):
         return False
-    low = text.lower()
-    for token in SECRET_TOKENS:
-        if token in text or token.lower() in low:
-            return bool(SECRET_RE.search(text))
+    low = None
+    for tokens, pattern in SECRET_PATTERNS:
+        hit = False
+        for token in tokens:
+            if token in text:
+                hit = True
+                break
+            if token not in SECRET_TOKENS_CASED:
+                if low is None:
+                    low = text.lower()
+                if token.lower() in low:
+                    hit = True
+                    break
+        if hit and pattern.search(text):
+            return True
     return False
 
 
