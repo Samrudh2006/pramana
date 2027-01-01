@@ -2088,3 +2088,16 @@ lowercased copy as well, which is the fix that does not depend on enumerating ca
 
 The lesson is the one this file keeps relearning: the list was checked where it was written, against
 the shapes somebody had in mind. It was never checked the way a stranger sends one.
+
+## A waiver is keyed by its row, not by its figure
+
+The README-figure guard declared six figures that belong only in the README, and keyed each
+declaration by the figure itself. Every re-measurement rewrote those six numbers, so every landing
+that moved a number also had to edit the waiver before the guard would pass - twice in one
+afternoon. A guard that fails on correct work is one people switch off within a week, which is the
+failure this guard was built to avoid in the first place.
+
+The key is now the row's label, the words after the bolded figure, which do not move. Both properties
+that keep the list honest are held by a test: a waiver survives its figure moving, and every declared
+key is a label rather than a figure. A declared row that IS on the page is still refused, so a waiver
+still cannot outlive its reason.

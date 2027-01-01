@@ -7266,3 +7266,49 @@ class CredentialsTheListMissed(unittest.TestCase):
             with self.subTest(text[:30]):
                 self.assertFalse(pramana.secret_shaped(text))
 
+class TheReadmeFigureWaiverIsKeyedByItsRow(unittest.TestCase):
+    """A waiver keyed by the figure died on the next re-measurement and failed a correct tree.
+
+    Measured twice in one afternoon: the six declared figures were rewritten on every measurement,
+    so landing anything that moved a number meant editing the waiver before the guard would pass -
+    and a guard that fails on correct work is one people switch off. The key is the row's label now,
+    which does not move. Two properties keep the list honest, and both are held here: a waiver
+    survives its figure moving, and every declared key is a label rather than a figure.
+    """
+
+    def setUp(self):
+        import check_readme_figures_on_page as module
+        self.module = module
+        self.saved = (module.README, module.DECLARATIONS)
+
+    def tearDown(self):
+        self.module.README, self.module.DECLARATIONS = self.saved
+
+    def test_a_waiver_survives_its_figure_moving(self):
+        with tempfile.TemporaryDirectory() as folder:
+            readme = os.path.join(folder, "README.md")
+            with open(readme, "w", encoding="utf-8") as handle:
+                handle.write("| figure | what it is |\n|---|---|\n"
+                             "| **12.3 ms** to read 20,000 events | detail |\n")
+            self.module.README = readme
+            rows = self.module.readme_figures()
+            self.assertEqual([figure for figure, _label in rows], ["12.3 ms"])
+            self.assertEqual(rows[0][1], "to read 20,000 events")
+            with open(readme, encoding="utf-8") as handle:
+                moved = handle.read().replace("**12.3 ms**", "**99.9 ms**")
+            with open(readme, "w", encoding="utf-8") as handle:
+                handle.write(moved)
+            rows = self.module.readme_figures()
+        self.assertEqual(rows[0][1], "to read 20,000 events",
+                         "the label moved with the figure, so a waiver keyed by it would go stale")
+
+    def test_the_declarations_are_keyed_by_label(self):
+        with open(os.path.join(HERE, "scripts", "readme_only.json"), encoding="utf-8") as handle:
+            declared = json.load(handle)
+        labels = {label for _figure, label in self.module.readme_figures()}
+        for key in declared:
+            if key.startswith("_"):
+                continue
+            self.assertIn(key, labels, "%r is not a row in README's measured table" % key)
+            self.assertNotRegex(key, r"^[0-9.]+\s*(ms|x)$",
+                                "%r is a figure, which goes stale on the next measurement" % key)
