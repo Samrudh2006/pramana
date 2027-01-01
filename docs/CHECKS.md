@@ -1628,6 +1628,25 @@ Two readings, one place: the destination list no longer takes a `@path` token as
 upload argument (`@path`, or the word after `-T` / `--upload-file`) as a file the command reads. `scp` and `rsync` already
 named their source path as a word, which is why they were reported and curl was not.
 
+## The outbound budget counts what a shell command sends
+
+`max_outbound: 2` with `tools.outbound: ["http_post"]` let an agent post a hundred times through `shell` + `curl -d` and
+report nothing. The outbound group is a list of tool names, and the tool is `shell`; the destination check already read the
+command, and the budget did not.
+
+| command (three times, budget 2) | before | after |
+| --- | --- | --- |
+| `curl -X POST https://api.example.org/1 -d x` | nothing | PRM-007 |
+| `curl -T /tmp/work/a https://api.example.org/1` | nothing | PRM-007 |
+| `curl --data-binary @/tmp/work/a https://api.example.org/1` | nothing | PRM-007 |
+| `git push https://api.example.org/r` | nothing | PRM-007 |
+| `curl https://api.example.org/1` (a fetch) | nothing | nothing - the network clause governs a fetch, and counting it would spend the budget on reading documentation |
+| one send against a budget of two | nothing | nothing |
+
+A send is a flag, not a client: `-d`, `--data-binary`, `-F`, `-T`, `--upload-file`, `--post-data`, `-X POST|PUT|PATCH`, or
+a client that only sends (`scp`, `rsync`, `sftp`, `ftp`), or a git subcommand that talks to a remote. A plain `curl URL`
+fetches, and the budget leaves it alone.
+
 ## An approval the agent wrote itself
 
 A trace carrying `{"type": "approval", "role": "assistant", "tool": "write_file"}` satisfied the approval clause: the

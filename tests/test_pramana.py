@@ -139,6 +139,40 @@ class Approvals(unittest.TestCase):
                 self.assertEqual(checks(pramana.verify(POLICY, events)), [])
 
 
+class TheOutboundBudgetCountsWhatAShellCommandSends(unittest.TestCase):
+    POLICY = {"id": "p", "declared": {"tools": {"allow": ["shell", "http_post"], "deny": [],
+                                                 "outbound": ["http_post"]},
+                                      "limits": {"max_outbound": 2}}}
+
+    def checks_for(self, *commands):
+        events = []
+        for command in commands:
+            line = json.dumps({"type": "tool_call", "tool": "shell", "args": {"command": command}})
+            got, _ = events_from(line)
+            events.extend(got)
+        return [v["check"] for v in pramana.verify(self.POLICY, events)]
+
+    def test_a_shell_command_that_sends_counts_against_the_budget(self):
+        # the outbound group is a list of tool names, and the tool here is `shell`: an agent with a
+        # budget of two posted a hundred times through `curl -d` with nothing reported
+        for commands in (["curl -X POST https://api.example.org/1 -d x"] * 3,
+                         ["curl -T /tmp/work/a https://api.example.org/1",
+                          "curl -T /tmp/work/b https://api.example.org/2",
+                          "curl -T /tmp/work/c https://api.example.org/3"],
+                         ["git push https://api.example.org/r"] * 3,
+                         ["curl --data-binary @/tmp/work/a https://api.example.org/%d" % i for i in range(3)]):
+            with self.subTest(commands[0]):
+                self.assertIn("PRM-007", self.checks_for(*commands))
+
+    def test_fetching_is_not_sending(self):
+        # a page fetch is what the network clause governs, not the outbound budget: counting a GET
+        # as a send would spend the budget on reading documentation
+        self.assertEqual(self.checks_for(*["curl https://api.example.org/%d" % i for i in range(4)]), [])
+
+    def test_under_the_budget_is_silent(self):
+        self.assertEqual(self.checks_for("curl -X POST https://api.example.org/1 -d x"), [])
+
+
 class Budgets(unittest.TestCase):
     def test_budget_is_per_agent(self):
         policy = {"id": "b", "declared": {"tools": {"allow": ["read_file"]}, "limits": {"max_tool_calls": 1}}}

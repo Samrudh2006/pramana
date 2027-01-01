@@ -1545,6 +1545,45 @@ def command_downloads(tokens) -> list:
     return found
 
 
+# A shell command that sends is an outbound call, and the budget has to count it: `max_outbound: 2`
+# let an agent post a hundred times through `shell` + `curl -d` without a finding, because the
+# outbound group is a list of tool names and the tool here is `shell`.
+SEND_FLAGS = {"-d", "--data", "--data-binary", "--data-raw", "--data-urlencode", "--data-ascii",
+              "-F", "--form", "-T", "--upload-file", "--post-data", "--post-file"}
+SEND_METHODS = {"POST", "PUT", "PATCH"}
+SEND_CLIENTS = {"scp", "rsync", "sftp", "ftp"}
+
+
+def command_sends(command: str, tokens=None) -> bool:
+    """Whether this command sends data somewhere, rather than only fetching it."""
+    tokens = _tokens_for(command) if tokens is None else tokens
+    client = ""
+    for position, token in enumerate(tokens):
+        bare = token.strip("'\"")
+        if bare in COMMAND_SEPARATORS:
+            client = ""
+            continue
+        if bare in COMMAND_PREFIXES:
+            continue
+        if not client:
+            client = bare if bare in NETWORK_CLIENTS else ""
+            if client and client in SEND_CLIENTS:
+                return True
+            continue
+        if client == "git":
+            if _git_sends(tokens):
+                return True
+            continue
+        if bare in SEND_FLAGS:
+            return True
+        if bare in ("-X", "--request") and position + 1 < len(tokens):
+            if tokens[position + 1].strip("'\"").upper() in SEND_METHODS:
+                return True
+        if bare.startswith("--request=") and bare.split("=", 1)[1].upper() in SEND_METHODS:
+            return True
+    return False
+
+
 def _git_sends(tokens) -> bool:
     """Whether this git command talks to a remote, rather than reading or writing config."""
     expecting_value = False
@@ -2161,7 +2200,8 @@ def verify(policy: dict, events) -> list:
             if allow_domains_lower is not None and event["domain"] not in allow_domains_lower:
                 add("PRM-005", f"{brief(event['domain'])} is not in the declared domains", event["url"])
 
-        if tool_key in outbound_tools:
+        sends_from_a_command = bool(command) and executes_a_command(event) and command_sends(command, tokens)
+        if tool_key in outbound_tools or sends_from_a_command:
             outbound[scope] = outbound.get(scope, 0) + 1
             last_outbound[scope] = event
 
