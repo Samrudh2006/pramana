@@ -22,11 +22,14 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MIN_PIXELS = 9.0
-# the widths the fleet's design pass measures at, and the page's own breakpoints
-WIDTHS = ((1440, "desktop"), (390, "phone"))
+# the widths the fleet's design pass measures at, and the narrowest devices the page is offered to.
+# 320 is the floor: a phone drawing whose labels fall under the floor there would be a drawing that
+# reads on a 390 phone and is a smudge on an SE, and the difference is invisible unless it is computed.
+WIDTHS = ((1440, "desktop"), (390, "phone"), (360, "phone"), (320, "phone"))
 # the page's container: the body's max width and its padding at each breakpoint, read from the CSS
-BODY = re.compile(r"\.wrap\s*\{[^}]*max-width:\s*(\d+)px", re.S)
-PAD = re.compile(r"--pad:\s*(\d+)px")
+BODY = re.compile(r"^main\s*\{[^}]*max-width:\s*(\d+)px", re.S | re.M)
+MAIN_PAD = re.compile(r"^main\s*\{[^}]*padding:\s*0\s+(\d+)px", re.S | re.M)
+PHONE_MAIN_PAD = re.compile(r"main\s*\{\s*padding:\s*0\s+(\d+)px;\s*\}", re.S)
 
 
 def strip_svg(html: str, css_class: str):
@@ -34,7 +37,12 @@ def strip_svg(html: str, css_class: str):
     return (int(match.group(1)), int(match.group(2))) if match else None
 
 
-def label_size(css: str) -> float:
+def label_size(css: str, which: str) -> float:
+    """The declared size of a layout's rule labels, phone override first."""
+    if which == "phone":
+        match = re.search(r"\.hero-strip-phone \.strip-rule text,\s*\n?\.hero-strip-phone \.strip-call text\s*\{[^}]*font-size:\s*([\d.]+)px", css)
+        if match:
+            return float(match.group(1))
     match = re.search(r"\.strip-rule text\s*\{[^}]*font-size:\s*([\d.]+)px", css)
     return float(match.group(1)) if match else 0.0
 
@@ -47,22 +55,27 @@ def main(argv=None) -> int:
     if not any(drawings.values()):
         print("NOTHING TO CHECK: the page carries no hero strip drawing")
         return 3
-    size = label_size(css)
-    if not size:
-        print("REFUSED: style.css declares no font size for the strip's rule labels")
-        return 1
     body = BODY.search(css)
-    pad = PAD.search(css)
     max_width = int(body.group(1)) if body else 1200
-    padding = int(pad.group(1)) if pad else 24
+    # main's padding: 0 40px at desktop, 0 18px under 700. Derived from the stylesheet rather than
+    # estimated: the first version subtracted a guessed 24px and disagreed with the measured page by
+    # 0.4px, and a guard that drifts from the page is a guard people stop believing.
+    pad_desktop = MAIN_PAD.search(css)
+    pad_phone = PHONE_MAIN_PAD.search(css)
+    pads = {"desktop": int(pad_desktop.group(1)) if pad_desktop else 0,
+            "phone": int(pad_phone.group(1)) if pad_phone else (int(pad_desktop.group(1)) if pad_desktop else 0)}
     failures = []
     for width, which in WIDTHS:
         drawing = drawings[which]
         if not drawing:
             failures.append("%s: no drawing at %d" % (which, width))
             continue
+        size = label_size(css, which)
+        if not size:
+            failures.append("%s: no font size declared for its labels" % which)
+            continue
         view_w = drawing[0]
-        shown = min(max_width, width) - 2 * padding - 32   # the strip's own padding
+        shown = min(max_width, width - 2 * pads[which]) - 32   # the strip's own 16px each side
         effective = size * (shown / view_w)
         print("%-7s at %dpx: labels render at %.1fpx (%.0f-unit drawing shown at %dpx)"
               % (which, width, effective, view_w, shown))

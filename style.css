@@ -991,6 +991,13 @@ a:focus-visible, button:focus-visible, .stamp-btn:focus-visible, input:focus-vis
    that broke it, the check that catches it, and the count of the rest. */
 .hero-strip-phone { display: none; }
 .strip-more { font-family: var(--mono); font-size: 12px; fill: var(--muted); }
+/* The phone drawing carries its labels at 14px so that a 320px device still clears the legibility
+   floor: 360-unit drawing shown at 252px, so 14px lands at 9.8px where 12px landed at 8.4. The
+   desktop drawing keeps 12px, which at 1208px is 12.1px. */
+.hero-strip-phone .strip-rule text,
+.hero-strip-phone .strip-call text { font-size: 14px; }
+.hero-strip-phone .strip-check { font-size: 13px; }
+.hero-strip-phone .strip-more { font-size: 13px; }
 @media (max-width: 700px) {
   .hero-strip-static { display: none; }
   .hero-strip-phone { display: block; width: 100%; height: auto; }
