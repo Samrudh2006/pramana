@@ -1,0 +1,9 @@
+{
+  "_note": "Figures README publishes that the page does not, each with the reason it belongs only in the README. An entry for a figure that is on the page fails the guard, so this list cannot outlive its reason. Everything not listed here must appear in the page's measured table.",
+  "175.6 ms": "the end-to-end cost of reading and checking 20,000 events: the page carries the check pass, which is the number a reader compares across versions, and the cost of reading the file beside it belongs in the detailed ledger",
+  "882.5 ms": "the same end-to-end cost for 100,000 events, for the same reason: it is the breakdown behind the page's figure, not the figure the page leads with",
+  "138.8 ms": "the parse alone, which is a component of the end-to-end cost rather than something a reader judges the tool by",
+  "39.3 ms": "the report build alone for 20,000 events, a component of the end-to-end cost",
+  "214.1 ms": "the report build alone for 100,000 events, a component of the end-to-end cost",
+  "5.39x": "the growth ratio between the two trace sizes, which is how the README shows the cost is linear and is not a headline figure"
+}

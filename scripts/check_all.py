@@ -79,6 +79,9 @@ GUARDS = [
     # own files and requires that no field renders undefined, NaN or [object Object], that the sha
     # build.json names appears in the rendered text, and that the script did not throw
     ("the page meets its build record", ["scripts/build_reader_check.js"]),
+    # README and the page are two artefacts and neither proves the other: a figure can be published
+    # in the files and missing from the page, which is what happened to the shell-command timing
+    ("every README figure is on the page or declared", ["scripts/check_readme_figures_on_page.py"]),
 ]
 
 # The guards in `scripts/check_*.py` this runner does not run, each with where it runs instead.

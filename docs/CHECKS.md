@@ -1893,6 +1893,31 @@ run whose event indices are wrong.
 
 Found by pointing `verify` at a folder rather than a file, which is what a reader with more than one export does.
 
+## A README figure is on the page, or it says why not
+
+README and the page are two artefacts, and neither one proves the other. `render_figures.py` writes README's measured
+table; the page's table is built in `app.js` from `measurement.json`, with a row list written by hand. So a figure can be
+published in the files and absent from the page, and that is what happened to the shell-command timing: added to README,
+reported as "on the page", and not on it.
+
+`scripts/check_readme_figures_on_page.py` closes it, in the shape that survives a legitimate exception: every figure in
+README's measured table is either painted into the page's table by the page's own script, or declared in
+`scripts/readme_only.json` with the reason it belongs only in the README. A declaration for a figure that *is* on the page
+is refused, because a waiver that outlives its reason hides the next figure.
+
+The naive form - every figure must be on the page - was rejected before it was built: it fails the first time a number
+legitimately belongs only in the README, and a guard that fails on correct work is switched off within a week.
+
+| state | result |
+| --- | --- |
+| the tree as it stands: 17 figures, 11 on the page, 6 declared | exit 0, "every README figure is on the page or declared" |
+| the shell row deleted from `app.js` | exit 1, "'297.5 ms' is on no page and declared nowhere" |
+| `"493"` declared README-only while the page shows it | exit 1, "declared README-only and also on the page" |
+
+The six declared are the detailed ledger behind the page's headline - end-to-end cost at both sizes, the parse, the report
+build at both sizes, and the growth ratio - each with that reason in the file. The run prints the split as three counts
+that add up, so a run that checked nothing cannot look like a run that checked everything.
+
 ## The page is read, not only its record
 
 Every guard above reads the writer: `build.json` and the stamp are compared with each other and with the tree. None of

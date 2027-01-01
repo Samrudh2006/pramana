@@ -38,6 +38,10 @@ const vm = require("vm");
 const dirArg = process.argv.slice(2).find((a) => !a.startsWith("--"));
 const ROOT = dirArg ? path.resolve(dirArg) : path.join(__dirname, "..");
 const VERBOSE = process.argv.includes("--verbose");
+// --full prints the whole rendered text rather than the first 2000 characters: the measured table
+// sits past that, and the README-to-page guard reads it out of this output instead of running the
+// page a second way
+const FULL = process.argv.includes("--full");
 const sink = [];
 const listeners = {};
 
@@ -184,7 +188,7 @@ function judge() {
   if (!stamp) {
     problems.push("index.html carries no pramana-build meta tag, so the page cannot say which build it is");
   }
-  if (VERBOSE) console.log("rendered: " + text.slice(0, 2000));
+  if (VERBOSE) console.log("rendered: " + (FULL ? text : text.slice(0, 2000)));
   if (problems.length) {
     problems.forEach((p) => console.error("READER: " + p));
     console.error("READER: the page and build.json disagree, so a reader meets a broken build line");
