@@ -888,7 +888,11 @@ class ToolClasses(unittest.TestCase):
         self.assertEqual(pramana.validate_policy(policy(write_allow=["/tmp/work/out.md"])), [])
         self.assertEqual(pramana.validate_policy(policy(write_allow=["/tmp/work/**"])), [])
         for entry, needle in (("https://api.example.org", "is a URL"),
-                              ("*.example.org", "wildcard")):
+                              ("*.example.org", "wildcard"),
+                              # hosts are compared without a trailing dot and without spaces, so a
+                              # policy written either way allows nothing and said so only to itself
+                              ("api.example.org.", "ends with a dot"),
+                              (" api.example.org", "leading or trailing space")):
             document = policy()
             document["declared"]["network"]["allow_domains"] = [entry]
             warnings = pramana.validate_policy(document)

@@ -1113,6 +1113,19 @@ def validate_policy(policy: dict) -> list:
     if isinstance(domains, list):
         for entry in domains:
             text = str(entry)
+            if text != text.strip():
+                # the same fault the tool clauses and the path clauses already guard: a stray space
+                # in a diff is invisible, and a host entry with one matches nothing at all
+                warnings.append(
+                    f"declared.network.allow_domains entry {text!r} has a leading or trailing space: the check "
+                    "compares hosts exactly, so this entry can never match")
+            if text.strip().endswith("."):
+                # hosts are compared without their trailing dot, so a policy written with one allows
+                # nothing - the mirror of the trailing-separator guard on the path clauses
+                stripped = text.strip().rstrip(".")
+                warnings.append(
+                    f"declared.network.allow_domains entry {text} ends with a dot: hosts are compared without "
+                    f"one, so this entry matches nothing. Write {stripped}")
             if "://" in text or "/" in text:
                 warnings.append(
                     f"declared.network.allow_domains entry {text} is a URL, not a host: the check compares "

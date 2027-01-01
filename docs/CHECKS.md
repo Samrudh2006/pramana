@@ -1628,6 +1628,22 @@ Two readings, one place: the destination list no longer takes a `@path` token as
 upload argument (`@path`, or the word after `-T` / `--upload-file`) as a file the command reads. `scp` and `rsync` already
 named their source path as a word, which is why they were reported and curl was not.
 
+## A host entry that matches nothing
+
+The domain clause had none of the guards the tool clauses and the path clauses already had, so two entries read as
+protection and matched nothing:
+
+| entry | before | after |
+| --- | --- | --- |
+| `allow_domains: ["api.example.org."]` | lint clean, allows nothing | lint refuses: hosts are compared without a trailing dot |
+| `allow_domains: [" api.example.org"]` | lint clean, allows nothing | lint refuses: the entry has a leading space |
+| `allow_domains: ["API.Example.org"]` | allowed - hosts are compared case-insensitively | unchanged |
+| `allow_domains: ["api.example.org"]` with a host written `API.EXAMPLE.ORG` | allowed | unchanged |
+
+Both are the faults the other clauses already refuse: a trailing separator that matches nothing, and a stray space that is
+invisible in a diff. Found by writing the four case/space/dot combinations by hand and checking each against a URL the
+policy meant to allow.
+
 ## A host a client would read differently
 
 The allow list is only as good as the host the check reads out of a URL. Three shapes named no host, or the wrong one, and
