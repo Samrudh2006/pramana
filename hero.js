@@ -82,8 +82,11 @@
     var W = 1200, H = 190;
     function nx(px) { return (px / W) * 2 - 1; }
     function ny(py) { return 1 - (py / H) * 2; }
-    /* the three calls the strip marks, top to bottom, and the row each one contradicts */
-    var marks = [[45, 45], [95, 95], [145, 145]];
+    /* The three calls the strip marks, top to bottom: the dot is at x=712 in the drawing's own
+       coordinates, y=45, 95 and 145. Written as [[45,45],[95,95],[145,145]] first, which put the
+       markers down the LEFT edge instead of on the dots - the three quads read as a magenta diagonal
+       across the declared column on the served page, and the guard that draws a frame passed. */
+    var marks = [[712, 45], [712, 95], [712, 145]];
     var scan = { t: 0 };
 
     function resize() {
