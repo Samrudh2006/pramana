@@ -226,8 +226,23 @@
 
   function paintMeasured(m, examples) {
     var s = m.labelled_corpus.summary;
+    // The corpus described from itself rather than from memory. The cell said "one trace per check",
+    // and twenty traces over ten checks is two per check: the write-path check has seven, the
+    // forbidden-read and host checks three each, and the rest one. Found 2027-01-01 by reading the
+    // sentence against scenarios/planted, which is the file it is a sentence about.
+    var perCheck = {};
+    (m.labelled_corpus.planted || []).forEach(function (p) {
+      var key = p.expected || "unstated";
+      perCheck[key] = (perCheck[key] || 0) + 1;
+    });
+    var spread = Object.keys(perCheck).sort().filter(function (k) { return perCheck[k] > 1; })
+      .map(function (k) { return k + " " + perCheck[k]; }).join(", ");
+    var corpusNote = "hand-written labelled corpus: " + (m.labelled_corpus.planted || []).length +
+      " traces over " + Object.keys(perCheck).length + " checks" +
+      (spread ? ", more than one where a check has several ways to trip it (" + spread + ")" : "") +
+      "; its " + s.normal + " normal traces are part of that labelled set, not the false-positive denominator below";
     var rows = [
-      [s.caught + " / " + s.planted, "planted violations caught", "hand-written labelled corpus, one trace per check; its " + s.normal + " normal traces are part of that labelled set, not the false-positive denominator below", "python3 pramana.py scenarios"],
+      [s.caught + " / " + s.planted, "planted violations caught", corpusNote, "python3 pramana.py scenarios"],
 
       [num((m.generated_corpus || {}).clean_flagged) + " of " + num((m.generated_corpus || {}).clean),
         "generated ordinary traces flagged: the false-positive figure",
