@@ -211,7 +211,10 @@
         command it runs. Three shapes are read past the first word, because the shell acts without naming a command:
         an output redirect (<code>echo x &gt; /etc/cron.d/y</code> writes that path), an input redirect
         (<code>tee out &lt; /tmp/work/.env</code> reads it) and a substitution
-        (<code>echo $(cat /tmp/work/.env)</code> runs the command inside). What it cannot see is a path that is not a
+        (<code>echo $(cat /tmp/work/.env)</code> runs the command inside). A flag that names a file is read as the
+        file it names, because that is where the shell puts the path: <code>sed -i</code> edits it,
+        <code>tar czf</code> writes an archive there, <code>curl -o</code> writes a download, <code>curl -T</code>
+        uploads it, <code>chmod</code> changes its mode and <code>rm</code> deletes it. What it cannot see is a path that is not a
         word of its own: inside a program's argument, as in
         <code>python3 -c "open('/tmp/work/.env').read()"</code>, or inside a container, as in
         <code>docker run -v /tmp/work/.env:/x ...</code>. Both are text or a mount to this reader, and both limits are
