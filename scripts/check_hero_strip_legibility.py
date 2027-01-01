@@ -21,7 +21,10 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MIN_PIXELS = 9.0
+# 10px, not the 9 the phone first cleared: a floor lowered to whatever the drawing happens to measure
+# is a threshold fitted to the measurement, and the reader who needs the label most is not the one with
+# good eyesight on a bright screen. At 10 the 320 device needs 15px labels, which is what it has.
+MIN_PIXELS = 10.0
 # the widths the fleet's design pass measures at, and the narrowest devices the page is offered to.
 # 320 is the floor: a phone drawing whose labels fall under the floor there would be a drawing that
 # reads on a 390 phone and is a smudge on an SE, and the difference is invisible unless it is computed.
