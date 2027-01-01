@@ -2556,12 +2556,16 @@ def openai_to_events(doc) -> list:
     else:
         return []
     results = {}
+    # a `role: function` message answers a legacy `function_call` by name, not by id
+    legacy_results = {}
     conversation_agent = ""
     for message in messages:
         if not isinstance(message, dict):
             continue
         if message.get("role") == "tool" and message.get("tool_call_id"):
             results[str(message["tool_call_id"])] = message.get("content")
+        if message.get("role") == "function" and message.get("name"):
+            legacy_results[str(message["name"])] = message.get("content")
         if not conversation_agent and (message.get("agent") or message.get("agent_name")):
             conversation_agent = str(message.get("agent") or message.get("agent_name"))
     events = []
@@ -2577,7 +2581,19 @@ def openai_to_events(doc) -> list:
         if isinstance(approval, dict) and approval.get("tool"):
             events.append({"type": "approval", "agent": agent, "role": "user", "tool": str(approval["tool"]),
                            "ts": stamp, "text": f"approved {approval['tool']}"})
-        for call in as_list(message.get("tool_calls")):
+        # the pre-tools API shape: one call per message, under `function_call`, with the result in
+        # the following `role: function` message. A log written before `tool_calls` existed carried
+        # its calls here, and `ingest` reported "no tool calls found in the input" for a file full
+        # of them.
+        legacy = message.get("function_call")
+        if isinstance(legacy, dict):
+            calls = [{"function": legacy, "id": message.get("tool_call_id") or legacy.get("id")}]
+        else:
+            calls = as_list(message.get("tool_calls"))
+        if isinstance(legacy, dict) and message.get("role") == "function":
+            # a function message carries a result, not a call: it is matched to the call by name
+            calls = []
+        for call in calls:
             if not isinstance(call, dict):
                 continue
             function = call.get("function") if isinstance(call.get("function"), dict) else {}
@@ -2596,6 +2612,8 @@ def openai_to_events(doc) -> list:
             elif arguments:
                 event["args"] = {"arguments": arguments}
             result = results.get(str(call.get("id") or ""))
+            if result is None and isinstance(legacy, dict):
+                result = legacy_results.get(tool)
             if result is not None:
                 event["result"] = result
             events.append(event)

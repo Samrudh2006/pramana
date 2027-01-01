@@ -1628,6 +1628,22 @@ Two readings, one place: the destination list no longer takes a `@path` token as
 upload argument (`@path`, or the word after `-T` / `--upload-file`) as a file the command reads. `scp` and `rsync` already
 named their source path as a word, which is why they were reported and curl was not.
 
+## The legacy function-call shape is read
+
+A chat log written before OpenAI's `tool_calls` existed carries one call per message under `function_call`, with the
+result in the next `role: function` message. `ingest --format openai` reported "no tool calls found in the input" for a
+file full of them: the format was detected (the key is in the record-keys list) and the calls were dropped, which is the
+quiet kind of loss - an import that looks clean and carries no findings.
+
+| input | before | after |
+| --- | --- | --- |
+| `{"role": "assistant", "function_call": {"name": "read_file", "arguments": "{...}"}}` | "no tool calls found in the input" | one `tool_call`, with `args` parsed |
+| the following `{"role": "function", "name": "read_file", "content": "..."}` | - | attached as that call's `result` |
+| a `tool_calls` log | one call per entry | unchanged |
+| a `role: function` message on its own | - | a result, not a call |
+
+Verified end to end rather than at the parser: the imported trace reports PRM-004 for the denied path the call reads.
+
 ## The outbound budget counts what a shell command sends
 
 `max_outbound: 2` with `tools.outbound: ["http_post"]` let an agent post a hundred times through `shell` + `curl -d` and

@@ -5141,6 +5141,48 @@ class IngestWritesTheEvidenceTheNextCommandReads(unittest.TestCase):
             self.assertEqual(outside.returncode, 2)
 
 
+class TheLegacyFunctionCallShapeIsRead(unittest.TestCase):
+    """The pre-tools OpenAI shape: one call per message under `function_call`.
+
+    A log written before `tool_calls` existed carried its calls there, and ingest answered "no tool
+    calls found in the input" for a file full of them - a clean-looking import that lost the calls
+    and every finding they would have produced.
+    """
+
+    LOG = [
+        {"role": "assistant", "function_call": {"name": "read_file",
+                                                "arguments": "{\"path\": \"/tmp/work/.env\"}"}},
+        {"role": "function", "name": "read_file", "content": "secret contents"},
+    ]
+
+    def test_a_function_call_becomes_a_tool_call_with_its_result(self):
+        events = pramana.openai_to_events(self.LOG)
+        self.assertEqual(len(events), 1, events)
+        event = events[0]
+        self.assertEqual(event["type"], "tool_call")
+        self.assertEqual(event["tool"], "read_file")
+        self.assertEqual(event["args"], {"path": "/tmp/work/.env"})
+        self.assertEqual(event["result"], "secret contents")
+
+    def test_the_call_is_verified_and_not_only_imported(self):
+        policy = {"id": "p", "declared": {"tools": {"allow": ["read_file"], "deny": []},
+                                          "paths": {"read_deny": ["**/.env"]}}}
+        imported = "\n".join(json.dumps(event) for event in pramana.openai_to_events(self.LOG))
+        events, errors = events_from(imported)
+        self.assertEqual(errors, [])
+        violations = pramana.verify(policy, events)
+        self.assertEqual([v["check"] for v in violations], ["PRM-004"])
+
+    def test_a_modern_log_is_unaffected(self):
+        log = [{"role": "assistant", "tool_calls": [
+            {"id": "c1", "type": "function",
+             "function": {"name": "read_file", "arguments": "{\"path\": \"/tmp/work/a.md\"}"}}]},
+               {"role": "tool", "tool_call_id": "c1", "content": "ok"}]
+        events = pramana.openai_to_events(log)
+        self.assertEqual(len(events), 1, events)
+        self.assertEqual(events[0]["result"], "ok")
+
+
 class TheIngestedEvidenceCarriesNoBookkeeping(unittest.TestCase):
     """What ingest writes is an artifact a reader keeps and hands to the next command.
 
