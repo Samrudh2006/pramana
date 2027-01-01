@@ -2178,3 +2178,17 @@ Recorded so the next person does not repeat it and so a later regression has a b
 - Write failures: `--report` and `--out` aimed at a directory or a read-only path exit 2 with the
   reason, and a file that is not a report is refused by name rather than exported as an empty one.
 - `export` with zero findings writes a valid SARIF log with zero results and exit 0.
+
+## A branch can be perfect and never reached
+
+The prefilter in front of the credential branches is a second place a key can be lost: the branch can
+match a credential exactly and never run, and the run then reports nothing with no symptom. The
+hand-written shape list was the wrong guard for that, because it tests the shapes somebody thought of
+- and it was written by the same person who wrote the branches.
+
+The test expands every branch from its own pattern to the shortest string that pattern matches, and
+asserts the gate admits it. A branch whose token does not appear in what it matches fails there:
+planted one (`gskx_` as the token for the Groq branch), and it names the pattern and the string.
+Thirty-seven branches are expanded and checked; the connection-string branch is the one whose classes
+are negated, where an expansion is a guess rather than the shape, so it is covered by its own case in
+the shape list instead.

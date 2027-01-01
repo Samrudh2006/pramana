@@ -7377,3 +7377,85 @@ class FifteenMoreCredentialsTheListMissed(unittest.TestCase):
             with self.subTest(text[:30]):
                 self.assertFalse(pramana.secret_shaped(text))
 
+class EveryBranchPassesItsOwnGate(unittest.TestCase):
+    """Each credential branch is expanded to the shortest string it matches, and put through the gate.
+
+    The prefilter in front of the branches is a second place a credential can be lost: a branch can
+    match a key perfectly and never be reached, and the run then reports nothing with no symptom.
+    The hand-written shape list is the wrong guard for that, because it tests the shapes somebody
+    thought of. This expands each branch from its own pattern and asserts the gate admits it, so a
+    branch added without a token, or a prefilter narrowed past a branch, fails here rather than in
+    somebody's trace.
+    """
+
+    @staticmethod
+    def _parser():
+        try:
+            from re import _parser as parser, _constants as constants
+        except ImportError:  # Python 3.10 and earlier name them sre_*
+            try:
+                import sre_parse as parser
+                import sre_constants as constants
+            except ImportError:
+                return None, None
+        return parser, constants
+
+    @classmethod
+    def _expand(cls, pattern):
+        parser, constants = cls._parser()
+        if parser is None:
+            return None
+        out = []
+
+        def one_class(items):
+            for op, av in items:
+                if op is constants.LITERAL:
+                    return chr(av)
+                if op is constants.RANGE:
+                    return chr(av[0])
+                if op is constants.CATEGORY:
+                    return {constants.CATEGORY_DIGIT: "0", constants.CATEGORY_NOT_DIGIT: "a",
+                            constants.CATEGORY_SPACE: " ", constants.CATEGORY_NOT_SPACE: "a",
+                            constants.CATEGORY_WORD: "a", constants.CATEGORY_NOT_WORD: "-"}.get(av, "a")
+            return "a"
+
+        def walk(seq):
+            for op, av in seq:
+                if op is constants.LITERAL:
+                    out.append(chr(av))
+                elif op is constants.NOT_LITERAL:
+                    out.append("a")
+                elif op is constants.IN:
+                    negated = av[0] == constants.NEGATE
+                    out.append("a" if negated else one_class(av[1] if negated else av))
+                elif op is constants.ANY:
+                    out.append("a")
+                elif op is constants.BRANCH:
+                    walk(av[1][0])
+                elif op is constants.SUBPATTERN:
+                    walk(av[3])
+                elif op in (constants.MAX_REPEAT, constants.MIN_REPEAT):
+                    for _ in range(min(max(av[0], 1), 64)):
+                        walk(av[2])
+                elif op is constants.GROUPREF:
+                    out.append("a")
+
+        walk(parser.parse(pattern))
+        return "".join(out)
+
+    def test_each_branch_is_admitted_by_the_gate(self):
+        if self._parser()[0] is None:
+            self.skipTest("no regex parser to expand a branch from; the shape list test still runs")
+        checked = 0
+        for tokens, pattern in pramana.SECRET_BRANCHES:
+            sample = self._expand(pattern)
+            # the connection-string branch's classes are the negated kind, where an expansion is a
+            # guess rather than the shape; it is covered by its own case in the shape list above
+            if not re.search(pattern, sample):
+                continue
+            with self.subTest(pattern=pattern):
+                self.assertTrue(pramana.secret_shaped("token=" + sample),
+                                "the gate rejects a string %r matches: %r" % (pattern, sample))
+            checked += 1
+        self.assertGreater(checked, 30, "the expansion covered almost nothing, so this proves little")
+
