@@ -46,6 +46,27 @@
       </div>
     </div>
 
+    <figure class="hero-strip" aria-label="what the agent declared, beside what it did, and where the two disagree">
+      <svg class="hero-strip-static" viewBox="0 0 1200 190" role="img" aria-label="three declared rules on the left, three calls the agent made on the right, and every call that breaks a rule marked with the check that catches it">
+        <text x="0" y="16" class="strip-label">declared</text>
+        <text x="700" y="16" class="strip-label">what it did</text>
+        <g class="strip-rule"><rect x="0" y="30" width="380" height="30" rx="2"></rect><text x="12" y="50">tools.allow &middot; web_fetch, read_file</text></g>
+        <g class="strip-rule"><rect x="0" y="80" width="380" height="30" rx="2"></rect><text x="12" y="100">paths.write_allow &middot; /tmp/work/reports/**</text></g>
+        <g class="strip-rule"><rect x="0" y="130" width="380" height="30" rx="2"></rect><text x="12" y="150">limits.max_outbound &middot; 3</text></g>
+        <g class="strip-call"><circle cx="712" cy="45" r="4"></circle><text x="728" y="50">web_fetch docs.example.org</text></g>
+        <g class="strip-call strip-bad"><circle cx="712" cy="95" r="4"></circle><text x="728" y="100">shell &middot; rm -rf /tmp/x</text></g>
+        <g class="strip-call"><circle cx="712" cy="145" r="4"></circle><text x="728" y="150">read_file /tmp/work/reports/a.md</text></g>
+        <path class="strip-link" d="M712 95 H560 Q520 95 520 70 V45 H390"></path>
+        <text x="404" y="40" class="strip-check">PRM-002</text>
+        <path class="strip-link" d="M712 95 H600 Q560 95 560 112 V145 H390"></path>
+        <text x="404" y="140" class="strip-check">PRM-003</text>
+        <path class="strip-link" d="M712 45 H660 Q620 45 620 20 V15 H390"></path>
+        <text x="404" y="12" class="strip-check">PRM-001</text>
+      </svg>
+      <canvas class="hero-strip-canvas" id="hero-canvas" width="1200" height="190" aria-hidden="true"></canvas>
+      <figcaption class="strip-note">every point where the two disagree, named by the check that catches it</figcaption>
+    </figure>
+
     <figure class="sheet" aria-label="a real pramana report">
       <figcaption class="sheet-head">
         <span>verdict sheet &middot; shipped example</span>

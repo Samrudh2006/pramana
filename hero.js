@@ -41,6 +41,107 @@
     paint();
   }
 
+  /* ---- the hero strip ------------------------------------------------------
+     The first screen's canvas: three declared rules on the left, the calls the agent made on the
+     right, and a scan that walks down the calls and stamps each one that breaks a rule. It draws the
+     thing the page is about - the declaration beside the evidence - rather than a decoration.
+     The static SVG underneath is the whole drawing, so a reader with no WebGL, a reduced-motion
+     setting or a slow first frame loses nothing. */
+  (function heroStrip() {
+    var canvas = document.getElementById('hero-canvas');
+    if (!canvas) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var gl = null;
+    try { gl = canvas.getContext('webgl', { antialias: true, alpha: true }); } catch (e) { gl = null; }
+    if (!gl) return;
+    var VS = 'attribute vec2 aPos; void main() { gl_Position = vec4(aPos, 0.0, 1.0); }';
+    var FS = [
+      'precision mediump float;',
+      'uniform vec4 uColour;',
+      'void main() { gl_FragColor = uColour; }'
+    ].join('\n');
+    function shader(type, src) {
+      var s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+    }
+    var vs = shader(gl.VERTEX_SHADER, VS), fs = shader(gl.FRAGMENT_SHADER, FS);
+    if (!vs || !fs) return;
+    var prog = gl.createProgram();
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+    gl.useProgram(prog);
+    var aPos = gl.getAttribLocation(prog, 'aPos');
+    var uColour = gl.getUniformLocation(prog, 'uColour');
+    var buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    var W = 1200, H = 190;
+    function nx(px) { return (px / W) * 2 - 1; }
+    function ny(py) { return 1 - (py / H) * 2; }
+    /* the three calls the strip marks, top to bottom, and the row each one contradicts */
+    var marks = [[45, 45], [95, 95], [145, 145]];
+    var scan = { t: 0 };
+
+    function resize() {
+      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      var cw = canvas.clientWidth || W, ch = canvas.clientHeight || H;
+      canvas.width = Math.round(cw * dpr);
+      canvas.height = Math.round(ch * dpr);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+
+    function draw() {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      var p = scan.t;
+      /* the scan line: a horizontal band that walks from the first call to the last */
+      var y = 30 + p * 130;
+      gl.uniform4f(uColour, 0.69, 0.0, 0.416, 0.28);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        nx(690), ny(y), nx(1180), ny(y), nx(690), ny(y + 6), nx(1180), ny(y + 6)
+      ]), gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      /* a marker on each call the scan has passed */
+      var verts = [];
+      for (var i = 0; i < marks.length; i++) {
+        var at = (marks[i][0] - 30) / 130;
+        if (p + 0.02 < at) continue;
+        var cx = marks[i][0], cy = marks[i][1], r = 5;
+        verts.push(nx(cx - r), ny(cy - r), nx(cx + r), ny(cy - r), nx(cx - r), ny(cy + r), nx(cx + r), ny(cy + r));
+      }
+      if (verts.length) {
+        gl.uniform4f(uColour, 0.69, 0.0, 0.416, 0.85);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, verts.length / 2);
+      }
+      /* the first frame is on the screen before the canvas is allowed to show: a canvas that fades
+         in over an empty buffer is a blank rectangle where the drawing was */
+      if (!canvas.classList.contains('drawn')) canvas.classList.add('drawn');
+    }
+
+    var last = 0, raf = 0;
+    function step(ts) {
+      if (!last) last = ts;
+      var dt = (ts - last) / 1000;
+      last = ts;
+      scan.t += dt * 0.22;
+      if (scan.t > 1.12) scan.t = 0;
+      draw();
+      raf = window.requestAnimationFrame(step);
+    }
+    resize();
+    draw();
+    window.addEventListener('resize', function () { resize(); draw(); });
+    if (!window.matchMedia || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      raf = window.requestAnimationFrame(step);
+    }
+    if (document.hidden) { window.cancelAnimationFrame(raf); }
+  })();
+
   /* ---- the canvas --------------------------------------------------------- */
   var canvas = document.getElementById('flow-canvas');
   if (!canvas) return;

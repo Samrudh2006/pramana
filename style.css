@@ -929,3 +929,52 @@ a:focus-visible, button:focus-visible, .stamp-btn:focus-visible, input:focus-vis
   .stamp-btn:hover, .stamp-btn:active, button:active { transform: none; }
   .flow-canvas { transition: none; }
 }
+
+/* the hero strip ---------------------------------------------------------
+   The canvas a reader sees first has to be in the first screen: measured on the served page at
+   1440x900, the only canvas sat at y=1628, which is a diagram a reader scrolls to and not a hero.
+   This strip sits in the hero band, spans both columns, and paints a static drawing underneath that
+   reads on its own - the canvas fades in only after it has drawn a frame, and it is not shown at all
+   when a reader asked for reduced motion or the browser has no WebGL. */
+.hero-strip {
+  grid-column: 1 / -1;
+  position: relative;
+  margin: 8px 0 0;
+  border: 1px solid var(--rule);
+  background: var(--paper-raised, #faf7f4);
+  padding: 14px 16px 10px;
+}
+.hero-strip-static { display: block; width: 100%; height: auto; }
+.strip-label {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.16em;
+  text-transform: uppercase; fill: var(--muted);
+}
+.strip-rule rect { fill: none; stroke: var(--rule); stroke-width: 1; }
+.strip-rule text { font-family: var(--mono); font-size: 12px; fill: var(--ink-soft, #3c3c3c); }
+.strip-call circle { fill: var(--muted); }
+.strip-call text { font-family: var(--mono); font-size: 12px; fill: var(--ink-soft, #3c3c3c); }
+.strip-call.strip-bad circle { fill: var(--magenta); }
+.strip-call.strip-bad text { fill: var(--ink); }
+.strip-link { fill: none; stroke: var(--magenta); stroke-width: 1.2; opacity: 0.55; }
+.strip-check {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em;
+  fill: var(--magenta); text-transform: uppercase;
+}
+.hero-strip-canvas {
+  position: absolute;
+  left: 16px; right: 16px; top: 14px;
+  width: calc(100% - 32px);
+  height: calc(100% - 38px);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+.hero-strip-canvas.drawn { opacity: 1; }
+.strip-note {
+  margin: 8px 0 0;
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-strip-canvas { display: none; }
+}
