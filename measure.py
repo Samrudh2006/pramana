@@ -661,6 +661,14 @@ def main():
     scale_report = pramana.build_report(scale_policy, ["generated.jsonl"], scale_events, scale_violations)
 
     # the same trace five times over, to show how the cost grows
+    # A trace of the size a person actually points the tool at: a few hundred to a few thousand
+    # events. The 20,000 and 100,000 rows exist to show how the cost grows; this one is what a
+    # reader deciding whether to run it on a real session needs, and it is the size a regression
+    # like the credential gate's 12 ms would have been invisible at.
+    small_events = generate_trace(1000, seed=7)
+    small_policy = derived_policy(small_events)
+    small_timing, small_violations = timed_bursts(small_policy, small_events, args.runs, args.bursts)
+
     bigger_events = generate_trace(args.scale * 5, seed=99)
     bigger_policy = derived_policy(bigger_events)
     bigger_timing, bigger_violations = timed_bursts(bigger_policy, bigger_events, args.runs, args.bursts)
@@ -779,6 +787,17 @@ def main():
             "note": "generated so the timing can be reproduced; it measures speed, not detection quality",
             "events_per_second": round(len(scale_events) / (scale_timing["seconds"] or 1)),
             "end_to_end": scale_end_to_end,
+            "small": {
+                "events": len(small_events),
+                "agents": len({e["agent"] for e in small_events}),
+                **small_timing,
+                "violations": len(small_violations),
+                "load_average": timing_load_average,
+                "cpus": os.cpu_count(),
+                "events_per_second": round(len(small_events) / (small_timing["seconds"] or 1)),
+                "end_to_end": timed_end_to_end(small_policy, small_events, 2, 1, repeats=3),
+                "note": "the size a real session is: what running this on one agent's trace costs",
+            },
             "report_build": scale_report_build,
             "parse": scale_parse,
             "larger": {

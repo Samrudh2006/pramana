@@ -89,6 +89,11 @@ FIGURES = [
     ("False positives on the normal traces, percent", MEASUREMENT,
      ["labelled_corpus.summary.false_positive_pct"], number,
      "percent of the normal traces that were flagged"),
+    # The size a real session is. The 20,000 and 100,000 rows show how the cost grows; this one is
+    # what a reader deciding whether to point the tool at their own trace needs, and it is where a
+    # regression of a few milliseconds per 20,000 events is invisible rather than alarming.
+    ("Timing for a 1,000-event trace, milliseconds", MEASUREMENT, ["load.small.milliseconds"], number,
+     "python3 measure.py, wall clock around pramana.verify, seed 7: the size of one agent's session"),
     ("Events verified for the timing figure", MEASUREMENT, ["load.events"], count,
      "generated trace, 12 agents, seed 1234: a speed measurement, not a detection one"),
     ("Timing for 20,000 events, milliseconds", MEASUREMENT, ["load.milliseconds"], number,
