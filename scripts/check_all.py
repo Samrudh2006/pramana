@@ -49,6 +49,7 @@ GUARDS = [
     # is invisible to anyone with JavaScript and wrong for everyone without it
     ("the hero sheet matches the sample report", ["scripts/check_hero_sheet.py"]),
     ("the hero strip is legible at every width", ["scripts/check_hero_strip_legibility.py"]),
+    ("the layout is a twelve-track grid that collapses to one", ["scripts/check_grid.py"]),
     # the hash class: three numbers on this page were found stale in one night, each one a
     # value the script overwrites at load, each found by grepping the page after a release
     ("every hash in the page comes from the record", ["scripts/check_page_hashes.py"]),

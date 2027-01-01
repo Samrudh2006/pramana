@@ -46,6 +46,9 @@ jobs:
       - name: the hero strip is legible at every width
         run: python3 scripts/check_hero_strip_legibility.py
 
+      - name: the layout is a twelve-track grid that collapses to one
+        run: python3 scripts/check_grid.py
+
       - name: Every hash in the page comes from the record
         run: python3 scripts/check_page_hashes.py
 

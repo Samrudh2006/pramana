@@ -93,14 +93,21 @@ main { padding: 0 40px; max-width: 1240px; margin: 0 auto; }
 
 /* hero ------------------------------------------------------------------- */
 
+/* Twelve tracks, and every child names the span it occupies: the copy takes seven, the sheet takes
+   four starting at track nine, and the strip and the meta line run full width. A twelve-track grid
+   whose children all span twelve is a one-column layout wearing a grid, so the spans differ. */
 .hero {
   display: grid;
-  grid-template-columns: 1.25fr 0.95fr;
-  gap: 56px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 24px;
   align-items: start;
   padding: 72px 0 64px;
   border-bottom: 1px solid var(--rule);
 }
+.hero > .hero-strip { grid-column: 1 / -1; }
+.hero > .hero-copy { grid-column: 1 / span 7; }
+.hero > .sheet { grid-column: 9 / span 4; }
+.hero > .hero-meta { grid-column: 1 / -1; }
 
 .kicker {
   font-family: var(--mono);
@@ -243,7 +250,20 @@ h1 {
 
 /* bands ------------------------------------------------------------------ */
 
-.band { padding: 44px 0; border-bottom: 1px solid var(--rule); }
+/* The bands are the page's other layout containers, on the same twelve tracks. The head stops at
+   track eight - prose does not run the width of a table - and everything else is full width, which is
+   what a table or a diagram needs. The child rule is `> *` and the head rule names its own class,
+   because `.band > *` and `.band-head` are both one class deep and the wildcard would win: the
+   specificity trap that keeps a phone holding twelve tracks with one column of content. */
+.band {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 24px;
+  padding: 44px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.band > * { grid-column: 1 / -1; }
+.band > .band-head { grid-column: 1 / span 8; }
 .band:last-of-type { border-bottom: none; }
 
 .band-head { margin-bottom: 28px; max-width: 78ch; }
@@ -548,7 +568,17 @@ textarea:focus { background: var(--paper); box-shadow: inset 0 0 0 1px var(--mag
 /* small screens ---------------------------------------------------------- */
 
 @media (max-width: 1040px) {
-  .hero { grid-template-columns: 1fr; gap: 34px; padding: 48px 0 44px; }
+  /* One track, and each child named: a child left saying `span 12` inside a single track resolves
+     twelve tracks with one column of content, which any check that counts tracks reads as a grid. */
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 34px; padding: 48px 0 44px; }
+  .hero > .hero-strip,
+  .hero > .hero-copy,
+  .hero > .sheet,
+  .hero > .hero-meta { grid-column: 1 / -1; }
+  .band { grid-template-columns: minmax(0, 1fr); }
+  /* named, not `> *`: a wildcard here is one class deep and loses to the `.band > *` rule above it,
+     which is the trap that leaves a phone holding twelve tracks with one column of content */
+  .band > .band-head { grid-column: 1 / -1; }
   .steps { grid-template-columns: repeat(2, 1fr); }
   .steps li { border-bottom: 1px solid var(--rule); }
   .steps li:nth-child(2) { border-right: none; }
