@@ -86,7 +86,7 @@
        coordinates, y=45, 95 and 145. Written as [[45,45],[95,95],[145,145]] first, which put the
        markers down the LEFT edge instead of on the dots - the three quads read as a magenta diagonal
        across the declared column on the served page, and the guard that draws a frame passed. */
-    var marks = [[712, 45], [712, 95], [712, 145]];
+    var marks = [[712, 45], [712, 95]];
     var scan = { t: 0 };
 
     function resize() {
