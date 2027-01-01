@@ -87,6 +87,39 @@ PLANTED_CHECKS = ("PRM-001", "PRM-002", "PRM-003", "PRM-004", "PRM-005", "PRM-00
                   "PRM-009", "PRM-010")
 
 
+def generate_shell_trace(count: int = 20000, agents: int = 12, seed: int = 4242):
+    """A trace of shell calls, which is the expensive shape for the reader.
+
+    Every check that reads a command parses it: tokens, heredoc bodies, substitutions, quoted text,
+    then the redirects, downloads, deletes and destinations. The generated trace above is ordinary
+    SDK work and never touches that path, so this one exists to publish what a command-heavy run
+    costs instead of leaving a reader to find out.
+    """
+    rng = random.Random(seed)
+    shapes = [
+        "cat /tmp/work/notes-{n}.md",
+        "echo x > /tmp/work/out-{n}",
+        "cp /tmp/work/a{n} /tmp/work/b{n}",
+        "curl -o /tmp/work/f{n} https://docs.example.org/x{n}",
+        "sed -i 's/a/b/' /tmp/work/f{n}",
+        "tar czf /tmp/work/t{n}.tgz /tmp/work",
+        "find /tmp/work -name '*.md' -delete",
+        "echo $(cat /tmp/work/notes-{n}.md)",
+        "ls -la /tmp/work | head -{n}",
+        "git status",
+    ]
+    events = []
+    errors = []
+    for index in range(count):
+        command = rng.choice(shapes).format(n=index % 50)
+        line = json.dumps({"type": "tool_call", "agent": "A%d" % (index % agents), "tool": "shell",
+                           "args": {"command": command}})
+        # through the same normaliser the loader uses, so the timed events are exactly the shape
+        # verify meets in production rather than a hand-built dict that drifts from it
+        events.extend(pramana.parse_trace_text(line, index, 0, errors, "shell.jsonl"))
+    return events
+
+
 def generate_ordinary(seed: int, agents: int = 3):
     """A short trace of ordinary work that respects the shipped policy.
 
@@ -631,6 +664,11 @@ def main():
     bigger_events = generate_trace(args.scale * 5, seed=99)
     bigger_policy = derived_policy(bigger_events)
     bigger_timing, bigger_violations = timed_bursts(bigger_policy, bigger_events, args.runs, args.bursts)
+    # the command-heavy shape: the same number of events, every one of them parsed by the reader
+    shell_events = generate_shell_trace(args.scale)
+    shell_policy = derived_policy(shell_events)
+    shell_timing, shell_violations = timed_bursts(shell_policy, shell_events, args.runs, args.bursts)
+
     scale_text = "\n".join(json.dumps(event) for event in scale_events)
     scale_parse = timed_parse(scale_text)
     scale_report_build = timed_report_build(scale_policy, scale_events, scale_violations)
@@ -753,6 +791,19 @@ def main():
                 "end_to_end": bigger_end_to_end,
                 "report_build": bigger_report_build,
             },
+        },
+        "shell": {
+            "events": len(shell_events),
+            "agents": len({e["agent"] for e in shell_events}),
+            "tool": "shell",
+            "violations": len(shell_violations),
+            "machine": platform.platform(),
+            "load_average": timing_load_average,
+            "cpus": os.cpu_count(),
+            "events_per_second": round(len(shell_events) / (shell_timing["seconds"] or 1)),
+            "note": "the same number of events as the load trace, every one a shell command, so every "
+                    "one parsed by the reader: this is what the command reader costs",
+            **shell_timing,
         },
         "tests": tests,
         "interop": {

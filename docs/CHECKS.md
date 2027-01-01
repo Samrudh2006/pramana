@@ -1836,6 +1836,24 @@ arguments carry `command: cat /tmp/work/.env` and a stored script that runs it. 
 `executes_a_command` back to reading every command-shaped field and that file reads `drift` on PRM-004, so the case fails
 when the rule is undone rather than only when it is present.
 
+## What a command-heavy run costs, published
+
+The measured table had one timing: 20,000 events of ordinary SDK work, which never touches the command reader. Every
+check that reads a command parses it, so the number a reader needs before pointing this at a shell-heavy agent was
+missing from the page.
+
+`measure.py` now times a second trace of the same size where every event is a shell command - `cat`, a redirect, `cp`,
+`curl -o`, `sed -i`, `tar czf`, `find -delete`, a substitution, a pipeline, `git status` - through the same normaliser the
+loader uses, in the same three bursts of seven runs.
+
+| trace | events | best of 21 runs | commands/s |
+| --- | --- | --- | --- |
+| ordinary SDK work | 20,000 | 29.9 ms | 669,000 events/s |
+| shell commands | 20,000 | 297.5 ms | 67,227 commands/s |
+
+Ten times the cost per event, and the page says so rather than leaving it to be discovered on someone's trace. The
+generated commands respect the policy, so the run records 0 violations: this is a timing, not a detection result.
+
 ## One parse per command, not four
 
 Every check that reads a shell command asked the same questions of the same string: tokenise it, drop the heredoc bodies,

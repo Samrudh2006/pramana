@@ -220,6 +220,7 @@ def readme_table(document):
     report_build = load.get("report_build") or {}
     parse_block = load.get("parse") or {}
     larger_report_build = larger.get("report_build") or {}
+    shell = document.get("shell") or {}
     rows = [
         TABLE_HEAD,
         "| --- | --- | --- | --- |",
@@ -253,6 +254,13 @@ def readme_table(document):
         f"{load.get('events_per_second', 0):,} events/s. That is the check pass over events already in memory; "
         f"reading the trace as well is {load.get('end_to_end', {}).get('milliseconds', 0)} ms "
         f"| `results/measurement.json -> load` | `python3 measure.py` |",
+        f"| **{shell.get('milliseconds', 0)} ms** best of {shell.get('runs', 0)} runs, "
+        f"{shell.get('events', 0):,} shell commands "
+        f"| the same number of events as the row above, every one a shell command, so every one parsed by the "
+        f"reader: tokens, heredoc bodies, substitutions, quoted text, then redirects, downloads, deletes and "
+        f"destinations. {shell.get('fastest_milliseconds', 0)}-{shell.get('slowest_milliseconds', 0)} ms at load "
+        f"average {shell.get('load_average', 0)}, about {shell.get('events_per_second', 0):,} commands/s "
+        f"| `results/measurement.json -> shell` | `python3 measure.py` |",
         f"| **{load.get('end_to_end', {}).get('milliseconds', 0)} ms** to read and check "
         f"{load.get('events', 0):,} events "
         f"| median of {load.get('end_to_end', {}).get('runs', 0)} runs in "
