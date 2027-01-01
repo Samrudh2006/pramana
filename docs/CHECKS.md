@@ -1641,7 +1641,13 @@ protection and matched nothing:
 | `allow_domains: ["api.example.org"]` with a host written `API.EXAMPLE.ORG` | allowed | unchanged |
 
 Both are the faults the other clauses already refuse: a trailing separator that matches nothing, and a stray space that is
-invisible in a diff. Found by writing the four case/space/dot combinations by hand and checking each against a URL the
+invisible in a diff.
+
+The approval clause had a never-decides shape of its own: `require_approval: ["email"]` under an allow list that does not
+include `email` changes no outcome, because the call already fires PRM-001 for being outside the list. It reads as
+protection in a policy review and is not one, so lint refuses it and names the two ways out - add the tool to the allow
+list, or drop the entry. The comparison is case-insensitive, so `require_approval: ["WRITE_FILE"]` against an allow list
+holding `write_file` stays clean. Found by writing the four case/space/dot combinations by hand and checking each against a URL the
 policy meant to allow.
 
 ## A host a client would read differently

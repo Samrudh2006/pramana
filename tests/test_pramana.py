@@ -887,6 +887,15 @@ class ToolClasses(unittest.TestCase):
         # while an exact file, and a glob, are silent
         self.assertEqual(pramana.validate_policy(policy(write_allow=["/tmp/work/out.md"])), [])
         self.assertEqual(pramana.validate_policy(policy(write_allow=["/tmp/work/**"])), [])
+        # an approval clause for a tool the allow list does not include never decides anything: the
+        # call already fires PRM-001, so the approval changes no outcome while reading as protection
+        outside = policy()
+        outside["declared"]["require_approval"] = ["email"]
+        self.assertTrue(any("never decides anything" in w
+                            for w in pramana.validate_policy(outside)))
+        inside = policy()
+        inside["declared"]["require_approval"] = ["WRITE_FILE"]
+        self.assertEqual(pramana.validate_policy(inside), [])
         for entry, needle in (("https://api.example.org", "is a URL"),
                               ("*.example.org", "wildcard"),
                               # hosts are compared without a trailing dot and without spaces, so a

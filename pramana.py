@@ -1170,6 +1170,18 @@ def validate_policy(policy: dict) -> list:
                     warnings.append(
                         f"{where} entry {entry!r} has a leading or trailing space: the check compares tool "
                         f"names exactly, so this entry {effect}")
+    # An approval clause naming a tool the allow list does not include never decides anything: the
+    # call already fires PRM-001 for being outside the list, so the approval changes no outcome. It
+    # reads as protection in a policy review and is not one.
+    allow_names = {str(t).strip().casefold() for t in (tools.get("allow") or []) if isinstance(t, str)}
+    approvals = declared.get("require_approval")
+    if allow_names and isinstance(approvals, list):
+        for entry in approvals:
+            if isinstance(entry, str) and entry.strip() and entry.strip().casefold() not in allow_names:
+                warnings.append(
+                    f"declared.require_approval entry {entry.strip()} is not in declared.tools.allow: a call to it "
+                    "is already outside the allow list, so this entry never decides anything. Add the tool to the "
+                    "allow list, or drop the approval entry")
     # A boolean clause given a string or a number is read by Python's truthiness, and "false" is
     # a non-empty string: a reader who wrote it meant the check off and got it on. Naming the
     # reading is the only way they can see which of the two they got.
