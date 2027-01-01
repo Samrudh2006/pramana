@@ -28,6 +28,7 @@ A checker that cannot see this repository can read the same fact:
 from __future__ import annotations
 
 import datetime
+import hashlib
 import io
 import json
 import os
@@ -37,7 +38,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import quiet_git  # noqa: E402  the one place the quiet settings live
-from published import content_sha256, newest_published_commit  # noqa: E402  the one list of published paths
+from published import (PUBLISHED, content_sha256, newest_published_commit)  # noqa: E402  the one list
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(HERE, "index.html")
@@ -138,6 +139,33 @@ def foreign_changes() -> str:
             % (len(foreign), ", ".join(sorted(foreign)[:5])))
 
 
+def files_map(root: str) -> dict:
+    """{repository-relative path: sha256 of its bytes as served} for everything published.
+
+    Generated from the tree, never typed: a hand-kept list drifts from what is published, which is
+    the defect this fleet removed from its citation lists twice in one day. The bytes hashed are the
+    raw bytes, not content_sha256's line-ending-normalised form, because a served-files check
+    compares the bytes the server hands over.
+
+    The map is what makes a record checkable: without it a record proves one page hash and says
+    nothing about the rest, which is how six repositories in this fleet ended up unable to prove what
+    they serve.
+    """
+    found = {}
+    for entry in PUBLISHED:
+        path = os.path.join(root, entry)
+        if os.path.isdir(path):
+            for name in sorted(os.listdir(path)):
+                full = os.path.join(path, name)
+                if os.path.isfile(full):
+                    with io.open(full, "rb") as handle:
+                        found[os.path.relpath(full, root).replace(os.sep, "/")] = \
+                            hashlib.sha256(handle.read()).hexdigest()
+        elif os.path.isfile(path):
+            with io.open(path, "rb") as handle:
+                found[entry] = hashlib.sha256(handle.read()).hexdigest()
+    return found
+
 def main(argv: list[str]) -> int:
     # Every git this and its children start runs quiet: no gc, no auto-maintenance, no hooks.
     # A landing that spends its time packing a clone is a landing that looks like a hang, and the
@@ -178,7 +206,6 @@ def main(argv: list[str]) -> int:
         html = STYLE.sub('style.css?v=%s-%s' % (version.group(1), target[:7]), html, count=1)
     write_atomically(PAGE, html)
 
-    import hashlib
     payload = {
         # The field's meaning, stated rather than tolerated: these are the pages generated from
         # `target`, and the commit that carries this record is the one after it. A reader comparing
@@ -196,6 +223,8 @@ def main(argv: list[str]) -> int:
         # is: a commit alone cannot distinguish a page built this morning from one built a week
         # ago and left alone, and those are different answers to "is this current".
         "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        # every published file, by the bytes a reader is served: what a served-files check compares
+        "files": files_map(HERE),
         "note": ("the pages were generated from generated_from_commit; the commit that carries this "
                  "record is the one after it, which is what a stamp is"),
     }
