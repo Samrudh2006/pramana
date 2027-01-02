@@ -37,6 +37,9 @@ GUARDS = [
     ("shipped policy lints", ["pramana.py", "lint", "scenarios/policy.json"]),
     ("corpus matches its generator", ["scripts/check_scenarios_reproduce.py"]),
     ("asset key names this build", ["scripts/check_asset_version.py"]),
+    # the landing script this repository pushes with is a copy, and a copy that drifts lands
+    # differently from every other repository: the guard is what makes the drift a red by name
+    ("the landing script is the canonical copy", ["scripts/check_push_copy.py"]),
     ("load spread within its recorded range", ["scripts/check_load_spread.py"]),
     ("page examples the CLI reproduces", ["scripts/check_example_hashes.py"]),
     ("the page script runs", ["scripts/check_hero_script.py"]),

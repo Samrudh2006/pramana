@@ -12,6 +12,7 @@ itself - a rule that can never be satisfied is not a rule.
 from __future__ import annotations
 
 import hashlib
+import re
 import subprocess
 
 def content_sha256(raw: bytes) -> str:
@@ -39,7 +40,39 @@ PUBLISHED = ("index.html", "app.js", "hero.js", "style.css", "pramana.py", "READ
 # itself: the stamp names the newest published commit that is not a stamp, and the gate that checks
 # the stamp reads the same rule, because two guards disagreeing about which commit the page names is
 # the defect this list was fixed for.
-STAMP_SUBJECT = "build stamp"
+#
+# A stamp commit is identified by WHAT IT CHANGES, not by what its message says. It used to be
+# `subject == "build stamp"` exactly, which made the guard's correctness depend on every future
+# committer typing one string and on nobody writing it for another reason: on 2027-01-02 a record
+# committed as "record: stamp build.json and index.html at 36d54d3" counted as published, the stamp
+# then named a commit which named a stamp, one turn round, and the only fix available at the time was
+# to retype the subject. A commit that touches nothing but the stamp fields is a record commit
+# whatever it is called.
+STAMP_PATHS = ("index.html", "build.json")
+STAMP_LINE = re.compile(r'pramana-build|\?v=[0-9]')
+
+
+def is_stamp_commit(repo: str, sha: str) -> bool:
+    """Whether this commit changed nothing but the build record and the stamp inside the page.
+
+    Two conditions, and the split matters: every changed path has to be one of the two the stamp
+    writes, and every changed line of `index.html` has to be a stamp line - the meta tag or the asset
+    version. `build.json` is the record itself, so a change there is what a record commit is; its
+    files map legitimately lists the whole served tree, which is why a record can change when a page
+    it describes did.
+    """
+    try:
+        paths = subprocess.run(["git", "-C", repo, "show", "--name-only", "--format=", sha],
+                               capture_output=True, text=True).stdout.split()
+        if not paths or set(paths) - set(STAMP_PATHS):
+            return False
+        diff = subprocess.run(["git", "-C", repo, "show", "--unified=0", "--format=", sha, "--",
+                               "index.html"], capture_output=True, text=True).stdout
+    except OSError:
+        return False
+    lines = [l for l in diff.splitlines()
+             if l[:1] in ("+", "-") and not l.startswith(("+++", "---"))]
+    return all(STAMP_LINE.search(l) for l in lines)
 
 
 def newest_published_commit(repo: str) -> str:
@@ -56,9 +89,9 @@ def newest_published_commit(repo: str) -> str:
     if out.returncode != 0:
         return ""
     for line in out.stdout.splitlines():
-        sha, _, subject = line.partition("\t")
-        if subject.strip() != STAMP_SUBJECT:
-            return sha.strip()
+        sha = line.partition("\t")[0].strip()
+        if sha and not is_stamp_commit(repo, sha):
+            return sha
     return ""
 
 

@@ -5735,13 +5735,38 @@ class TheBuildStampNamesThePageItServes(unittest.TestCase):
             self.assertIn("0000000", result.stdout)
 
     def test_a_stamp_commit_does_not_name_itself(self):
+        """A record commit is identified by what it changes, not by what its message says.
+
+        This used to commit with the subject "build stamp" exactly, because that string was how the
+        rule recognised a record. On 2027-01-02 a record committed as "record: stamp build.json and
+        index.html at 36d54d3" counted as published, so the stamp named a commit that named a stamp,
+        one turn round, and the only fix was to retype the subject. The message here is deliberately
+        readable and does not contain "build stamp" at all.
+        """
         with tempfile.TemporaryDirectory() as repo:
             content = self.repo_with(repo)
             with open(os.path.join(repo, "index.html"), "w") as handle:
-                handle.write("first\n<!-- build -->\n")
+                handle.write('first\n<meta name="pramana-build" content="%s">\n' % content[:7])
             self.git(repo, "add", "-A")
-            self.git(repo, "commit", "-qm", "build stamp")
+            self.git(repo, "commit", "-qm", "record: the build this page was made from")
             self.assertEqual(published_module.newest_published_commit(repo), content)
+
+    def test_a_page_edit_that_is_not_the_stamp_is_published(self):
+        """The other side: a record commit is only a record while the page's own words are untouched."""
+        with tempfile.TemporaryDirectory() as repo:
+            content = self.repo_with(repo)
+            with open(os.path.join(repo, "index.html"), "w") as handle:
+                handle.write('first\n<meta name="pramana-build" content="%s">\n' % content[:7])
+            self.git(repo, "add", "-A")
+            self.git(repo, "commit", "-qm", "record: the build this page was made from")
+            record = self.git(repo, "rev-parse", "HEAD").stdout.strip()
+            with open(os.path.join(repo, "index.html"), "a") as handle:
+                handle.write("a sentence a reader meets\n")
+            self.git(repo, "add", "-A")
+            self.git(repo, "commit", "-qm", "record: the build this page was made from")
+            self.assertEqual(published_module.newest_published_commit(repo),
+                             self.git(repo, "rev-parse", "HEAD").stdout.strip())
+            self.assertNotEqual(published_module.newest_published_commit(repo), record)
 
 
 class ACommandSendsWhereItsClientSays(unittest.TestCase):
