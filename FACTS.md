@@ -309,7 +309,7 @@ python3 pramana.py policy-diff gap-old-policy.json gap-new-policy.json --evidenc
 
 ```
 python3 -m unittest discover -s tests -v
-# Ran 504 tests ... OK
+# Ran 505 tests ... OK
 ```
 
 Each test is a defect found by running the tool, not a test written to match the code: an approval travelling

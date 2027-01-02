@@ -486,7 +486,7 @@ recorded range on the machine that recorded it, and holds the growth ratio every
 | **5.17x** the work for five times the events | the check pass over events already in memory costs the same per event at the larger size, so a bend at ten times this would be in the work around the checks rather than in the checks | `results/measurement.json -> load.growth_ratio` | `python3 measure.py` |
 | **30** MISP attributes | one per violation, capped per event, parsed back before counting | `results/measurement.json -> interop` | `python3 pramana.py export …` |
 | **30** SARIF results, 10 rules | one result per violation, the whole check set as rules, validated against the OASIS SARIF schema | `results/measurement.json -> interop` | `python3 measure.py`, then see FACTS §5b |
-| **504** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
+| **505** tests | regression tests for defects found by running the tool | `results/measurement.json -> tests` | `python3 -m unittest discover -s tests -v` |
 | **6 of 6** page examples the CLI reproduces | the six traces the page ships, run through `pramana.py` with the page's own policy, byte-identical to the hashes the panel shows | `results/example-hashes.json -> summary` | `python3 scripts/check_example_hashes.py` |
 
 The corpus is hand-built and labelled: it measures whether each check fires on the case it describes and stays quiet

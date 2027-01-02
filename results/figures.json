@@ -249,14 +249,14 @@
     },
     {
       "name": "Regression tests",
-      "value": "504",
+      "value": "505",
       "file": "results/measurement.json",
       "keys": [
         "tests.count"
       ],
       "note": "python3 -m unittest discover -s tests, counted by measure.py in the same run",
       "derivable": true,
-      "computed": 504
+      "computed": 505
     },
     {
       "name": "Browser examples whose report hash equals the command line's",

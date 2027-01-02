@@ -837,8 +837,9 @@
     "seconds": 0.2677
   },
   "tests": {
-    "count": 504,
-    "passed": true
+    "count": 505,
+    "passed": true,
+    "taken": "2027-01-02T02:24:09Z"
   },
   "interop": {
     "misp_attributes": 30,
