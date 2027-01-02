@@ -7,7 +7,7 @@
   ],
   "skip": "scripts/land_skip.json",
   "push": [
-    "/workspace/push-pramana.sh",
+    "/workspace/push.sh",
     "{root}"
   ],
   "push_env": {},

@@ -2278,3 +2278,12 @@ directories were created and never removed that the next command cannot start. T
 by making one temporary root per run (`_RUN_ROOT`) and one numbered directory per case under it,
 removed once at the end by `atexit` - so a case that calls `tempfile.mkdtemp()` directly is the
 thing to fix, not the machine.
+
+## The landing path
+
+`python3 scripts/land.py "<message>" <paths...>` is this repository's landing path. Its last step
+runs the push command named in `scripts/land.json`, and that command is `/workspace/push.sh`: the
+fleet's one landing script, whose record lives in soc-suite at `tools/push.sh` and is copied to
+`/workspace/push.sh` on a fresh box (`cp tools/push.sh /workspace/push.sh && chmod +x`). The path
+used to name a wrapper that no longer existed, so a landing gated, committed and then died at the
+push step with nothing to push it (found 2027-01-02).
