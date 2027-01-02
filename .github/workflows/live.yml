@@ -1,0 +1,49 @@
+name: live
+
+# The two guards that read the deployed site, and nothing else.
+#
+# check_served_build and check_served_files were declared in scripts/check_all.py with a reason
+# and no route: "run it by hand before attaching a rendered result" and "run from the lane after
+# each push". A route that depends on someone remembering is not a route, and the numbers these
+# two protect - the page a reader gets being this checkout's page, and every file it fetches
+# being served - were only ever checked on the days someone thought to check them.
+#
+# They belong on a schedule rather than on a push: on a push they read the previous deploy, so a
+# green would describe a page nobody will see, and a red would say "not yet".
+
+on:
+  schedule:
+    - cron: "29 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: the served page is this checkout's page
+        # Exit 3 is "the site would not answer", which is not a verdict; it is a warning here
+        # and the run continues, the way the other repositories treat it.
+        run: |
+          python3 scripts/check_served_build.py
+          rc=$?
+          if [ "$rc" -eq 3 ]; then
+            echo "::warning::check_served_build could not read the deployed site (exit 3)"
+            exit 0
+          fi
+          exit "$rc"
+      - name: every file the page fetches is served
+        run: |
+          python3 scripts/check_served_files.py
+          rc=$?
+          if [ "$rc" -eq 3 ]; then
+            echo "::warning::check_served_files could not reach the host (exit 3)"
+            exit 0
+          fi
+          exit "$rc"
