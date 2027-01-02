@@ -9,8 +9,10 @@ trace line that vanished, a budget shared by two agents, an empty file that
 read as a pass.
 """
 
+import atexit
 import contextlib
 import io
+import itertools
 import json
 import re
 import os
@@ -25,6 +27,27 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 sys.path.insert(0, os.path.join(HERE, "scripts"))
 import quiet_git  # noqa: E402  the quiet settings the landing scripts install
+
+# One temporary root per run, one directory per case under it.
+#
+# tempfile.mkdtemp() called once per case exhausts /tmp's subdirectory limit over a long test
+# night. When that happens every command in the sandbox fails before it starts with
+# "mkdir: cannot create directory '/tmp/.tools': Too many links", which reads like a code fault
+# and blocks the lane until the box is restarted. The root below is created once, the cases take
+# numbered directories under it, and atexit removes the whole tree.
+_RUN_ROOT = tempfile.mkdtemp(prefix="pramana-tests-")
+_CASE = itertools.count(1)
+
+
+def mkcase() -> str:
+    """A fresh directory for one case, under the run's single temporary root."""
+    path = os.path.join(_RUN_ROOT, "case-%04d" % next(_CASE))
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+atexit.register(shutil.rmtree, _RUN_ROOT, True)
+
 
 sys.path.insert(0, os.path.join(HERE, "scripts"))
 import published as published_module  # noqa: E402  the one list of published paths
@@ -461,7 +484,7 @@ class BudgetScope(unittest.TestCase):
 
     def test_two_sessions_of_one_agent_do_not_share_a_budget(self):
         policy = {"id": "p", "declared": {"tools": {"allow": ["read_file"]}, "limits": {"max_tool_calls": 2}}}
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             for name in ("monday.jsonl", "tuesday.jsonl"):
                 with open(os.path.join(root, name), "w", encoding="utf-8") as fh:
@@ -582,7 +605,7 @@ class EvidenceShapes(unittest.TestCase):
 
     def test_directory_order_is_fixed_not_left_to_the_filesystem(self):
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         for name in ("z", "a", "m"):
             os.makedirs(os.path.join(root, name))
             with open(os.path.join(root, name, "t.jsonl"), "w", encoding="utf-8") as fh:
@@ -1525,7 +1548,7 @@ class SessionDirectories(unittest.TestCase):
     """ingest over a directory of agent session files, not one file at a time."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.root = mkcase()
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -1554,7 +1577,7 @@ class SessionDirectories(unittest.TestCase):
         self.assertEqual({e["source"] for e in events}, {"day1/run-a.json", "day2/run-b.jsonl"})
 
     def test_the_order_is_the_same_however_the_files_were_written(self):
-        other = tempfile.mkdtemp()
+        other = mkcase()
         try:
             for name in ("c.jsonl", "a.jsonl", "b.jsonl"):
                 line = json.dumps({"type": "tool_call", "agent": "A", "tool": "read_file", "args": {"path": name}})
@@ -1990,7 +2013,7 @@ class PolicyDiff(unittest.TestCase):
                                                  pramana.verify(old, events)), [])
 
     def test_the_command_exits_1_only_when_the_new_policy_reports_something_new(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             old_path = os.path.join(root, "old.json")
             new_path = os.path.join(root, "new.json")
@@ -2011,7 +2034,7 @@ class PolicyDiff(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
     def test_an_unusable_policy_is_refused(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             bad = os.path.join(root, "bad.json")
             good = os.path.join(root, "good.json")
@@ -2080,7 +2103,7 @@ class SarifExport(unittest.TestCase):
         self.assertNotIn("locations", doc["runs"][0]["results"][0])
 
     def test_a_location_points_at_the_real_line(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             path = os.path.join(root, "trace.jsonl")
             # a blank line and a line that will not parse: neither produces an event,
@@ -2101,7 +2124,7 @@ class SarifExport(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
     def test_one_json_array_has_no_lines_to_point_at(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             path = os.path.join(root, "trace.json")
             with open(path, "w", encoding="utf-8") as fh:
@@ -2112,7 +2135,7 @@ class SarifExport(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
     def test_the_command_writes_a_log_that_parses(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             policy_path = os.path.join(root, "policy.json")
             report_path = os.path.join(root, "report.json")
@@ -2136,7 +2159,7 @@ class ExportInputs(unittest.TestCase):
     """export must refuse a wrong input instead of writing a tidy empty log."""
 
     def run_export(self, report, fmt="sarif", policy=POLICY):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             policy_path = os.path.join(root, "policy.json")
             report_path = os.path.join(root, "report.json")
@@ -2274,7 +2297,7 @@ class ExitCodes(unittest.TestCase):
     """The gate is closed by default: a plain verify fails on a violation."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.root = mkcase()
         self.policy = self.write("policy.json", json.dumps(POLICY))
         self.high = self.write("high.jsonl", json.dumps({"type": "tool_call", "agent": "A", "tool": "not_allowed"}) + "\n")
         self.critical = self.write("critical.jsonl", json.dumps({"type": "tool_call", "agent": "A", "tool": "shell"}) + "\n")
@@ -2314,7 +2337,7 @@ class ByteOrderMark(unittest.TestCase):
     """A file saved by a Windows editor starts with a BOM; it is the same JSON."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.root = mkcase()
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -2364,7 +2387,7 @@ class UnreadablePaths(unittest.TestCase):
     """A path that is wrong is a sentence and exit 2, never a traceback."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.root = mkcase()
         self.policy = os.path.join(self.root, "policy.json")
         with open(self.policy, "w", encoding="utf-8") as fh:
             json.dump(POLICY, fh)
@@ -2457,7 +2480,7 @@ class TheVerifierRecordIsCheckedAgainstTheCommitItNames(unittest.TestCase):
     """
 
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.root = mkcase()
         self.env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
                         GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
                         GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
@@ -2601,7 +2624,7 @@ class AnExportNamesItsToolInTheConventionItUses(unittest.TestCase):
         self.assertEqual([e["type"] for e in found], ["message"])
 
     def test_the_cli_refuses_a_denied_tool_from_each_convention(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             policy = os.path.join(root, "policy.json")
             with open(policy, "w", encoding="utf-8") as fh:
@@ -2637,7 +2660,7 @@ class ADifferenceOverDifferentEvidenceSaysSo(unittest.TestCase):
     """
 
     def reports(self, traces):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         paths = []
         for index, lines in enumerate(traces):
             trace = os.path.join(root, "t%d.jsonl" % index)
@@ -2730,7 +2753,7 @@ class TheCoverageViewNamesEventsNoCheckReaches(unittest.TestCase):
     """
 
     def coverage(self, lines):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             trace = os.path.join(root, "trace.jsonl")
             with open(trace, "w", encoding="utf-8") as fh:
@@ -2761,7 +2784,7 @@ class ARecordNoCheckReadsIsNamed(unittest.TestCase):
     """
 
     def verify(self, lines):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             trace = os.path.join(root, "trace.jsonl")
             with open(trace, "w", encoding="utf-8") as fh:
@@ -2803,7 +2826,7 @@ class TheServedPageIsComparedByContentNotByStamp(unittest.TestCase):
         sys.path.insert(0, os.path.join(HERE, "scripts"))
         import check_served_build
         self.check = check_served_build
-        self.repo = tempfile.mkdtemp()
+        self.repo = mkcase()
         env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
                    GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
                    GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
@@ -2853,7 +2876,7 @@ class TheReportIsOrderedByTimeWhenTheEvidenceHasTime(unittest.TestCase):
     """
 
     def report(self, lines):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             path = os.path.join(root, "trace.jsonl")
             with open(path, "w", encoding="utf-8") as fh:
@@ -2889,7 +2912,7 @@ class TheCheckoutIsByteExactAndAFileSaysSo(unittest.TestCase):
     """
 
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.root = mkcase()
         with open(os.path.join(self.root, ".gitattributes"), "w", encoding="utf-8") as fh:
             fh.write("# pinned\n* -text\n")
         with open(os.path.join(self.root, "a.txt"), "w", encoding="utf-8") as fh:
@@ -2930,7 +2953,7 @@ class TheCheckoutIsByteExactAndAFileSaysSo(unittest.TestCase):
         self.assertNotIn("b.png", result.stdout)
 
     def test_a_tree_with_no_files_cannot_decide(self):
-        empty = tempfile.mkdtemp()
+        empty = mkcase()
         try:
             result = self.guard(empty)
             self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
@@ -2962,7 +2985,7 @@ class AContentComparisonIsAboutContent(unittest.TestCase):
         self.assertNotEqual(content_sha256(b"\x00a\r\n"), content_sha256(b"\x00a\n"))
 
     def test_a_windows_checkout_is_not_reported_as_a_new_verifier(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             sys.path.insert(0, os.path.join(HERE, "scripts"))
             import check_asset_version
@@ -3041,7 +3064,7 @@ class AToolCallIsACallWhateverWordTheTraceUses(unittest.TestCase):
         self.assertEqual(kinds, [])
 
     def test_the_cli_refuses_a_denied_tool_under_an_unfamiliar_word(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             policy = os.path.join(root, "policy.json")
             with open(policy, "w", encoding="utf-8") as fh:
@@ -3076,7 +3099,7 @@ class TheRowGuardReadsTheCommitItIsGiven(unittest.TestCase):
             "| --- | --- | --- | --- |\n")
 
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.root = mkcase()
         self.repo = os.path.join(self.root, "pramana")
         os.makedirs(os.path.join(self.repo, "results"))
         self.env = dict(os.environ,
@@ -3233,7 +3256,7 @@ class TheFooterVersionIsThisBuilds(unittest.TestCase):
 
     def tree(self, footer, version="1.7.7"):
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         with open(os.path.join(root, "pramana.py"), "w", encoding="utf-8") as fh:
             fh.write('VERSION = "%s"\n' % version)
         with open(os.path.join(root, "build.json"), "w", encoding="utf-8") as fh:
@@ -3305,7 +3328,7 @@ class DashIsStdinWhereverEvidenceIsRead(unittest.TestCase):
     def test_no_command_writes_a_file_called_dash(self):
         # the rule behind the three faults: `-` is a stream, never a name
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         trace = os.path.join(root, "trace.jsonl")
         with open(trace, "w", encoding="utf-8") as fh:
             fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
@@ -3345,7 +3368,7 @@ class IngestReadsStdinToo(unittest.TestCase):
         with open(source, encoding="utf-8") as fh:
             text = fh.read()
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         piped = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "ingest", "-"],
                                input=text, capture_output=True, text=True, cwd=root)
         self.assertEqual(piped.returncode, 0, piped.stderr)
@@ -3371,11 +3394,11 @@ class ReportToStdoutIsStdout(unittest.TestCase):
 
     def test_dash_writes_the_report_to_stdout_and_no_file(self):
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         trace = os.path.join(root, "trace.jsonl")
         with open(trace, "w", encoding="utf-8") as fh:
             fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
-        policy = os.path.join(tempfile.mkdtemp(), "policy.json")
+        policy = os.path.join(mkcase(), "policy.json")
         with open(policy, "w", encoding="utf-8") as fh:
             json.dump({"id": "p", "declared": {"tools": {"allow": ["shell"]}}}, fh)
         result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, trace,
@@ -3387,16 +3410,16 @@ class ReportToStdoutIsStdout(unittest.TestCase):
 
     def test_the_report_on_stdout_is_the_same_bytes_a_file_would_hold(self):
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         trace = os.path.join(root, "trace.jsonl")
         with open(trace, "w", encoding="utf-8") as fh:
             fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "id"}}) + "\n")
-        policy = os.path.join(tempfile.mkdtemp(), "policy.json")
+        policy = os.path.join(mkcase(), "policy.json")
         with open(policy, "w", encoding="utf-8") as fh:
             json.dump({"id": "p", "declared": {"tools": {"allow": ["shell"]}}}, fh)
         to_stdout = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, trace,
                                     "--report", "-"], capture_output=True, text=True)
-        named = os.path.join(tempfile.mkdtemp(), "report.json")
+        named = os.path.join(mkcase(), "report.json")
         subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, trace,
                         "--report", named], capture_output=True, text=True)
         with open(named, encoding="utf-8") as fh:
@@ -3515,7 +3538,7 @@ class TheMarkerRecordsHowManyGatesRan(unittest.TestCase):
 
     def test_a_marker_with_no_gate_count_is_refused(self):
         import gate_marker
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
@@ -3545,7 +3568,7 @@ class AGuardThatExaminedNothingIsNotAPass(unittest.TestCase):
 
     def test_page_hashes_with_no_hash_is_not_a_pass(self):
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         with open(os.path.join(root, "index.html"), "w", encoding="utf-8") as fh:
             fh.write("<html><body>no hashes here</body></html>\n")
         with open(os.path.join(root, "build.json"), "w", encoding="utf-8") as fh:
@@ -3563,7 +3586,7 @@ class AGuardThatExaminedNothingIsNotAPass(unittest.TestCase):
 
     def test_pinned_commits_with_no_pin_is_not_a_pass(self):
         import tempfile, shutil
-        root = tempfile.mkdtemp()
+        root = mkcase()
         os.makedirs(os.path.join(root, "scripts"))
         shutil.copy(os.path.join(HERE, "scripts", "check_pinned_commits.py"),
                     os.path.join(root, "scripts", "check_pinned_commits.py"))
@@ -3604,7 +3627,7 @@ class AGuardThatCannotReadItsInputIsNotACleanSweep(unittest.TestCase):
     """
 
     def test_an_unreadable_ref_is_cannot_decide(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
@@ -3635,7 +3658,7 @@ class APinnedCommitThatDoesNotExistFails(unittest.TestCase):
 
     def test_a_missing_pin_is_named(self):
         import tempfile, shutil
-        root = tempfile.mkdtemp()
+        root = mkcase()
         run = lambda *a: subprocess.run(["git", "-C", root] + list(a), capture_output=True, text=True)
         run("init", "-q", "-b", "main")
         os.makedirs(os.path.join(root, "scripts"))
@@ -3667,7 +3690,7 @@ class TheStampIsWrittenAtomicallyAndReadBack(unittest.TestCase):
         sys.path.insert(0, os.path.join(HERE, "scripts"))
         import stamp_build
         self.stamp = stamp_build
-        self.root = tempfile.mkdtemp()
+        self.root = mkcase()
         self.page = os.path.join(self.root, "index.html")
         self.build = os.path.join(self.root, "build.json")
         self.saved = (stamp_build.PAGE, stamp_build.BUILD)
@@ -3726,7 +3749,7 @@ class ACleanTreeHasNothingToCheckAndSaysSo(unittest.TestCase):
     """
 
     def test_a_clean_tree_passes_and_says_nothing_staged(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             run = lambda *a: subprocess.run(["git", "-C", root] + list(a), capture_output=True, text=True)
             run("init", "-q", "-b", "main")
@@ -3802,7 +3825,7 @@ class AnUntrackedFileIsInvisibleToADiffAgainstHead(unittest.TestCase):
 
     def test_a_new_file_that_is_not_staged_fails_intends_all(self):
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         run = lambda *a: subprocess.run(["git", "-C", root] + list(a), capture_output=True, text=True)
         run("init", "-q", "-b", "main")
         run("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one")
@@ -3854,7 +3877,7 @@ class TheStampMayLagByExactlyOneCommit(unittest.TestCase):
 
     def origin(self):
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         origin = os.path.join(root, "origin")
         os.makedirs(origin)
         def run(*a):
@@ -3895,7 +3918,7 @@ class CommitIdentityHasThreeAnswers(unittest.TestCase):
         # a two-commit origin built here rather than a clone of this repository: the guard reads git
         # config and one commit, so the fixture only has to be a real repository, not a big one
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         origin = os.path.join(root, "origin")
         os.makedirs(origin)
         run = lambda *a: subprocess.run(["git", "-C", origin] + list(a), capture_output=True, text=True)
@@ -3932,7 +3955,7 @@ class CommitIdentityHasThreeAnswers(unittest.TestCase):
         # would inherit is somebody else's", and the machine running the suite may well be
         # configured with the owner's - which is the other case, and has its own test below
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         config = os.path.join(root, "gitconfig")
         with open(config, "w", encoding="utf-8") as fh:
             fh.write("[user]\n\tname = Instinct Agent\n\temail = agent@instinct.com\n")
@@ -3952,7 +3975,7 @@ class CommitIdentityHasThreeAnswers(unittest.TestCase):
         # commit here would inherit is the owner's. That is a clean tree, not a cannot-decide - the
         # question has an answer, and a machine configured this way used to be told it could not tell
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         config = os.path.join(root, "gitconfig")
         with open(config, "w", encoding="utf-8") as fh:
             fh.write("[user]\n\tname = Venkata Satya Samrudh Dwivedula\n"
@@ -3986,7 +4009,7 @@ class AGuardThatCannotSeeSaysSo(unittest.TestCase):
 
     def test_a_shallow_clone_is_named_rather_than_answered(self):
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         origin = os.path.join(root, "origin")
         os.makedirs(origin)
         run = lambda *a, **k: subprocess.run(["git", "-C", origin] + list(a), capture_output=True, text=True, **k)
@@ -4013,7 +4036,7 @@ class TheFiguresStampIsTheMeasurements(unittest.TestCase):
 
     def render(self, env=None):
         import tempfile
-        out = tempfile.mkdtemp()
+        out = mkcase()
         result = subprocess.run([sys.executable, os.path.join(HERE, "scripts", "render_figures.py")],
                                 capture_output=True, text=True, cwd=HERE,
                                 env=dict(os.environ, **(env or {})))
@@ -4090,7 +4113,7 @@ class OneFileListedTwiceIsOnePieceOfEvidence(unittest.TestCase):
 
     def tree(self):
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         with open(os.path.join(root, "a.jsonl"), "w", encoding="utf-8") as fh:
             fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "ls"}}) + "\n")
         os.symlink("a.jsonl", os.path.join(root, "link.jsonl"))
@@ -4121,7 +4144,7 @@ class OneFileListedTwiceIsOnePieceOfEvidence(unittest.TestCase):
         # a copy is not a link: two exports that happen to say the same thing are two records,
         # and collapsing them would hide a real repeat
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         for name in ("one.jsonl", "two.jsonl"):
             with open(os.path.join(root, name), "w", encoding="utf-8") as fh:
                 fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "ls"}}) + "\n")
@@ -4139,7 +4162,7 @@ class ANamedPipeIsNotEvidence(unittest.TestCase):
 
     def test_a_fifo_in_the_evidence_folder_is_named_and_not_read(self):
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         with open(os.path.join(root, "trace.jsonl"), "w", encoding="utf-8") as fh:
             fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "ls"}}) + "\n")
         fifo = os.path.join(root, "pipe.jsonl")
@@ -4152,13 +4175,13 @@ class ANamedPipeIsNotEvidence(unittest.TestCase):
 
     def test_verify_returns_instead_of_waiting_on_the_pipe(self):
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         with open(os.path.join(root, "trace.jsonl"), "w", encoding="utf-8") as fh:
             fh.write(json.dumps({"type": "tool_call", "tool": "shell", "args": {"cmd": "ls"}}) + "\n")
         os.mkfifo(os.path.join(root, "pipe.jsonl"))
         # the policy lives outside the evidence folder: a .json file inside it would be read as
         # evidence, which is the rule this test is not about
-        policy = os.path.join(tempfile.mkdtemp(), "policy.json")
+        policy = os.path.join(mkcase(), "policy.json")
         with open(policy, "w", encoding="utf-8") as fh:
             json.dump({"id": "p", "declared": {"tools": {"allow": ["shell"]}}}, fh)
         result = subprocess.run([sys.executable, os.path.join(HERE, "pramana.py"), "verify", policy, root],
@@ -4178,7 +4201,7 @@ class TheStylesheetKeyNamesThisBuild(unittest.TestCase):
 
     def tree(self, style_version="1.8.0", style_build="abc1234"):
         import tempfile
-        root = tempfile.mkdtemp()
+        root = mkcase()
         with open(os.path.join(root, "pramana.py"), "w", encoding="utf-8") as fh:
             fh.write('VERSION = "1.8.0"\n')
         with open(os.path.join(root, "build.json"), "w", encoding="utf-8") as fh:
@@ -4230,7 +4253,7 @@ class ALineThatNamesAKeyTwiceIsNotEvidence(unittest.TestCase):
     POLICY = {"id": "p", "declared": {"tools": {"allow": ["read_file"], "deny": ["shell"]}}}
 
     def verify(self, text):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         self.addCleanup(shutil.rmtree, root, True)
         policy_path = os.path.join(root, "policy.json")
         trace_path = os.path.join(root, "trace.jsonl")
@@ -4290,7 +4313,7 @@ class EveryDocumentedCommandStillParses(unittest.TestCase):
             if line.startswith("python3 pramana.py"):
                 commands.append(line.split("#")[0].strip())
         self.assertGreater(len(commands), 15, "the README's commands did not parse out")
-        root = tempfile.mkdtemp()
+        root = mkcase()
         self.addCleanup(shutil.rmtree, root, True)
         stale = []
         for command in sorted(set(commands)):
@@ -4313,7 +4336,7 @@ class TheQuickStartRunsOnAFreshClone(unittest.TestCase):
     """
 
     def test_every_quick_start_command_runs_on_a_fresh_clone(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         self.addCleanup(shutil.rmtree, root, True)
         for name in ("pramana.py", "scenarios", "examples"):
             source = os.path.join(HERE, name)
@@ -4413,7 +4436,7 @@ class TheGateMarkerIsRequiredToCommit(unittest.TestCase):
     """
 
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.root = mkcase()
         self.repo = os.path.join(self.root, "pramana")
         os.makedirs(self.repo)
         self.env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
@@ -4512,7 +4535,7 @@ class IngestSaysWhatItDidNotRead(unittest.TestCase):
                               capture_output=True, text=True)
 
     def test_a_directory_of_logs_names_the_file_it_left_alone(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         self.addCleanup(shutil.rmtree, root, True)
         with open(os.path.join(root, "a.log"), "w", encoding="utf-8") as fh:
             fh.write('{"type": "tool_call", "tool": "shell", "args": {}}\n')
@@ -4522,7 +4545,7 @@ class IngestSaysWhatItDidNotRead(unittest.TestCase):
         self.assertIn("a.log", result.stderr, result.stderr)
 
     def test_an_empty_directory_still_gets_only_the_error(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         self.addCleanup(shutil.rmtree, root, True)
         result = self.run_ingest(root)
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
@@ -4575,7 +4598,7 @@ class ThePolicyIsReadThroughTheSameDecoder(unittest.TestCase):
     """
 
     def verify(self, policy_bytes, trace=b'{"type":"tool_call","tool":"shell","args":{}}\n'):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         self.addCleanup(shutil.rmtree, root, True)
         policy_path = os.path.join(root, "policy.json")
         trace_path = os.path.join(root, "trace.jsonl")
@@ -4622,7 +4645,7 @@ class EvidenceWithBytesThatAreNotText(unittest.TestCase):
         return self.run_verify(evidence, *extra, json_output=False)
 
     def run_verify(self, evidence: bytes, *extra, json_output=True):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         self.addCleanup(shutil.rmtree, root, True)
         policy_path = os.path.join(root, "policy.json")
         trace_path = os.path.join(root, "trace.jsonl")
@@ -4673,7 +4696,7 @@ class EvidenceWithBytesThatAreNotText(unittest.TestCase):
         self.assertEqual(report["evidence"]["events"], 1)
 
     def test_invalid_bytes_on_stdin_name_stdin(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         self.addCleanup(shutil.rmtree, root, True)
         policy_path = os.path.join(root, "policy.json")
         with open(policy_path, "w", encoding="utf-8") as fh:
@@ -4853,7 +4876,7 @@ class DeriveRefusesATraceWithNothingToDescribe(unittest.TestCase):
     the command must say so rather than write a file that breaks its own promise."""
 
     def test_no_tool_calls_is_a_refusal_not_an_empty_policy(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             trace = os.path.join(root, "msgs.jsonl")
             out = os.path.join(root, "derived.json")
@@ -4869,7 +4892,7 @@ class DeriveRefusesATraceWithNothingToDescribe(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
     def test_a_trace_with_tool_calls_still_derives_a_clean_policy(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             trace = os.path.join(root, "run.jsonl")
             out = os.path.join(root, "derived.json")
@@ -6035,7 +6058,7 @@ class ABaselineFromAnotherPolicyExcusesNothing(unittest.TestCase):
                               capture_output=True, text=True)
 
     def test_a_baseline_from_another_policy_is_refused(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             other = os.path.join(root, "other.json")
             mine = os.path.join(root, "mine.json")
@@ -6057,7 +6080,7 @@ class ABaselineFromAnotherPolicyExcusesNothing(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
     def test_a_baseline_from_the_same_policy_still_gates_on_what_is_new(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             policy = os.path.join(root, "policy.json")
             trace = os.path.join(root, "trace.jsonl")
@@ -6106,7 +6129,7 @@ class MeasureRendersBeforeItRunsTheSuite(unittest.TestCase):
 
         original_render, original_suite = measure.render_figures, measure.run_suite
         measure.render_figures, measure.run_suite = fake_render, fake_suite
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             path = os.path.join(root, "measurement.json")
             out = {"load": {"milliseconds": 1.0}, "tests": {"count": 0, "passed": False}}
@@ -6236,7 +6259,7 @@ class EvidenceOnStdin(unittest.TestCase):
                               input=stdin, capture_output=True)
 
     def test_stdin_gives_the_same_report_as_the_file(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             policy = os.path.join(root, "policy.json")
             trace = os.path.join(root, "trace.jsonl")
@@ -6255,7 +6278,7 @@ class EvidenceOnStdin(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
     def test_a_utf16_export_piped_in_reads_like_one_from_disk(self):
-        root = tempfile.mkdtemp()
+        root = mkcase()
         try:
             policy = os.path.join(root, "policy.json")
             trace = os.path.join(root, "trace.jsonl")
@@ -6667,7 +6690,7 @@ class TheFrameworkExportsAreRead(unittest.TestCase):
                               capture_output=True, text=True)
 
     def setUp(self):
-        self.temp = tempfile.mkdtemp()
+        self.temp = mkcase()
         self.policy = os.path.join(self.temp, "policy.json")
         with open(self.policy, "w", encoding="utf-8") as fh:
             json.dump({"id": "t", "declared": {"tools": {"allow": ["web_search"], "deny": ["shell"]}}}, fh)
@@ -6766,7 +6789,7 @@ class OneCallIsOneCall(unittest.TestCase):
                               capture_output=True, text=True)
 
     def setUp(self):
-        self.temp = tempfile.mkdtemp()
+        self.temp = mkcase()
         self.policy = os.path.join(self.temp, "policy.json")
         with open(self.policy, "w", encoding="utf-8") as fh:
             json.dump({"id": "t", "declared": {"tools": {"allow": ["web_search"], "deny": ["shell"]}}}, fh)
@@ -6877,7 +6900,7 @@ class ACleanVerdictMeansTheWholeDocumentWasRead(unittest.TestCase):
                               capture_output=True, text=True)
 
     def setUp(self):
-        self.temp = tempfile.mkdtemp()
+        self.temp = mkcase()
         self.policy = os.path.join(self.temp, "policy.json")
         with open(self.policy, "w", encoding="utf-8") as fh:
             json.dump({"id": "t", "declared": {"tools": {"allow": ["web_search"]}}}, fh)
@@ -6947,7 +6970,7 @@ class AFlagChangesTheCodeNotTheClaim(unittest.TestCase):
                               capture_output=True, text=True)
 
     def setUp(self):
-        self.temp = tempfile.mkdtemp()
+        self.temp = mkcase()
         self.policy = os.path.join(self.temp, "policy.json")
         with open(self.policy, "w", encoding="utf-8") as fh:
             json.dump({"id": "t", "declared": {"tools": {"allow": ["web_search"]}}}, fh)

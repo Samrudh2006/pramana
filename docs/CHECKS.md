@@ -2269,3 +2269,12 @@ order of how much they remove:
 Also worth copying from that lane: refusing an empty staged set before anything is committed, with its
 own exit code, so the failure reads "nothing was attempted" rather than "something was attempted and
 skipped".
+
+## A long test night that dies with "Too many links"
+
+If a test run fails with `mkdir: cannot create directory '/tmp/.tools': Too many links`, or any
+`mkdtemp` failure in the same shape, that is /tmp exhaustion and not the change under test: enough
+directories were created and never removed that the next command cannot start. The suite avoids it
+by making one temporary root per run (`_RUN_ROOT`) and one numbered directory per case under it,
+removed once at the end by `atexit` - so a case that calls `tempfile.mkdtemp()` directly is the
+thing to fix, not the machine.
